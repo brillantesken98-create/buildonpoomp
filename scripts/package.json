@@ -1,0 +1,31 @@
+{
+  "name": "bop-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike:clone-list": "tsx spike/gen-clone-list.ts",
+    "spike:validator": "bash spike/start-validator.sh",
+    "spike:stop": "bash spike/stop-validator.sh",
+    "spike:deploy-signer": "bash spike/deploy-signer.sh",
+    "spike:01": "tsx spike/01-pda-creator-direct.ts",
+    "spike:02": "tsx spike/02-program-owned-creator.ts",
+    "spike:03": "tsx spike/03-graduate-and-amm.ts",
+    "spike:04": "tsx spike/04-fee-sharing-fallback.ts",
+    "spike:05": "tsx spike/05-pda-signer.ts",
+    "spike:06": "tsx spike/06-block0-tax.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@pump-fun/pump-sdk": "4.3.1",
+    "@pump-fun/pump-swap-sdk": "2.2.0",
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.98.0",
+    "bn.js": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/bn.js": "^5.1.6",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

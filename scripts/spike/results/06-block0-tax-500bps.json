@@ -1,0 +1,62 @@
+{
+  "block0TaxBps": "500",
+  "devBuyLamports": 500000000,
+  "cases": {
+    "K_wallet_creator_wallet_buyer": {
+      "ok": true,
+      "creator": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi",
+      "buyer": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi",
+      "sameSlot": true,
+      "taxExemptCreator": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi",
+      "buyerIsTaxExempt": true,
+      "tokensReceived": "17376518132293",
+      "curveProtocolFeesUnswept": "2345680",
+      "curveCreatorFeeUnswept": "1481482",
+      "realQuoteReserves": "493827159",
+      "laterSlotTraderBuy": {
+        "ok": true,
+        "tokens": "16822684887213",
+        "protocolFeeDelta": "2345680"
+      }
+    },
+    "W_pda_creator_wallet_buyer": {
+      "ok": true,
+      "creator": "NsckqkMshq7aoEHnUPA6vDnsquoSiLbVX8LmnZfeieU",
+      "buyer": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi",
+      "sameSlot": true,
+      "taxExemptCreator": "NsckqkMshq7aoEHnUPA6vDnsquoSiLbVX8LmnZfeieU",
+      "buyerIsTaxExempt": false,
+      "tokensReceived": "16571428526560",
+      "curveProtocolFeesUnswept": "14000000",
+      "curveCreatorFeeUnswept": "1411765",
+      "realQuoteReserves": "470588235",
+      "laterSlotTraderBuy": {
+        "ok": true,
+        "tokens": "16848150125213",
+        "protocolFeeDelta": "2345680"
+      }
+    },
+    "P_pda_creator_pda_buyer": {
+      "ok": true,
+      "creator": "P8DWhbGv5jfdKDWY9XizdBn2Y75eA8ytafvDjQk1USA",
+      "buyer": "P8DWhbGv5jfdKDWY9XizdBn2Y75eA8ytafvDjQk1USA",
+      "sameSlot": true,
+      "taxExemptCreator": "P8DWhbGv5jfdKDWY9XizdBn2Y75eA8ytafvDjQk1USA",
+      "buyerIsTaxExempt": true,
+      "tokensReceived": "17376518132293",
+      "curveProtocolFeesUnswept": "2345680",
+      "curveCreatorFeeUnswept": "1481482",
+      "realQuoteReserves": "493827159",
+      "laterSlotTraderBuy": {
+        "ok": true,
+        "tokens": "16822684887213",
+        "protocolFeeDelta": "2345680"
+      }
+    }
+  },
+  "verdict": {
+    "taxActive": true,
+    "walletDevBuyPaysTaxWhenCreatorIsPda": true,
+    "pdaDevBuyIsExempt": true
+  }
+}

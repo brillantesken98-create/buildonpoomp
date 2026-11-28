@@ -1,0 +1,41 @@
+.faq { --bar: 3px; --plus: 1rem; display: grid; gap: var(--space-6) var(--gutter); padding-block: calc(var(--section) / 2); }
+.list { display: grid; gap: var(--space-2); }
+.side { display: grid; gap: var(--space-5); min-width: 0; }
+.pump { display: grid; gap: var(--space-3); }
+.frame { position: relative; rotate: calc(var(--tilt-2) * -1); }
+.picture { width: 100%; height: auto; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 78%; filter: grayscale(1) contrast(1.08); clip-path: polygon(0 0, calc(100% - var(--space-7)) 0, 100% var(--space-7), 100% 100%, 0 100%); }
+/* Placed on the pump's pipe, inside the well. */
+.eyes { position: absolute; left: 36%; top: 30%; width: 20%; height: auto; rotate: var(--tilt-3); }
+.tile:nth-child(3n + 1) { rotate: calc(var(--tilt-1) * -1); }
+.tile:nth-child(3n) { rotate: var(--tilt-1); }
+.tile { background: var(--surface); transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.q { transition: color var(--t-hover) ease; display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: 4.5rem; padding: var(--space-4) var(--space-5); font-size: var(--step-lead); font-weight: 500; line-height: 1.2; list-style: none; cursor: pointer; }
+.q::-webkit-details-marker { display: none; }
+.plus { position: relative; flex: none; width: var(--plus); height: var(--plus); }
+.plus::before, .plus::after { content: ""; position: absolute; left: 0; top: calc(50% - var(--bar) / 2); width: 100%; height: var(--bar); background: currentColor; }
+.plus::after { transform: rotate(90deg); }
+.a { max-width: 52ch; padding: 0 var(--space-5) var(--space-5); }
+.tile[open] { background: var(--accent); color: var(--accent-ink); }
+.tile[open] .plus::after { transform: none; }
+.tile[open] .q:focus-visible { outline-color: var(--accent-ink); outline-offset: calc(var(--space-1) * -1); }
+/* The answer fades in when its tile opens (also the reduced-motion behaviour: a short fade, no movement). */
+.tile[open] .a { transition: opacity var(--t-fade) var(--ease-out); }
+@starting-style { .tile[open] .a { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .plus::after { transition: transform var(--t-ui) var(--ease-out); }
+  /* Open and close: the answer's box grows and shrinks. Browsers without ::details-content or interpolate-size open at once. */
+  @supports selector(::details-content) and (interpolate-size: allow-keywords) {
+    .tile { interpolate-size: allow-keywords; }
+    .tile::details-content { block-size: 0; overflow: clip; transition: block-size var(--t-ui) var(--ease-out), content-visibility var(--t-ui) allow-discrete; }
+    .tile[open]::details-content { block-size: auto; }
+  }
+}
+@media (hover: hover) and (pointer: fine) { .tile:not([open]) .q:hover { color: var(--accent); } }
+@media (min-width: 60em) {
+  .faq { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+  .side { grid-column: 1 / span 4; position: sticky; top: var(--space-6); }
+  .list { grid-column: 5 / -1; }
+}
+@media (min-width: 40em) and (max-width: 59.99em) {
+  .pump { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: end; column-gap: var(--gutter); }
+}

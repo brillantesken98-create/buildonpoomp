@@ -1,0 +1,10 @@
+.course { --bw: 4rem; --bh: 1.625rem; display: grid; gap: var(--brick-gap); overflow: hidden; color: var(--accent); }
+.course[data-size="small"] { --bw: 2rem; --bh: var(--space-2); }
+.row { display: flex; gap: var(--brick-gap); }
+.row:nth-child(2) { margin-left: calc(var(--bw) / -2); }
+.row span { flex: none; width: var(--bw); height: var(--bh); background: currentColor; }
+/* Laid by us, so a few sit crooked. Fixed tilts, never animated. */
+.course[data-crooked] { padding-block: var(--brick-gap); }
+.course[data-crooked] .row span:nth-child(5n + 2) { rotate: calc(var(--tilt-3) * -1); }
+.course[data-crooked] .row span:nth-child(7n + 4) { rotate: var(--tilt-3); }
+.course[data-crooked] .row:nth-child(2) span:nth-child(4n + 1) { rotate: var(--tilt-2); }

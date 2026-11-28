@@ -1,0 +1,18 @@
+/* The brick bar: the product's own mark for a fee split. One hue on the share that burns, ink on holder
+   rewards, the hue's dimmer step on the creator's share: the same tones the landing page fragments use. */
+.bar { display: flex; gap: var(--brick-gap); width: 100%; }
+.bar[data-size="small"] { --chip: var(--space-1); height: var(--space-3); width: calc(var(--space-8) * 2); max-width: 100%; }
+.bar[data-size="large"] { height: var(--space-7); }
+.brick { flex: 0 0 0; min-width: var(--brick-gap); clip-path: polygon(0 0, calc(100% - var(--chip)) 0, 100% var(--chip), 100% 100%, 0 100%); }
+.brick[data-part="burn"], .swatch[data-part="burn"] { background: var(--chart-1); }
+.brick[data-part="holders"], .swatch[data-part="holders"] { background: var(--chart-3); }
+.brick[data-part="creator"], .swatch[data-part="creator"] { background: var(--chart-2); }
+
+.legend { display: grid; margin: 0; padding: 0; list-style: none; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); min-height: var(--row-height); padding-block: var(--space-2); border-top: 1px solid var(--rule); }
+.item:first-child { border-top: 0; }
+.swatch { --chip: var(--space-1); width: var(--space-5); height: var(--space-3); clip-path: polygon(0 0, calc(100% - var(--chip)) 0, 100% var(--chip), 100% 100%, 0 100%); }
+.what { display: grid; min-width: 0; }
+.name { font-weight: 500; }
+.does { color: var(--muted); font-size: var(--fs-small); }
+.share { text-align: right; font-size: var(--fs-section); font-weight: 500; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,36 @@
+{
+  "name": "@bop/keeper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Worker that cranks bop_vault for every platform coin and indexes its events into Postgres.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "dev": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "test:e2e": "tsx --test --test-concurrency=1 test/e2e/*.e2e.ts",
+    "sync-sdk": "rm -rf node_modules/@bop/sdk && npm install --no-audit --no-fund"
+  },
+  "dependencies": {
+    "@bop/sdk": "file:../../packages/sdk",
+    "@pump-fun/pump-sdk": "4.3.1",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.99.0",
+    "bn.js": "5.2.5",
+    "bs58": "6.0.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@pump-fun/pump-swap-sdk": "2.2.0",
+    "@types/bn.js": "5.2.0",
+    "@types/node": "22.20.7",
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

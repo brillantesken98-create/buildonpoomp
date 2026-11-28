@@ -1,0 +1,62 @@
+/* Shared frame for the coin screens (app sheet "Data terminal"). Every value is a token from globals.css.
+   Grid arithmetic: 12 columns on one --gap; panels span 12, 8 + 4 or 7 + 5, so each row lands on both canvas edges.
+   The canvas uses the header's own margin, so the wordmark, the title and every panel share one left edge. */
+.screen { background: var(--ground); color: var(--text); font-size: var(--fs-body); line-height: 1.45; font-variant-numeric: tabular-nums; padding: var(--space-6) var(--margin) var(--space-8); }
+.screen p { max-width: none; }
+
+.titleRow { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4) var(--space-6); margin-bottom: var(--pad); }
+.titleText { min-width: 0; display: grid; gap: var(--space-2); }
+.title { font-size: var(--fs-title); line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.ticker { color: var(--muted); font-weight: 400; margin-left: var(--space-2); }
+.finding { color: var(--muted); font-size: var(--fs-section); line-height: 1.4; }
+.finding strong { color: var(--text); font-weight: 500; }
+.titleActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
+
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); }
+.span12 { grid-column: span 12; }
+.span8 { grid-column: span 12; }
+.span7 { grid-column: span 12; }
+.span5 { grid-column: span 12; }
+.span4 { grid-column: span 12; }
+.stack { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+@media (min-width: 64em) {
+  .span8 { grid-column: span 8; }
+  .span7 { grid-column: span 7; }
+  .span5 { grid-column: span 5; }
+  .span4 { grid-column: span 4; }
+}
+
+.panel { background: var(--surface); padding: var(--card-pad); min-width: 0; }
+.panelHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-4); }
+.panelTitle { font-size: var(--fs-section); line-height: 1.3; letter-spacing: 0; font-weight: 600; }
+.panelNote { color: var(--muted); font-size: var(--fs-small); }
+/* A panel stretched to its row-mate shares the extra height between its key and value rows, so no blank band is left at its foot. */
+@media (min-width: 64em) {
+  .fill { display: flex; flex-direction: column; }
+  .fill > .kv:last-child { flex: 1; display: flex; flex-direction: column; }
+  .fill > .kv:last-child > * { flex: 1 0 auto; }
+}
+/* A column of panels that ends level with the panel beside it: the chart takes the slack. */
+@media (min-width: 64em) { .level { display: flex; flex-direction: column; } }
+
+/* Key and value rows: label left, figure right, one rule between rows. */
+.kv { display: grid; }
+.kvRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: var(--row-height); padding-block: var(--space-2); border-top: 1px solid var(--rule); }
+.kvRow:first-child { border-top: 0; }
+.kvRow dt { color: var(--muted); flex: none; }
+.kvRow dd { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.sub { display: block; color: var(--muted); font-size: var(--fs-small); }
+
+.pill { display: inline-flex; align-items: center; flex: none; white-space: nowrap; min-height: var(--space-5); padding-inline: var(--space-2); font-size: var(--fs-small); font-weight: 500; line-height: 1; background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); }
+.pill[data-tone="positive"] { background: var(--pill-positive-bg); color: var(--pill-positive-ink); }
+.pill[data-tone="warning"] { background: var(--pill-warning-bg); color: var(--pill-warning-ink); }
+
+.notice { background: var(--pill-warning-bg); color: var(--pill-warning-ink); padding: var(--space-3) var(--card-pad); margin-bottom: var(--pad); font-weight: 500; }
+
+/* A text action: ink, underlined, tall enough to touch. */
+.textLink { display: inline-flex; align-items: center; min-height: var(--control-height); color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: 0.25em; text-decoration-thickness: 1px; transition: text-decoration-color var(--t-hover) ease; }
+@media (hover: hover) and (pointer: fine) { .textLink:hover { text-decoration-color: var(--accent); } }
+
+.muted { color: var(--muted); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.unit { color: var(--muted); font-weight: 400; }

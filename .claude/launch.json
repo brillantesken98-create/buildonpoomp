@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [ { "name": "bop-web-prod", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "apps/web", "run", "start", "--", "-p", "3311"], "port": 3311 } ] }

@@ -1,0 +1,5 @@
+/* First run: the frame and its header stay, and the first action sits where the rows will appear. */
+.first { display: grid; gap: var(--space-3); max-width: 64ch; }
+.firstLine { font-size: var(--fs-section); font-weight: 500; }
+.firstActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin-top: var(--space-2); }
+.facts { border-top: 1px solid var(--rule); }

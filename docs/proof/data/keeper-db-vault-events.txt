@@ -1,0 +1,22 @@
+ id |     kind     |     event_name     | slot | lamports | tokens_burned |                                        signature                                         
+----+--------------+--------------------+------+----------+---------------+------------------------------------------------------------------------------------------
+  1 | other        | VaultInitialized   |  238 |          |               | 4zeaCCm6PRUCSYdBiJEXjAk2XLM8A71YUKJJEU9Giu4h85dqJq7tZwZhYfmXavYncpLfw2PC5LtGgKwsecPEbpru
+  2 | other        | VaultActivated     |  238 |          |               | 4zeaCCm6PRUCSYdBiJEXjAk2XLM8A71YUKJJEU9Giu4h85dqJq7tZwZhYfmXavYncpLfw2PC5LtGgKwsecPEbpru
+  3 | other        | DevBuyExecuted     |  238 |          |               | 4zeaCCm6PRUCSYdBiJEXjAk2XLM8A71YUKJJEU9Giu4h85dqJq7tZwZhYfmXavYncpLfw2PC5LtGgKwsecPEbpru
+  4 | collect      | FeesCollected      |  416 | 80296297 |               | 35ZY5qyKYpyRTZNbonaTBnwjtJxyNQLw22pnbXfTzeCM8aTUWqn13AJq2DT9jv5oBqCnAULEezZDHqJ4LorCNn5u
+  5 | buyback_burn | BuybackBurned      |  426 | 46176644 |  455230776114 | 3rSL7oziwBKMAnsepwaVrpN3Y3pg3FRPDp5pPyLrhrfzWZyWVxrfa9DWs6GaALG2G12PbHhDkHEdAZSQTp57WHMS
+  6 | pay_creator  | CreatorPaid        |  427 | 11924000 |               | 2hTpsCBJmq47JuoJpBgzyy3F7vnS1HqbWes4i2aUQB6fxjY27unL7KT3oYEr11mXPu4F5ZkGWfrCBuA5egtw8E8B
+  7 | other        | RewardsEpochPosted |  469 |          |               | 5kiFoa945DM346QXfvhtLPkdnXKCFdggEeay3DnReicBVhgJn3AhgBA8Kr9jYX58J99YKzC2VcA2EvBcF89fenpk
+  8 | other        | RewardsEpochPosted |  525 |          |               | L9g2MzqBPjtuWRPGhfsN3YPV4uSMNBGh8zmzgVesgZ4FegfaRSbrQVbe4ocLEHK4k1tAZppFafHYNVZtESbwRWk
+  9 | reward_claim | RewardClaimed      |  549 |  1744273 |               | 3LDzEZko6MzJhhbiNbFzRPkAm6rG6Ek9CiW8JRyH4B2nLd3JetY9pvje3s567NEEtUqYefg2ryZVHaAh6xpXW768
+ 10 | buyback_burn | BuybackBurned      |  561 |  1432951 |   14114991617 | 5XsmQxztiufpxrkr5pxukCnHBKtMxBgwVjyLn3oMeG98QJmE7JoEmhQJnMeDixNAf3H1Y6DMBM9bCeGsGRJ2vZJp
+ 11 | other        | RewardsEpochPosted |  582 |          |               | 51wb4PzDu2cK3FzozWojACbdwake8FRJZHHfahkPd8vgP7YjhQEA3H5B12bEXNZUQQtSPvi66njDqvkhYMzUEJ4W
+ 12 | collect      | FeesCollected      |  599 | 35696622 |               | 44swPZ17165aB3Nd7XZQntbesPyCPuTAJsUSY8Fw2yZZs9qkmF3u7vpvBNhLnuC6SzuVTiEzJUTM82SodNyeXUP3
+ 13 | pay_creator  | CreatorPaid        |  607 |  5300948 |               | 4L3CGARD1MGxUip3Wh4RLKDBB1Fd7MUSLLRT2bS3JVhkDJUALx72eQpGe83TUyUJgagVvyAuZbRuUTGFWirqd3ju
+ 14 | pay_platform | PlatformPaid       |  608 |  1159928 |               | 4BCvoApf3yEFWbq44KkLS1PxJftW9hYy2oZp4Qc65rYB6HRkewrdmQiqkHYD1TkU8Ltwjnxe4chAuMSrk1P1uSEk
+ 15 | other        | RewardsEpochPosted |  639 |          |               | 43WYNyqCpSj4mbKHxYZsiM9ch2pEGqHA3w1qpHYXeDsL2wbhXRaShZt5aj5M5w12a6B6THsh7t2ysJYjWKLTE3Yv
+ 16 | other        | RewardsEpochPosted |  695 |          |               | 2zSjPPJuJ4fAk8XxZVvX7GhkAELXM6mrY2uMRYkhLULvCAxpfhoExDNu5eAqpeKdayj7jMztpQRw3qwFcMVfphHP
+ 17 | buyback_burn | BuybackBurned      |  701 | 19205621 |  129470921564 | 3jiaZ6qseMrYPALCC7k7c77X6dWhSs5mjANAKrSfLKrWRXXwLnHJsQf2PAJc15nBSJB4GeZwuN1LFt79qSHVAwXu
+ 22 | buyback_burn | BuybackBurned      |  834 |  1990815 |   13416584966 | uvqdVXhKGZ7CqcvEny7jZePEqsRD6osnaEkfmwQuFUmTtfFRAkLTUzPZ5HAEumg9vWGRSZyHXg7KVbVwXpR8cjY
+(18 rows)
+

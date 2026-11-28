@@ -1,0 +1,156 @@
+{
+ "siteCoin": {
+  "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "authority": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+  "rulesBefore": {
+   "locked": true,
+   "buybackBps": 6000,
+   "holdersBps": 2500,
+   "creatorBps": 1500,
+   "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+   "buybackMaxSpendLamports": "250000000",
+   "buybackMinIntervalSecs": "60",
+   "buybackMaxSlippageBps": 300
+  },
+  "asAuthority": {
+   "how": "simulated, signature checks off, authority = the launcher",
+   "err": {
+    "raw": {
+     "InstructionError": [
+      0,
+      {
+       "Custom": 6007
+      }
+     ]
+    },
+    "custom": 6007,
+    "name": "RulesLocked",
+    "msg": "Vault rules are locked forever"
+   },
+   "logs": [
+    "Program log: Instruction: UpdateRules",
+    "Program log: AnchorError thrown in programs/vault/src/lib.rs:320. Error Code: RulesLocked. Error Number: 6007. Error Message: Vault rules are locked forever.",
+    "Program 2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW failed: custom program error: 0x1777"
+   ]
+  },
+  "asStranger": {
+   "how": "real transaction signed by a stranger naming itself authority",
+   "signature": "2MG4ou63QfGhb3nGFDQqa8FDzqwYKZKCXMqQuuBap227pFG4DTppSeZ7aBvNXjGwrp8ofHLzAtbKptGHD1UoMGPM",
+   "landed": true,
+   "err": {
+    "raw": {
+     "InstructionError": [
+      0,
+      {
+       "Custom": 6004
+      }
+     ]
+    },
+    "custom": 6004,
+    "name": "NotVaultAuthority",
+    "msg": "Signer is not the vault authority"
+   },
+   "logs": [
+    "Program log: Instruction: UpdateRules",
+    "Program log: AnchorError caused by account: vault. Error Code: NotVaultAuthority. Error Number: 6004. Error Message: Signer is not the vault authority.",
+    "Program 2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW failed: custom program error: 0x1774"
+   ]
+  },
+  "rulesAfter": {
+   "locked": true,
+   "buybackBps": 6000,
+   "holdersBps": 2500,
+   "creatorBps": 1500,
+   "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+   "buybackMaxSpendLamports": "250000000",
+   "buybackMinIntervalSecs": "60",
+   "buybackMaxSlippageBps": 300
+  },
+  "unchanged": true
+ },
+ "controlCoin": {
+  "mint": "9U8WCHNZzdfsQMajhhUjQ7BD2CZmiWy9h896uJQQTpHL",
+  "authority": "EnxxefHkfsDKceiu6wzkDRv1qNhQ7UY1aGH6snSYnhj1",
+  "launchSignatures": [
+   "5ttJwrJPBJoHUw49AY2DN6nHZv4kkvj3EWsdFgXi7c475boMRhfQeksoKrA3Rb2RqnuSGcb6vW55duygC1718xcD"
+  ],
+  "rulesAtLaunch": {
+   "locked": false,
+   "buybackBps": 6000,
+   "holdersBps": 2500,
+   "creatorBps": 1500,
+   "creatorWallet": "EnxxefHkfsDKceiu6wzkDRv1qNhQ7UY1aGH6snSYnhj1",
+   "buybackMaxSpendLamports": "250000000",
+   "buybackMinIntervalSecs": "60",
+   "buybackMaxSlippageBps": 300
+  },
+  "changeWhileUnlocked": {
+   "signature": "129YDYe1zMg8nscegmGx9ut2PG7oXVKRUA1bWXHFdMQ49w8UeJxrH8eGx7RCLAwWRGsDU1KVvzXiSx1Wpeat2FV3",
+   "landed": true,
+   "err": null,
+   "logs": [
+    "Program log: Instruction: UpdateRules"
+   ]
+  },
+  "rulesAfterChange": {
+   "locked": false,
+   "buybackBps": 5000,
+   "holdersBps": 3000,
+   "creatorBps": 2000,
+   "creatorWallet": "EnxxefHkfsDKceiu6wzkDRv1qNhQ7UY1aGH6snSYnhj1",
+   "buybackMaxSpendLamports": "250000000",
+   "buybackMinIntervalSecs": "60",
+   "buybackMaxSlippageBps": 300
+  },
+  "changeThatLocks": {
+   "signature": "3HoZ1ciyHNY6S82e2TGgFe6Q5puUDPZ5aJaVPraq1ymgYrgqGDFZ2Cqq2Dd3YbgqUJ8bSVNDFUFPDpKmb1Pai7Xk",
+   "landed": true,
+   "err": null,
+   "logs": [
+    "Program log: Instruction: UpdateRules"
+   ]
+  },
+  "rulesAfterLock": {
+   "locked": true,
+   "buybackBps": 5000,
+   "holdersBps": 3000,
+   "creatorBps": 2000,
+   "creatorWallet": "EnxxefHkfsDKceiu6wzkDRv1qNhQ7UY1aGH6snSYnhj1",
+   "buybackMaxSpendLamports": "250000000",
+   "buybackMinIntervalSecs": "60",
+   "buybackMaxSlippageBps": 300
+  },
+  "changeAfterLock": {
+   "signature": "2HWttTAoQCwZZYr5uBPe78iMz96ZY1bXhX2d44ztPNQNdbzgC9mDpoMmmjRSSRBLYCahn7gqvsUUCpxurFgAmELG",
+   "landed": true,
+   "err": {
+    "raw": {
+     "InstructionError": [
+      0,
+      {
+       "Custom": 6007
+      }
+     ]
+    },
+    "custom": 6007,
+    "name": "RulesLocked",
+    "msg": "Vault rules are locked forever"
+   },
+   "logs": [
+    "Program log: Instruction: UpdateRules",
+    "Program log: AnchorError thrown in programs/vault/src/lib.rs:320. Error Code: RulesLocked. Error Number: 6007. Error Message: Vault rules are locked forever.",
+    "Program 2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW failed: custom program error: 0x1777"
+   ]
+  },
+  "rulesAfterRefusal": {
+   "locked": true,
+   "buybackBps": 5000,
+   "holdersBps": 3000,
+   "creatorBps": 2000,
+   "creatorWallet": "EnxxefHkfsDKceiu6wzkDRv1qNhQ7UY1aGH6snSYnhj1",
+   "buybackMaxSpendLamports": "250000000",
+   "buybackMinIntervalSecs": "60",
+   "buybackMaxSlippageBps": 300
+  }
+ }
+}

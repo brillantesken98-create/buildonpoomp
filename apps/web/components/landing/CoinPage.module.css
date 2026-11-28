@@ -1,0 +1,46 @@
+.show { display: grid; gap: var(--space-6) var(--gutter); padding-block: calc(var(--section) / 2); }
+.intro { order: 2; display: grid; gap: var(--space-4); align-content: start; }
+.intro a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.list { display: grid; gap: var(--space-3); min-width: 0; }
+.names { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); padding-block: var(--space-1); }
+.pick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 0.35em; min-height: 2.75rem; color: var(--muted); font-size: var(--step-lead); font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; cursor: pointer; transition: transform var(--t-press) var(--ease-out), color var(--t-hover) ease; }
+@media (prefers-reduced-motion: no-preference) { .pick:active { transform: scale(var(--press)); } }
+.pick::before { transition: background-color var(--t-hover) ease; }
+.pick::before { content: ""; flex: none; width: 0.7em; height: 0.44em; background: var(--surface); clip-path: polygon(0 0, 80% 0, 100% 32%, 100% 100%, 0 100%); }
+.pick:has(input:checked) { color: var(--ink); }
+.pick:has(input:checked)::before { background: var(--accent); }
+.pick:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .pick:hover { color: var(--ink); } }
+
+.stage { order: -1; display: grid; justify-items: center; }
+.brick { grid-area: 1 / 1; align-self: stretch; width: 100%; rotate: calc(var(--tilt-2) * -1); min-height: min(50svh, 28rem); margin-top: var(--space-7); background: var(--accent); clip-path: polygon(0 0, calc(100% - var(--space-7)) 0, 100% var(--space-7), 100% 100%, 0 100%); }
+.part { position: relative; z-index: 1; grid-area: 1 / 1; align-self: start; display: none; width: min(27.5rem, 100% - 2 * var(--space-3)); margin-bottom: var(--space-6); }
+.facts { order: 1; }
+.fact { display: none; max-width: 34ch; }
+
+.show:has(input[value="rules"]:checked) [data-part="rules"],
+.show:has(input[value="buckets"]:checked) [data-part="buckets"],
+.show:has(input[value="burns"]:checked) [data-part="burns"],
+.show:has(input[value="devlock"]:checked) [data-part="devlock"] { display: block; }
+.show:has(input[value="buckets"]:checked) .brick { background: var(--field-1); }
+.show:has(input[value="burns"]:checked) .brick { background: var(--muted); }
+
+/* Browsers without :has() show every part, stacked. */
+@supports not selector(:has(a)) {
+  .part, .fact { display: block; grid-area: auto; }
+  .brick { display: none; }
+}
+
+@media (min-width: 60em) {
+  .show { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto 1fr; min-height: 100svh; }
+  .intro { grid-column: 1 / span 4; grid-row: 1; }
+  .list { grid-column: 1 / span 4; grid-row: 2; align-self: end; }
+  .names { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+  .pick { font-size: var(--step-head); min-height: 1.15em; }
+  .stage { order: 0; grid-column: 5 / span 5; grid-row: 1 / span 2; align-self: center; }
+  .facts { grid-column: 10 / -1; grid-row: 1 / span 2; align-self: end; }
+}
+/* Picking a part: the fragment and its fact fade in (they switch by display, so the start state is @starting-style). */
+.part, .fact { transition: opacity var(--t-fade) var(--ease-out); }
+@starting-style { .part, .fact { opacity: 0; } }
+.brick { transition: background-color var(--t-fade) ease; }

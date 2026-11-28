@@ -1,0 +1,29 @@
+[package]
+name = "bop_vault"
+version = "0.1.0"
+description = "buildonpump.fun creator-fee vault: enforces a coin's fee split on top of pump.fun"
+edition = "2021"
+rust-version = "1.79"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "bop_vault"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+# LOCAL TESTS ONLY: shrinks the rewards time locks to seconds. Never deploy a
+# binary built with this feature.
+short-timelocks = []
+
+[dependencies]
+anchor-lang = { version = "=0.31.1", features = ["init-if-needed"] }
+anchor-spl = { version = "=0.31.1", default-features = false, features = ["token", "token_2022", "associated_token"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }

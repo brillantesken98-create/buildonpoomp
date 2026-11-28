@@ -1,0 +1,13 @@
+/* One row of controls. The selected sort is marked by the accent line, as wide as its label: the screen's one selection mark. */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-3); }
+.sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; border: 0; min-width: 0; }
+.legend { float: left; padding: 0; margin-right: var(--space-5); color: var(--muted); }
+.option { position: relative; display: inline-flex; align-items: center; min-height: var(--control-height); color: var(--muted); cursor: pointer; }
+.option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.option span { padding-block: var(--space-1); border-bottom: 1px solid transparent; transition: color var(--t-hover) ease, border-color var(--t-hover) ease; }
+.option:has(input:checked) span { color: var(--text); border-bottom-color: var(--accent); }
+.option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .option:hover span { color: var(--text); } }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); cursor: pointer; }
+.check input { width: var(--space-4); height: var(--space-4); margin: 0; accent-color: var(--accent); }
+.total { margin-left: auto; color: var(--muted); font-size: var(--fs-small); }

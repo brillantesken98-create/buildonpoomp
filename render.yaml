@@ -1,0 +1,282 @@
+# Render Blueprint for buildonpoomp.fun. Read docs/DEPLOY.md before applying it.
+#
+# Nothing here has been applied: no Render account was touched and the Render CLI was not run.
+# Written against Render's Blueprint reference as fetched on 2026-11-28:
+#   https://render.com/docs/blueprint-spec
+#
+# What it creates, and what each costs per month at list price (https://render.com/pricing, 2026-11-28):
+#   bop-web      web service   0.5c-512mb   $7.00
+#   bop-keeper   web service   0.5c-512mb   $7.00   plus a 1 GB disk, $0.25
+#   bop-db       Postgres      0.1c-256mb   $6.00   plus 1 GB storage, $0.30
+#   poomp-tick   cron job      0.5c-512mb   $0.00016 per minute it runs, $1.00 minimum
+#   workspace    Hobby                       $0.00
+#   about $21.55 a month. Not counted: bandwidth past the 5 GB a Hobby workspace includes
+#   ($0.15 per GB) and build minutes past 500 a month ($5 per 1,000).
+#   Commented out at the bottom: poomp-webhook (needs a Pro workspace, $25 a month) and poomp-loop ($7).
+#
+# Rules this file follows:
+#   - Every secret is `sync: false`: Render asks for it once, when the Blueprint is first created,
+#     and never again. This file holds no secret and no key.
+#   - `sync: false` is also used for values that are not secret but that only the owner knows
+#     (program id, lookup table) or will flip later in the dashboard (launch switch). A later sync
+#     leaves those alone. A plain `value:` is written back on every sync.
+#   - No environment group: `sync: false` is not allowed in groups, and the two services name
+#     the same things differently (BOP_VAULT_PROGRAM_ID, NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID).
+#   - Region: everything must be in ONE region to share the private network and the internal
+#     database URL. A region cannot be changed after creation. Change all five lines or none.
+#   - The cluster is devnet. Moving to mainnet is a commit to this file plus the checklist in
+#     docs/DEPLOY.md, on purpose. NEXT_PUBLIC_MAINNET_APPROVED is not declared here.
+
+services:
+  # ------------------------------------------------------------------ the site
+  - type: web
+    name: bop-web
+    runtime: node
+    plan: 0.5c-512mb # $7/month. The free plan cannot run a pre-deploy command and sleeps after 15 idle minutes.
+    region: oregon
+    rootDir: apps/web
+    # A native runtime can read files outside rootDir, but only rootDir changes trigger a deploy.
+    # These paths (relative to the repo root) add the two packages the site is built from.
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/sdk/**
+        - packages/db/**
+    # The SDK is installed into the site as a packed copy (install-links), and its dist/ is not in git,
+    # so it is built first. --include=dev because the build needs TypeScript even when NODE_ENV=production.
+    buildCommand: >-
+      cd ../../packages/sdk && npm ci --include=dev && npm run build &&
+      cd ../db && npm ci --omit=dev &&
+      cd ../../apps/web && npm ci --include=dev && npm run build
+    # Runs after the build and before the new version starts; a failure cancels the deploy.
+    # The runner takes an advisory lock, so the keeper running the same command at the same time is safe.
+    preDeployCommand: node ../../packages/db/migrate.ts
+    startCommand: npm run start # next start, which listens on $PORT
+    healthCheckPath: /
+    numInstances: 1
+    autoDeployTrigger: commit
+    # Adding the root domain also makes www.buildonpoomp.fun redirect to it.
+    domains:
+      - buildonpoomp.fun
+    envVars:
+      - key: NODE_VERSION
+        value: 24.21.0 # the version every test in this repo ran on
+      - key: NEXT_PUBLIC_CLUSTER
+        value: devnet
+      # Metadata URIs are built from this and written on-chain for good. Final origin, no trailing slash.
+      - key: NEXT_PUBLIC_SITE_URL
+        value: https://buildonpoomp.fun
+      # NEXT_PUBLIC_* values are compiled into the browser bundle: after changing one, choose
+      # "Save, rebuild, and deploy". Anyone can read them, so this RPC URL must not carry a key
+      # that is not locked to this site's domain.
+      - key: NEXT_PUBLIC_RPC_URL
+        sync: false
+      - key: NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID
+        sync: false
+      - key: NEXT_PUBLIC_LOOKUP_TABLE
+        sync: false
+      # Exactly "true" lets the launch form sign and send. Enter "false" first.
+      - key: NEXT_PUBLIC_LAUNCH_ENABLED
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bop-db
+          property: connectionString # the internal URL: private network, same region only
+      - key: METADATA_IP_SALT
+        generateValue: true # made by Render once, never shown in this file
+      # Coin pictures are stored in bop-db. The site's own default cap is 2 GB, which is more than
+      # the 1 GB disk below, so the cap is 256 MB here. Raise this and diskSizeGB together.
+      - key: METADATA_TOTAL_BYTES
+        value: "268435456"
+      # How many proxies in front of the site append to X-Forwarded-For. Not measured on Render yet:
+      # enter 0 first (every caller then shares one per-address upload limit). See docs/DEPLOY.md.
+      - key: METADATA_TRUSTED_PROXY_HOPS
+        sync: false
+
+  # ---------------------------------------------------------------- the keeper
+  # A "web" service, not a "worker", for one reason: Render runs HTTP health checks on web services
+  # only. The keeper answers GET /healthz with 200 while its loop is alive and 503 when it has
+  # stalled; after 60 seconds of failures Render restarts it. A background worker gets no health
+  # check and cannot receive any request, so nothing would ever read /healthz.
+  # The price of that: /healthz is on a public onrender.com address. It shows task status, the
+  # keeper's public address and the program id. No secret, and every other path is a 404.
+  - type: web
+    name: bop-keeper
+    runtime: node
+    plan: 0.5c-512mb # $7/month
+    region: oregon
+    rootDir: apps/keeper
+    buildFilter:
+      paths:
+        - apps/keeper/**
+        - packages/sdk/**
+        - packages/db/**
+    buildCommand: >-
+      cd ../../packages/sdk && npm ci --include=dev && npm run build &&
+      cd ../db && npm ci --omit=dev &&
+      cd ../../apps/keeper && npm ci --include=dev && npm run build
+    preDeployCommand: node ../../packages/db/migrate.ts
+    startCommand: node dist/main.js # health endpoint on $PORT
+    healthCheckPath: /healthz
+    numInstances: 1 # exactly one. Never raise it and never add `scaling`.
+    maxShutdownDelaySeconds: 60 # on SIGTERM the keeper lets the task in flight finish (30 s at most)
+    autoDeployTrigger: commit
+    # The disk stores nothing. It is here because a service with a disk is stopped BEFORE its
+    # replacement starts and cannot be scaled past one instance. Without it, every deploy runs the
+    # old and the new keeper side by side for a minute or more. $0.25/month.
+    disk:
+      name: bop-keeper-single
+      mountPath: /var/data/bop-keeper
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.21.0
+      # Secret: an RPC URL usually carries an API key. Same cluster as the site (devnet).
+      - key: RPC_URL
+        sync: false
+      # Secret. A base58 secret key or the JSON byte array from a keypair file. Fee money only on this key.
+      - key: KEEPER_KEYPAIR
+        sync: false
+      # Secret. The platform's rewards authority: signs holder-reward merkle roots. A different key
+      # from KEEPER_KEYPAIR, so the two can be replaced separately.
+      - key: REWARDS_KEYPAIR
+        sync: false
+      - key: BOP_VAULT_PROGRAM_ID
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bop-db
+          property: connectionString
+      - key: LOG_LEVEL
+        value: info
+      # Not declared, so a value set in the dashboard survives every sync: DRY_RUN (true = simulate
+      # only, send nothing, write nothing) and the intervals and thresholds in apps/keeper/.env.example.
+
+  # ------------------------------------------------------------- poomp, the cron
+  # One tick every 30 minutes (UTC). Render runs at most one at a time. Ships switched off:
+  # DRY_RUN=true writes rows and log lines and never calls X.
+  - type: cron
+    name: poomp-tick
+    runtime: node
+    plan: 0.5c-512mb # $0.00016 per minute of running time, $1/month minimum
+    region: oregon
+    rootDir: apps/poomp
+    buildFilter:
+      paths:
+        - apps/poomp/**
+    buildCommand: npm ci --omit=dev # no build step: Node 24 runs the TypeScript directly
+    schedule: "*/30 * * * *"
+    # Cron jobs have no pre-deploy command, so poomp's own migration runs before each tick.
+    # It is locked and does nothing when the tables are current.
+    startCommand: node src/migrate.ts && node src/tick.ts
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 24.21.0
+      # poomp's tables (poomp_*) live in the same database as the platform's. It only counts rows
+      # in the platform tables, in a read-only transaction, but this URL could write to them.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bop-db
+          property: connectionString
+      - key: PLATFORM_NETWORK
+        value: devnet
+      # Going live is a commit that changes these two lines, not a click.
+      - key: DRY_RUN
+        value: "true"
+      - key: POST_MODE
+        value: approval
+      - key: POOMP_SITE_DOMAIN
+        value: buildonpoomp.fun
+      # owner/repo of the GitHub repository. Not a secret, but only the owner knows it.
+      - key: POOMP_GITHUB_REPO
+        sync: false
+      # Secrets.
+      - key: POOMP_GITHUB_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Signs approvals and owner notes; required once DRY_RUN is false. Made by Render once.
+      - key: POOMP_OPERATOR_SECRET
+        generateValue: true
+      # Only used when DRY_RUN is false, which also requires all four.
+      - key: X_API_KEY
+        sync: false
+      - key: X_API_SECRET
+        sync: false
+      - key: X_ACCESS_TOKEN
+        sync: false
+      - key: X_ACCESS_TOKEN_SECRET
+        sync: false
+      # Not declared, so the dashboard value survives every sync: POOMP_KILL_SWITCH (the off switch)
+      # and the caps in apps/poomp/README.md.
+
+  # ----------------------------------------------- poomp, optional, commented out
+  # Receiver for Render "deploy ended" webhooks, so poomp can post about deploys. Render webhooks
+  # need a Pro workspace ($25/month); on Hobby this service would have nothing to receive.
+  # The free plan is enough for it: it sleeps after 15 idle minutes and takes about a minute to
+  # wake, Render expects an answer within 15 seconds, and a missed delivery is retried (8 attempts).
+  # If you uncomment it: its POOMP_OPERATOR_SECRET is generated separately from poomp-tick's, so
+  # copy poomp-tick's value over it in the dashboard, or signed deploy events will not verify.
+  # - type: web
+  #   name: poomp-webhook
+  #   runtime: node
+  #   plan: free
+  #   region: oregon
+  #   rootDir: apps/poomp
+  #   buildFilter:
+  #     paths:
+  #       - apps/poomp/**
+  #   buildCommand: npm ci --omit=dev
+  #   startCommand: node src/worker.ts
+  #   healthCheckPath: /healthz
+  #   envVars:
+  #     - key: NODE_VERSION
+  #       value: 24.21.0
+  #     - key: DATABASE_URL
+  #       fromDatabase:
+  #         name: bop-db
+  #         property: connectionString
+  #     - key: PLATFORM_NETWORK
+  #       value: devnet
+  #     - key: DRY_RUN
+  #       value: "true"
+  #     - key: RENDER_WEBHOOK_SECRET
+  #       sync: false
+  #     - key: POOMP_RENDER_SERVICES
+  #       value: bop-web,bop-keeper
+  #     - key: POOMP_OPERATOR_SECRET
+  #       sync: false
+  #
+  # The tick loop as a background worker instead of the cron job ($7/month instead of about $1).
+  # Use one or the other. A worker receives no traffic, so it cannot be the webhook receiver.
+  # - type: worker
+  #   name: poomp-loop
+  #   runtime: node
+  #   plan: 0.5c-512mb
+  #   region: oregon
+  #   rootDir: apps/poomp
+  #   buildFilter:
+  #     paths:
+  #       - apps/poomp/**
+  #   buildCommand: npm ci --omit=dev
+  #   preDeployCommand: node src/migrate.ts
+  #   startCommand: node src/worker.ts
+  #   numInstances: 1
+  #   envVars:
+  #     - key: POOMP_TICK_INTERVAL_MINUTES
+  #       value: "30"
+  #     # ...then the same variables as poomp-tick
+
+databases:
+  - name: bop-db
+    plan: 0.1c-256mb # $6/month. The free plan is deleted 30 days after creation and has no backups.
+    region: oregon
+    postgresMajorVersion: "17" # the local tests ran on PostgreSQL 17
+    databaseName: bop
+    user: bop
+    diskSizeGB: 1 # $0.30 per GB a month. 1 or a multiple of 5; can grow, never shrink. See METADATA_TOTAL_BYTES.
+    # No connection from the internet. Services in the same region still connect over the private
+    # network. To use psql or the poomp CLI from your own machine, add your address here as
+    # { source: 203.0.113.7/32, description: owner } in a commit; a dashboard edit is undone by the next sync.
+    ipAllowList: []

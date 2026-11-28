@@ -1,0 +1,198 @@
+// Everything the keeper reads from the environment, validated once at start.
+import fs from "node:fs";
+import bs58 from "bs58";
+import { Keypair, PublicKey } from "@solana/web3.js";
+import { INBOX_RESERVE_LAMPORTS, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, REWARDS_CLAIM_DELAY_SECS } from "@bop/sdk";
+import type { Level } from "./log.js";
+
+export interface Config {
+  rpcUrl: string;
+  /** Null only in DRY_RUN. */
+  databaseUrl: string | null;
+  /** False for no TLS; otherwise TLS, verifying the server certificate unless DATABASE_SSL_REJECT_UNAUTHORIZED=false. */
+  databaseSsl: false | { rejectUnauthorized: boolean };
+  programId: PublicKey;
+  keeper: Keypair;
+  /** Signs post_rewards_epoch. Defaults to the keeper key. */
+  rewardsKey: Keypair;
+  dryRun: boolean;
+  port: number;
+  logLevel: Level;
+  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number };
+  /** Up to this many extra seconds, chosen at random, are added to a coin's pause between two buybacks. */
+  buybackJitterSecs: number;
+  /** Tolerance below the fee-adjusted spot quote; clamped to each vault's own maximum. */
+  buybackSlippageBps: number;
+  minCollectLamports: bigint;
+  minPayoutLamports: bigint;
+  minRewardsEpochLamports: bigint;
+  rewardsClaimWindowSecs: number;
+  /** The program's challenge delay (24 h in production; a test build uses seconds). */
+  rewardsClaimDelaySecs: number;
+  crankClaims: boolean;
+  maxClaimsPerTick: number;
+  migrateGraduated: boolean;
+  priorityFeeMicroLamports: number;
+  /** Extra token owners never paid holder rewards. */
+  extraExcludedOwners: string[];
+  /** Below this the keeper logs a warning and skips buybacks (they need 0.01 SOL to lend). */
+  minKeeperBalanceLamports: bigint;
+}
+
+type Env = Record<string, string | undefined>;
+
+function need(env: Env, name: string): string {
+  const v = env[name]?.trim();
+  if (!v) throw new Error(`${name} is required`);
+  return v;
+}
+function int(env: Env, name: string, def: number, min: number, max = Number.MAX_SAFE_INTEGER): number {
+  const raw = env[name]?.trim();
+  if (!raw) return def;
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a whole number, got "${raw}"`);
+  const n = Number(raw);
+  if (n < min || n > max) throw new Error(`${name} must be between ${min} and ${max}, got ${n}`);
+  return n;
+}
+function big(env: Env, name: string, def: bigint, min: bigint): bigint {
+  const raw = env[name]?.trim();
+  if (!raw) return def;
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a whole number of lamports, got "${raw}"`);
+  const n = BigInt(raw);
+  if (n < min) throw new Error(`${name} must be at least ${min}`);
+  return n;
+}
+function bool(env: Env, name: string, def: boolean): boolean {
+  const raw = env[name]?.trim().toLowerCase();
+  if (!raw) return def;
+  if (["1", "true", "yes", "on"].includes(raw)) return true;
+  if (["0", "false", "no", "off"].includes(raw)) return false;
+  throw new Error(`${name} must be true or false, got "${raw}"`);
+}
+function pubkey(env: Env, name: string): PublicKey {
+  const v = need(env, name);
+  try {
+    return new PublicKey(v);
+  } catch {
+    throw new Error(`${name} is not a valid address`);
+  }
+}
+
+/** A keypair from a file path, a JSON byte array, or a base58 secret key. The value itself is never logged. */
+export function parseKeypair(value: string, name: string, readFile: (p: string) => string = (p) => fs.readFileSync(p, "utf8")): Keypair {
+  let text = value.trim();
+  const fromBytes = (b: Uint8Array) => {
+    if (b.length !== 64) throw new Error(`${name}: a secret key is 64 bytes, got ${b.length}`);
+    return Keypair.fromSecretKey(b);
+  };
+  try {
+    if (!text.startsWith("[") && (text.includes("/") || text.includes("\\") || text.endsWith(".json"))) text = readFile(text).trim();
+    if (text.startsWith("[")) {
+      const arr: unknown = JSON.parse(text);
+      if (!Array.isArray(arr) || !arr.every((x) => Number.isInteger(x) && x >= 0 && x <= 255)) throw new Error("not a byte array");
+      return fromBytes(Uint8Array.from(arr as number[]));
+    }
+    return fromBytes(bs58.decode(text));
+  } catch (e) {
+    const why = e instanceof Error && e.message.startsWith(name) ? e.message : `${name} is not a keypair file path, a JSON byte array or a base58 secret key`;
+    throw new Error(why);
+  }
+}
+
+function fixedProgram(env: Env, name: string, compiled: PublicKey) {
+  const v = env[name]?.trim();
+  if (v && v !== compiled.toBase58()) {
+    throw new Error(`${name} is ${v}, but the vault program and @bop/sdk are built for ${compiled.toBase58()}. This id cannot be changed by configuration.`);
+  }
+}
+
+export function loadConfig(env: Env = process.env): Config {
+  const dryRun = bool(env, "DRY_RUN", false);
+  const rpcUrl = need(env, "RPC_URL");
+  try {
+    const u = new URL(rpcUrl);
+    if (!["http:", "https:"].includes(u.protocol)) throw new Error();
+  } catch {
+    throw new Error("RPC_URL must be an http(s) URL");
+  }
+  const databaseUrl = env.DATABASE_URL?.trim() || null;
+  if (!databaseUrl && !dryRun) throw new Error("DATABASE_URL is required (it may be left out only with DRY_RUN=true)");
+  fixedProgram(env, "PUMP_PROGRAM_ID", PUMP_PROGRAM_ID);
+  fixedProgram(env, "PUMP_AMM_PROGRAM_ID", PUMP_AMM_PROGRAM_ID);
+  fixedProgram(env, "PUMP_FEE_PROGRAM_ID", PUMP_FEE_PROGRAM_ID);
+  const keeper = parseKeypair(need(env, "KEEPER_KEYPAIR"), "KEEPER_KEYPAIR");
+  const rewardsKey = env.REWARDS_KEYPAIR?.trim() ? parseKeypair(env.REWARDS_KEYPAIR, "REWARDS_KEYPAIR") : keeper;
+  const level = (env.LOG_LEVEL?.trim().toLowerCase() || "info") as Level;
+  if (!["debug", "info", "warn", "error"].includes(level)) throw new Error("LOG_LEVEL must be debug, info, warn or error");
+  const extra = (env.EXCLUDED_HOLDERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const e of extra) {
+    try {
+      new PublicKey(e);
+    } catch {
+      throw new Error(`EXCLUDED_HOLDERS contains an invalid address: ${e}`);
+    }
+  }
+  return {
+    rpcUrl,
+    databaseUrl,
+    databaseSsl: bool(env, "DATABASE_SSL", false) ? { rejectUnauthorized: bool(env, "DATABASE_SSL_REJECT_UNAUTHORIZED", true) } : false,
+    programId: pubkey(env, "BOP_VAULT_PROGRAM_ID"),
+    keeper,
+    rewardsKey,
+    dryRun,
+    port: int(env, "PORT", 8080, 0, 65535),
+    logLevel: level,
+    intervals: {
+      discover: int(env, "DISCOVER_INTERVAL_SECS", 60, 1),
+      collect: int(env, "COLLECT_INTERVAL_SECS", 120, 1),
+      buyback: int(env, "BUYBACK_INTERVAL_SECS", 20, 1),
+      payout: int(env, "PAYOUT_INTERVAL_SECS", 600, 1),
+      rewards: int(env, "REWARDS_INTERVAL_SECS", 3600, 1),
+      index: int(env, "INDEX_INTERVAL_SECS", 15, 1),
+      claims: int(env, "CLAIMS_INTERVAL_SECS", 300, 1),
+    },
+    buybackJitterSecs: int(env, "BUYBACK_JITTER_SECS", 45, 0, 86_400),
+    buybackSlippageBps: int(env, "BUYBACK_SLIPPAGE_BPS", 100, 1, 1000),
+    minCollectLamports: big(env, "MIN_COLLECT_LAMPORTS", 5_000_000n, 1n),
+    // a payout below the rent-exempt minimum cannot land on an empty wallet
+    minPayoutLamports: big(env, "MIN_PAYOUT_LAMPORTS", 10_000_000n, INBOX_RESERVE_LAMPORTS),
+    minRewardsEpochLamports: big(env, "MIN_REWARDS_EPOCH_LAMPORTS", 50_000_000n, INBOX_RESERVE_LAMPORTS),
+    rewardsClaimWindowSecs: int(env, "REWARDS_CLAIM_WINDOW_SECS", 7 * 24 * 60 * 60, 1, 365 * 24 * 60 * 60),
+    rewardsClaimDelaySecs: int(env, "REWARDS_CLAIM_DELAY_SECS", REWARDS_CLAIM_DELAY_SECS, 1),
+    crankClaims: bool(env, "CRANK_CLAIMS", true),
+    maxClaimsPerTick: int(env, "MAX_CLAIMS_PER_TICK", 25, 1, 1000),
+    migrateGraduated: bool(env, "MIGRATE_GRADUATED", true),
+    priorityFeeMicroLamports: int(env, "PRIORITY_FEE_MICROLAMPORTS", 0, 0),
+    extraExcludedOwners: extra,
+    minKeeperBalanceLamports: big(env, "MIN_KEEPER_BALANCE_LAMPORTS", 50_000_000n, 0n),
+  };
+}
+
+/** What may be logged about the configuration: no secret material. */
+export function describeConfig(c: Config): Record<string, unknown> {
+  let rpcHost = "?";
+  try {
+    rpcHost = new URL(c.rpcUrl).host; // the path or query may carry an API key
+  } catch {
+    /* validated earlier */
+  }
+  return {
+    rpcHost,
+    database: c.databaseUrl ? "configured" : "none",
+    programId: c.programId.toBase58(),
+    keeper: c.keeper.publicKey.toBase58(),
+    rewardsKey: c.rewardsKey.publicKey.toBase58(),
+    dryRun: c.dryRun,
+    port: c.port,
+    intervals: c.intervals,
+    buybackJitterSecs: c.buybackJitterSecs,
+    buybackSlippageBps: c.buybackSlippageBps,
+    minCollectLamports: c.minCollectLamports.toString(),
+    minPayoutLamports: c.minPayoutLamports.toString(),
+    minRewardsEpochLamports: c.minRewardsEpochLamports.toString(),
+    rewardsClaimWindowSecs: c.rewardsClaimWindowSecs,
+    rewardsClaimDelaySecs: c.rewardsClaimDelaySecs,
+    crankClaims: c.crankClaims,
+    migrateGraduated: c.migrateGraduated,
+  };
+}

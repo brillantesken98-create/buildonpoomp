@@ -1,0 +1,187 @@
+{
+  "cases": [
+    {
+      "name": "program_owned_data_account",
+      "note": "64 bytes of data, owner = third-party program id",
+      "creator": "67d8fy3xK3xwfA6EmDDLdX493LbXvxQheXPKW2qa1DUR",
+      "creatorAccountBefore": {
+        "exists": true,
+        "lamports": 1336320,
+        "owner": "HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx",
+        "dataLen": 64,
+        "executable": false
+      },
+      "create": {
+        "ok": true
+      },
+      "curveCreator": "67d8fy3xK3xwfA6EmDDLdX493LbXvxQheXPKW2qa1DUR",
+      "buyV2": {
+        "ok": true
+      },
+      "buyV3": {
+        "ok": true
+      },
+      "sweep": {
+        "ok": true
+      },
+      "collect": {
+        "ok": true
+      },
+      "creatorVaultLamportsBeforeCollect": 6816806,
+      "creatorLamports": {
+        "before": 1336320,
+        "after": 7262246,
+        "gain": 5925926
+      },
+      "creatorAccountAfter": {
+        "exists": true,
+        "lamports": 7262246,
+        "owner": "HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx",
+        "dataLen": 64,
+        "executable": false
+      }
+    },
+    {
+      "name": "program_owned_empty_account",
+      "note": "0 bytes, owner = third-party program id",
+      "creator": "7y71odPWzYMU73wuZyeduw7sNjBQqFe1WxRMJC936w1c",
+      "creatorAccountBefore": {
+        "exists": true,
+        "lamports": 890880,
+        "owner": "HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx",
+        "dataLen": 0,
+        "executable": false
+      },
+      "create": {
+        "ok": true
+      },
+      "curveCreator": "7y71odPWzYMU73wuZyeduw7sNjBQqFe1WxRMJC936w1c",
+      "buyV2": {
+        "ok": true
+      },
+      "buyV3": {
+        "ok": true
+      },
+      "sweep": {
+        "ok": true
+      },
+      "collect": {
+        "ok": true
+      },
+      "creatorVaultLamportsBeforeCollect": 6816806,
+      "creatorLamports": {
+        "before": 890880,
+        "after": 6816806,
+        "gain": 5925926
+      },
+      "creatorAccountAfter": {
+        "exists": true,
+        "lamports": 6816806,
+        "owner": "HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx",
+        "dataLen": 0,
+        "executable": false
+      }
+    },
+    {
+      "name": "executable_account",
+      "note": "executable program account",
+      "creator": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "creatorAccountBefore": {
+        "exists": true,
+        "lamports": 929020800,
+        "owner": "BPFLoader2111111111111111111111111111111111",
+        "dataLen": 133352,
+        "executable": true
+      },
+      "create": {
+        "ok": true
+      },
+      "curveCreator": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "buyV2": {
+        "ok": true
+      },
+      "buyV3": {
+        "ok": true
+      },
+      "sweep": {
+        "ok": true
+      },
+      "collect": {
+        "ok": true
+      },
+      "creatorVaultLamportsBeforeCollect": 6816806,
+      "creatorLamports": {
+        "before": 929020800,
+        "after": 929020800,
+        "gain": 0
+      },
+      "creatorAccountAfter": {
+        "exists": true,
+        "lamports": 929020800,
+        "owner": "BPFLoader2111111111111111111111111111111111",
+        "dataLen": 133352,
+        "executable": true
+      }
+    },
+    {
+      "name": "plain_wallet_baseline",
+      "note": "ordinary never-funded wallet address",
+      "creator": "9aQt8qRVZu4Pk3zghTXTxVLW6Fq1xGKyZLV1dvdrEBcS",
+      "creatorAccountBefore": {
+        "exists": false,
+        "lamports": 0
+      },
+      "create": {
+        "ok": true
+      },
+      "curveCreator": "9aQt8qRVZu4Pk3zghTXTxVLW6Fq1xGKyZLV1dvdrEBcS",
+      "buyV2": {
+        "ok": true
+      },
+      "buyV3": {
+        "ok": true
+      },
+      "sweep": {
+        "ok": true
+      },
+      "collect": {
+        "ok": true
+      },
+      "creatorVaultLamportsBeforeCollect": 6816806,
+      "creatorLamports": {
+        "before": 0,
+        "after": 5925926,
+        "gain": 5925926
+      },
+      "creatorAccountAfter": {
+        "exists": true,
+        "lamports": 5925926,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      }
+    }
+  ],
+  "summary": {
+    "program_owned_data_account": {
+      "create": true,
+      "collect": true,
+      "gain": 5925926
+    },
+    "program_owned_empty_account": {
+      "create": true,
+      "collect": true,
+      "gain": 5925926
+    },
+    "executable_account": {
+      "create": true,
+      "collect": true,
+      "gain": 0
+    },
+    "plain_wallet_baseline": {
+      "create": true,
+      "collect": true,
+      "gain": 5925926
+    }
+  }
+}

@@ -1,0 +1,207 @@
+{
+ "slot": 1116,
+ "programId": "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW",
+ "mint": {
+  "address": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "ownerProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "isToken2022": true,
+  "decimals": 6,
+  "supplyBaseUnits": "999387766725739",
+  "supplyTokens": 999387766.725739,
+  "mintAuthority": null,
+  "freezeAuthority": null
+ },
+ "metadata": {
+  "name": "proof brick",
+  "symbol": "PROOF",
+  "uri": "http://localhost:3331/m/089ec06692bb0df66a6656b2d7770417.json"
+ },
+ "bondingCurve": {
+  "address": "A6SjuSXXaEmXzcjdworJDuNbEi9dmdKNdMVfmgdsGdXQ",
+  "ownerProgram": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "ownedByPump": true,
+  "creator": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "creatorIsVaultInbox": true,
+  "complete": false,
+  "realToken": "188759638864470",
+  "virtualQuote": "68685240508",
+  "virtualToken": "468659638864470",
+  "curveTokenBalance": "395659638864470"
+ },
+ "vaultAddress": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+ "inbox": {
+  "address": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "lamports": 27948620
+ },
+ "vault": {
+  "address": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+  "inbox": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "authority": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+  "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+  "locked": true,
+  "active": true,
+  "platformFeeBps": 100,
+  "buybackBps": 6000,
+  "holdersBps": 2500,
+  "creatorBps": 1500,
+  "buybackMaxSpendLamports": "250000000",
+  "buybackMinIntervalSecs": "60",
+  "buybackMaxSlippageBps": 300,
+  "buybackLamports": "93764",
+  "rewardsLamports": "3341797",
+  "rewardsReservedLamports": "23622178",
+  "creatorLamports": "0",
+  "platformLamports": "0",
+  "devBuyPendingLamports": "0",
+  "totalCollectedLamports": "115992919",
+  "totalBuybackSpentLamports": "68806031",
+  "totalTokensBurned": "612233274261",
+  "totalRewardsClaimedLamports": "1744273",
+  "totalCreatorPaidLamports": "17224948",
+  "totalPlatformPaidLamports": "1159928",
+  "lastBuybackTs": "1795881120",
+  "nextEpoch": "5",
+  "devCliffSecs": "86400",
+  "devVestingSecs": "86400",
+  "devBuyDone": true,
+  "devLockStartTs": "1795880843",
+  "devLockedTokens": "3520918711316",
+  "devReleasedTokens": "0",
+  "createdAt": "1795880843",
+  "lastEpochPostedAt": "1795881055"
+ },
+ "devLock": {
+  "address": "CTykEwvhcHhDxgcbnQ7xBms3aSpU51yZSQAhuDe3vGKC",
+  "exists": true,
+  "tokenAccountOwner": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "amount": "3520918711316"
+ },
+ "platform": {
+  "address": "42J8inTr3XjCro7jgp2mYjTZRqSoB6gTTonMGxvwJneL",
+  "admin": "24yqffy8iR795PrP7XcqQSw6LJzigVc1iuvTPwLQ7CSS",
+  "pendingAdmin": "11111111111111111111111111111111",
+  "guardian": "DFYFfPoQEaqxjrb4mDd94BLoURU1YqRtfutKwsiMh4mG",
+  "treasury": "CUkTM7KGLD3wx5ENtnKcKS9EH2Xciedv2zWXyT5n3WEP",
+  "rewardsAuthority": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+  "pendingRewardsAuthority": "11111111111111111111111111111111",
+  "rewardsAuthorityEffectiveAt": "0",
+  "platformFeeBps": 100,
+  "minClaimWindowSecs": "5"
+ },
+ "balances": {
+  "payoutWallet": {
+   "address": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+   "lamports": 17224948,
+   "tokens": "0"
+  },
+  "treasury": {
+   "address": "CUkTM7KGLD3wx5ENtnKcKS9EH2Xciedv2zWXyT5n3WEP",
+   "lamports": 1159928,
+   "tokens": "0"
+  },
+  "keeper": {
+   "address": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "lamports": 19988524520,
+   "tokens": "0"
+  },
+  "traderA": {
+   "address": "4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4",
+   "lamports": 3993962440,
+   "tokens": "238571303287826"
+  },
+  "traderB": {
+   "address": "FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g",
+   "lamports": 3996051520,
+   "tokens": "193919800485448"
+  },
+  "extra0": {
+   "address": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+   "lamports": 9883396633,
+   "tokens": "167716105376679"
+  }
+ },
+ "rewardEpochs": [
+  {
+   "address": "H8yJuhbmdHQBFaC1988C19jdhsjTzEx5XpbfVj1yLHzd",
+   "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+   "epochId": "0",
+   "merkleRoot": "130878dfa5cc611b98c3ff9914d07dd6268e5fa5a2f2205f71afb12b14a1e3e4",
+   "totalLamports": "9936666",
+   "claimedLamports": "1744273",
+   "numLeaves": 3,
+   "claimedCount": 1,
+   "postedAt": "1795880950",
+   "claimStart": "1795880956",
+   "expiresAt": "1795882756",
+   "minLeafLamports": "890880",
+   "payer": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "claimedBitmap": "04"
+  },
+  {
+   "address": "BmXnKtK4UKNa5Hud7vJcF86L5HAeZK3Janr71TCM75h7",
+   "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+   "epochId": "1",
+   "merkleRoot": "f2d31d4853a8985a57b5d4332b646d95adbfdb023ac45b52e884224c73db6276",
+   "totalLamports": "4096197",
+   "claimedLamports": "0",
+   "numLeaves": 2,
+   "claimedCount": 0,
+   "postedAt": "1795880976",
+   "claimStart": "1795880982",
+   "expiresAt": "1795882782",
+   "minLeafLamports": "890880",
+   "payer": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "claimedBitmap": "00"
+  },
+  {
+   "address": "9uHYrW2nuJBHDst52SNc3yYWRxk6o5QLcjmNZ4fShCSy",
+   "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+   "epochId": "2",
+   "merkleRoot": "6c433ea7d9dacef93da2cf07dd1305db5e79dcfd59a7e7d01e01cafc4d7bb689",
+   "totalLamports": "1308205",
+   "claimedLamports": "0",
+   "numLeaves": 1,
+   "claimedCount": 0,
+   "postedAt": "1795881003",
+   "claimStart": "1795881009",
+   "expiresAt": "1795882809",
+   "minLeafLamports": "890880",
+   "payer": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "claimedBitmap": "00"
+  },
+  {
+   "address": "3DwdNHg1BYAcfeHopVrrNEi8r4gspwWg35bsLbBW25M5",
+   "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+   "epochId": "3",
+   "merkleRoot": "6893f5286555302cb0126987d99afa69c97cec2ec9e997dbb9f35d7f427dfcb0",
+   "totalLamports": "6683589",
+   "claimedLamports": "0",
+   "numLeaves": 3,
+   "claimedCount": 0,
+   "postedAt": "1795881029",
+   "claimStart": "1795881035",
+   "expiresAt": "1795882835",
+   "minLeafLamports": "890880",
+   "payer": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "claimedBitmap": "00"
+  },
+  {
+   "address": "Gpw7G8z8AderKGb4ZSEig73HCDULzHEEVppeaMWA23cK",
+   "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+   "epochId": "4",
+   "merkleRoot": "7b598a6be3b42c9516889eb9bda4ac55d4d2d90d40358e33c19f5314895010eb",
+   "totalLamports": "3341794",
+   "claimedLamports": "0",
+   "numLeaves": 3,
+   "claimedCount": 0,
+   "postedAt": "1795881055",
+   "claimStart": "1795881061",
+   "expiresAt": "1795882861",
+   "minLeafLamports": "890880",
+   "payer": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "claimedBitmap": "00"
+  }
+ ]
+}

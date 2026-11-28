@@ -1,0 +1,30 @@
+[
+ {
+  "wallet": "proof-trader-a",
+  "address": "4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4",
+  "buys": 2,
+  "solPerBuy": 3,
+  "buySignatures": [
+   "3GKYQvKkxjSJNb3eNCiUaRJvg157kuSahJifDYzTNDy7BrGVMKUjj3UREXtSUtFfXqvQJNEbfW3pQuNPNZhsVPkp",
+   "4rqhU6XyR1RqLxEtSYWA7TifFNdsdTE1qFEyaBj8dMoQf8aARcwcBdTtjJkyW4XSsdYgjrxBmemuPLjuCop6nNVB"
+  ],
+  "tokensBought": "318095071050434",
+  "sentToHolder": "79523767762608",
+  "holder": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+  "transferSignature": "3G9tM5Re9RSpGrkAQ3RedgcjefpjWSGTXv6SgaC7cQ6MXBWM6NNbcF1EVxQmk8ZMqcW5aA84sZ6e96NR2c7PQyt"
+ },
+ {
+  "wallet": "proof-trader-b",
+  "address": "FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g",
+  "buys": 2,
+  "solPerBuy": 3,
+  "buySignatures": [
+   "5oPS5sraZTDDE53e66Lji3gXUc3oi6K5SSeimiXTsz14mKigdQwjwAKCcu5pUvScbWf1N36qFTPrCwoeRqFy4hWU",
+   "pXt133LL9QFqmrHHAkBcjcC8EuyvymmdPoGJephSYe252WpzEacqEjjgh3mX7nwr839BjtYzFx1rHefd9C4hSPq"
+  ],
+  "tokensBought": "193919800485448",
+  "sentToHolder": "0",
+  "holder": null,
+  "transferSignature": null
+ }
+]

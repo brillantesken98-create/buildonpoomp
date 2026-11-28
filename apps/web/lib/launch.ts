@@ -1,0 +1,318 @@
+// The launch form's logic, kept free of React so every rule can be tested on its own.
+// The wallet and the vault program plug in at quoteLaunch() and submitLaunch(); nothing else in the form talks to a
+// chain, and the chain libraries are only loaded (with import()) when one of those two runs.
+import type { Split } from "@/components/FeeSplitter";
+import type { Failure, FailureKind } from "./chain/errors";
+import type { LaunchSession, Quote, Stage } from "./chain/launch";
+import { base58Decode } from "./base58";
+import { CONFIG } from "./config";
+import { textProblem } from "./metadata-rules";
+import type { Signer } from "./wallet/store";
+
+export type { Split };
+
+export type LaunchInput = {
+  name: string;
+  symbol: string;
+  description: string;
+  image: File | null;
+  split: Split;
+  locked: boolean;
+  payoutWallet: string;
+  devBuy: { sol: number; cliffDays: number; vestDays: number } | null;
+};
+export type LaunchResult =
+  | { ok: true; mint: string; signature: string; devBuySignature?: string | null }
+  | {
+      ok: false; reason: string; kind?: FailureKind; detail?: string;
+      /** Set when a two-transaction launch created the coin and its vault, and the dev buy after it failed. */
+      partial?: { mint: string; signature: string };
+      /** Set when the launch transaction left this page and its fate is not known. See Failure in chain/errors.ts. */
+      sent?: Failure["sent"];
+    };
+export type { LaunchSession, Quote, Stage };
+/** What a real launch needs besides the form: the connected wallet and the priced session it is about to sign. */
+export type LaunchContext = { signer: Signer; session: LaunchSession; onStage?: (stage: Stage) => void };
+
+/** True only when the build is configured for a cluster this code accepts and NEXT_PUBLIC_LAUNCH_ENABLED is "true". See lib/config.ts. */
+export const LAUNCH_ENABLED: boolean = CONFIG.launch;
+export const NOT_ENABLED_MESSAGE = "Launching is not switched on yet. This is a devnet preview: the vault program is still being tested.";
+
+// Mirrors components/FeeSplitter.tsx. That file is a client module, so its values cannot be read on the server.
+export const TOTAL_BPS = 10000;
+export const STEP_BPS = 500;
+export const DEFAULT_SPLIT: Split = { buybackBurnBps: 6000, holderRewardsBps: 2500, creatorPayoutBps: 1500 };
+
+/**
+ * The three buyback limits every vault launched here is created with. The site sets them (there is no box for
+ * them), the launch passes exactly these to the vault program, and the review prints them.
+ * With the rules locked, the first two can never change and the third can only be raised.
+ */
+export const BUYBACK_LIMITS = { maxSpendLamports: 250_000_000, minIntervalSeconds: 60, maxSlippageBps: 300 } as const;
+
+/**
+ * Where a locked dev buy ends up. The vault releases it to the creator payout wallet, whoever paid for it, so a
+ * launch that sends the creator share somewhere else sends the dev buy there too. Said wherever the dev buy is described.
+ */
+export function devBuyUnlockLine(payoutWallet: string, launcher: string | null): string {
+  if (launcher && payoutWallet === launcher) return "When the lock opens, the tokens go to the creator payout wallet, which is the wallet paying for them.";
+  return `When the lock opens, the tokens go to the creator payout wallet ${payoutWallet}, not to the wallet that pays for them.`;
+}
+
+/** The dev lock's schedule in words, exactly as the vault runs it: nothing before the cliff, then evenly from the cliff to the last day. */
+export function lockSchedule(cliffDays: number, vestDays: number): string {
+  if (cliffDays >= vestDays) return `Nothing unlocks for ${days(cliffDays)} after the buy. Then everything unlocks at once.`;
+  if (cliffDays === 0) return `The tokens unlock evenly from the buy to day ${vestDays.toLocaleString("en-US")} after it.`;
+  return `Nothing unlocks for the first ${days(cliffDays)} after the buy. Then the tokens unlock evenly from day ${cliffDays.toLocaleString("en-US")} to day ${vestDays.toLocaleString("en-US")}.`;
+}
+
+/** Name and ticker lengths are pump.fun's. The description, image and day limits are this form's own. */
+export const LIMITS = {
+  name: 32,
+  symbol: 13,
+  description: 500,
+  imageBytes: 4 * 1024 * 1024,
+  imageTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"] as readonly string[],
+  days: 3650,
+  wallet: { min: 32, max: 44 },
+} as const;
+export const IMAGE_TYPE_NAMES = "PNG, JPEG, GIF or WebP";
+export const IMAGE_ACCEPT = LIMITS.imageTypes.join(",");
+
+export type FieldKey = "name" | "symbol" | "description" | "image" | "split" | "payoutWallet" | "devSol" | "cliffDays" | "vestDays";
+export type Errors = Partial<Record<FieldKey, string>>;
+/** Reading order of the form: focus goes to the first of these that has an error. */
+export const FIELD_ORDER: readonly FieldKey[] = ["name", "symbol", "description", "image", "split", "payoutWallet", "devSol", "cliffDays", "vestDays"];
+export const FIELD_LABEL: Record<FieldKey, string> = {
+  name: "Name",
+  symbol: "Ticker",
+  description: "Description",
+  image: "Image",
+  split: "Fee split",
+  payoutWallet: "Creator payout wallet",
+  devSol: "Dev buy amount",
+  cliffDays: "Cliff",
+  vestDays: "Vesting",
+};
+
+/** What the form holds while it is being typed: text stays text until it is checked. */
+export type FormValues = {
+  name: string;
+  symbol: string;
+  description: string;
+  image: File | null;
+  split: Split;
+  locked: boolean;
+  payoutWallet: string;
+  devBuyOn: boolean;
+  devSol: string;
+  cliffDays: string;
+  vestDays: string;
+};
+
+export const EMPTY_VALUES: FormValues = {
+  name: "",
+  symbol: "",
+  description: "",
+  image: null,
+  split: DEFAULT_SPLIT,
+  locked: false,
+  payoutWallet: "",
+  devBuyOn: false,
+  devSol: "",
+  cliffDays: "30",
+  vestDays: "180",
+};
+
+export const length = (text: string) => Array.from(text).length;
+export const percent = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+export const megabytes = (bytes: number) => `${(bytes / (1024 * 1024)).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
+export const solAmount = (sol: number) => sol.toLocaleString("en-US", { maximumFractionDigits: 9 });
+const days = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "day" : "days"}`;
+
+/** A plain decimal ("0.5", "12") or NaN. No signs, no exponents, no commas. */
+export function parseAmount(text: string): number {
+  const t = text.trim();
+  return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
+}
+/** A whole number of days or NaN. */
+export function parseDays(text: string): number {
+  const t = text.trim();
+  return /^\d+$/.test(t) ? Number(t) : NaN;
+}
+
+export function toInput(values: FormValues): LaunchInput {
+  return {
+    name: values.name.trim(),
+    symbol: values.symbol.trim(),
+    description: values.description.trim(),
+    image: values.image,
+    split: values.split,
+    locked: values.locked,
+    payoutWallet: values.payoutWallet.trim(),
+    devBuy: values.devBuyOn ? { sol: parseAmount(values.devSol), cliffDays: parseDays(values.cliffDays), vestDays: parseDays(values.vestDays) } : null,
+  };
+}
+
+/** How many bytes a base58 string decodes to, or null if it holds a character outside the alphabet. */
+export function base58ByteLength(text: string): number | null {
+  return base58Decode(text)?.length ?? null;
+}
+export function walletError(address: string): string | undefined {
+  if (!address) return "Paste the Solana address that receives the creator payout.";
+  if (/\s/.test(address)) return "Take the spaces out of the address.";
+  const size = base58ByteLength(address);
+  if (size === null) return "That is not a Solana address. Addresses use letters and digits, and never 0, O, I or l.";
+  if (address.length < LIMITS.wallet.min || address.length > LIMITS.wallet.max) return `A Solana address is ${LIMITS.wallet.min} to ${LIMITS.wallet.max} characters. This one is ${address.length}.`;
+  if (size !== 32) return "That does not decode to a Solana address. Check for a missing or extra character.";
+  return undefined;
+}
+
+export function splitError(split: Split): string | undefined {
+  const parts = [split.buybackBurnBps, split.holderRewardsBps, split.creatorPayoutBps];
+  if (parts.some((p) => !Number.isInteger(p) || p < 0 || p > TOTAL_BPS)) return "Each share must be between 0% and 100%.";
+  const sum = parts.reduce((a, b) => a + b, 0);
+  if (sum !== TOTAL_BPS) return `The three shares must add up to 100%. They add up to ${percent(sum)}.`;
+  return undefined;
+}
+
+/** Every rule the form enforces. Returns one message per field that fails; an empty object means it passes. */
+export function validate(input: LaunchInput, opts: { forLaunch?: boolean } = {}): Errors {
+  const errors: Errors = {};
+  const name = input.name.trim();
+  const symbol = input.symbol.trim();
+  const description = input.description.trim();
+
+  // The same character rule the upload route applies, so the server never refuses text this form let through.
+  const characters = (label: string, text: string, multiline = false) => {
+    const problem = textProblem(text, multiline);
+    return problem ? `The ${label} ${problem}. Type it again by hand: pasted text often carries characters you cannot see.` : undefined;
+  };
+
+  if (!name) errors.name = "Give the coin a name.";
+  else if (length(name) > LIMITS.name) errors.name = `pump.fun names stop at ${LIMITS.name} characters. This one is ${length(name)}.`;
+  else errors.name = characters("name", name);
+
+  if (!symbol) errors.symbol = "Give the coin a ticker.";
+  else if (length(symbol) > LIMITS.symbol) errors.symbol = `pump.fun tickers stop at ${LIMITS.symbol} characters. This one is ${length(symbol)}.`;
+  else errors.symbol = characters("ticker", symbol);
+
+  if (length(description) > LIMITS.description) errors.description = `Keep the description to ${LIMITS.description} characters. This one is ${length(description)}.`;
+  else errors.description = characters("description", description.replace(/\r\n?/g, "\n"), true);
+  for (const key of ["name", "symbol", "description"] as const) if (!errors[key]) delete errors[key];
+
+  if (input.image) {
+    if (!LIMITS.imageTypes.includes(input.image.type)) errors.image = `That file is not a ${IMAGE_TYPE_NAMES}. Pick one of those.`;
+    else if (input.image.size > LIMITS.imageBytes) errors.image = `That image is ${megabytes(input.image.size)}. The limit on this form is ${megabytes(LIMITS.imageBytes)}.`;
+  } else if (opts.forLaunch) {
+    // pump.fun shows a picture for every coin, and the metadata it reads has to name one
+    errors.image = "Pick a picture. pump.fun shows one for every coin, and it cannot be added after launch.";
+  }
+
+  const split = splitError(input.split);
+  if (split) errors.split = split;
+
+  const wallet = walletError(input.payoutWallet.trim());
+  if (wallet) errors.payoutWallet = wallet;
+
+  if (input.devBuy) {
+    const { sol, cliffDays, vestDays } = input.devBuy;
+    if (!Number.isFinite(sol)) errors.devSol = "Type an amount in SOL, like 0.5.";
+    else if (sol <= 0) errors.devSol = "A dev buy must be more than 0 SOL. Turn the dev buy off if you do not want one.";
+    else if (opts.forLaunch && !Number.isInteger(Math.round(sol * 1e9 * 1e3) / 1e3)) errors.devSol = "SOL has 9 decimal places. Use fewer digits after the point.";
+
+    if (!Number.isInteger(vestDays) || vestDays < 1) errors.vestDays = "Type whole days, 1 or more, like 180.";
+    else if (vestDays > LIMITS.days) errors.vestDays = `Keep the vesting to ${days(LIMITS.days)} or fewer.`;
+
+    if (!Number.isInteger(cliffDays) || cliffDays < 0) errors.cliffDays = "Type whole days, like 30. Use 0 for no cliff.";
+    else if (!errors.vestDays && cliffDays > vestDays) errors.cliffDays = `The cliff cannot be longer than the vesting (${days(vestDays)}).`;
+  }
+  return errors;
+}
+
+export const validateValues = (values: FormValues, opts: { forLaunch?: boolean } = {}): Errors => validate(toInput(values), opts);
+export const firstError = (errors: Errors): FieldKey | undefined => FIELD_ORDER.find((key) => errors[key]);
+export const errorCount = (errors: Errors) => FIELD_ORDER.filter((key) => errors[key]).length;
+
+const DAY_MS = 86_400_000;
+/** The two dates of a dev lock, as ISO days in UTC, for a buy that lands at `startIso`. Both day counts run from the buy, and the cliff sits inside the vesting. */
+export function unlockDates(startIso: string, cliffDays: number, vestDays: number): { cliff: string; vested: string } | null {
+  const start = Date.parse(startIso);
+  if (!Number.isFinite(start) || !Number.isInteger(cliffDays) || !Number.isInteger(vestDays) || cliffDays < 0 || vestDays < 1 || cliffDays > vestDays) return null;
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return { cliff: day(start + cliffDays * DAY_MS), vested: day(start + vestDays * DAY_MS) };
+}
+
+/** What a passing check covered, in words, for the result shown under the button. */
+export function validatedFacts(input: LaunchInput): string[] {
+  const { split, devBuy, image } = input;
+  return [
+    `Name is ${length(input.name)} of ${LIMITS.name} characters.`,
+    `Ticker is ${length(input.symbol)} of ${LIMITS.symbol} characters.`,
+    input.description ? `Description is ${length(input.description)} of ${LIMITS.description} characters.` : "No description, which is allowed.",
+    image ? `Image is ${megabytes(image.size)}, under the ${megabytes(LIMITS.imageBytes)} limit, and a type this form takes.` : "No image attached.",
+    `The split adds up to 100%: ${percent(split.buybackBurnBps)} buyback and burn, ${percent(split.holderRewardsBps)} holder rewards, ${percent(split.creatorPayoutBps)} creator payout.`,
+    input.locked ? "The split is set to lock forever." : "The split is set to stay changeable by you.",
+    "The payout wallet decodes to a Solana address.",
+    devBuy ? `Dev buy of ${solAmount(devBuy.sol)} SOL, cliff ${days(devBuy.cliffDays)}, vesting ${days(devBuy.vestDays)}.` : "No dev buy.",
+  ];
+}
+
+type Query = Record<string, string | string[] | undefined>;
+const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
+const QUERY_TEXT_CAP = 200; // long enough to show an over-limit error, short enough to ignore junk
+
+/** Reads ?burn=&holders=&creator= as basis points (what the splitter links with), or whole percents if they sum to 100. */
+export function splitFromQuery(query: Query): Split {
+  const raw = [one(query.burn), one(query.holders), one(query.creator)];
+  if (raw.some((r) => !/^\d{1,5}$/.test(r))) return DEFAULT_SPLIT;
+  let parts = raw.map(Number);
+  if (parts.reduce((a, b) => a + b, 0) === 100) parts = parts.map((p) => p * 100);
+  const split: Split = { buybackBurnBps: parts[0], holderRewardsBps: parts[1], creatorPayoutBps: parts[2] };
+  if (splitError(split) || parts.some((p) => p % STEP_BPS !== 0)) return DEFAULT_SPLIT;
+  return split;
+}
+
+/** The form's starting values: the query string first, then the connected wallet, then blanks. */
+export function initialValues(query: Query, connectedWallet: string | null = null): FormValues {
+  return {
+    ...EMPTY_VALUES,
+    name: one(query.name).slice(0, QUERY_TEXT_CAP),
+    symbol: one(query.symbol).slice(0, QUERY_TEXT_CAP),
+    split: splitFromQuery(query),
+    payoutWallet: connectedWallet ?? "",
+  };
+}
+
+export { solExact } from "./sol";
+
+export type QuoteResult = { ok: true; session: LaunchSession } | { ok: false; reason: string; kind?: FailureKind; detail?: string };
+
+/**
+ * Prices a launch before any wallet opens: the real transaction is built and simulated, and what would leave
+ * the wallet is read from the simulation. Signs nothing and sends nothing.
+ */
+export async function quoteLaunch(input: LaunchInput, wallet: string): Promise<QuoteResult> {
+  if (!LAUNCH_ENABLED) return { ok: false, reason: NOT_ENABLED_MESSAGE };
+  const errors = validate(input, { forLaunch: true });
+  const first = firstError(errors);
+  if (first) return { ok: false, kind: "invalid", reason: `${FIELD_LABEL[first]}: ${errors[first]}` };
+  const { prepareLaunch } = await import("./chain/launch");
+  return prepareLaunch(input, wallet);
+}
+
+/**
+ * The one place a launch leaves the browser. While LAUNCH_ENABLED is false it refuses. When it is true it has the
+ * wallet sign the upload message and the transaction built by @bop/sdk, has the mint key made in this browser sign
+ * too, sends, and waits for confirmation. It never invents a mint, a signature or a success: `ok: true` always
+ * carries a signature the network confirmed.
+ */
+export async function submitLaunch(input: LaunchInput, context?: LaunchContext): Promise<LaunchResult> {
+  if (!LAUNCH_ENABLED) return { ok: false, reason: NOT_ENABLED_MESSAGE };
+  const errors = validate(input, { forLaunch: true });
+  const first = firstError(errors);
+  if (first) return { ok: false, kind: "invalid", reason: `${FIELD_LABEL[first]}: ${errors[first]}` };
+  if (!context) return { ok: false, kind: "wallet", reason: "Connect a wallet and price the launch first. Nothing was signed or sent." };
+  const { executeLaunch } = await import("./chain/launch");
+  return executeLaunch(input, context.signer, context.session, context.onStage);
+}

@@ -1,0 +1,16 @@
+ epoch_id | leaf_index |                    holder                    | amount_lamports | claimed |                                     claim_signature                                      
+----------+------------+----------------------------------------------+-----------------+---------+------------------------------------------------------------------------------------------
+        0 |          0 | 4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4 |         5232819 | f       | 
+        0 |          1 | FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g |         2959574 | f       | 
+        0 |          2 | C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf |         1744273 | t       | 3LDzEZko6MzJhhbiNbFzRPkAm6rG6Ek9CiW8JRyH4B2nLd3JetY9pvje3s567NEEtUqYefg2ryZVHaAh6xpXW768
+        1 |          0 | 4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4 |         2616410 | f       | 
+        1 |          1 | FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g |         1479787 | f       | 
+        2 |          0 | 4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4 |         1308205 | f       | 
+        3 |          0 | 4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4 |         2409960 | f       | 
+        3 |          1 | FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g |         2167121 | f       | 
+        3 |          2 | C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf |         2106508 | f       | 
+        4 |          0 | 4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4 |         1204980 | f       | 
+        4 |          1 | FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g |         1083560 | f       | 
+        4 |          2 | C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf |         1053254 | f       | 
+(12 rows)
+

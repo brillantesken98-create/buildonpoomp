@@ -1,0 +1,1 @@
+{"name":"bop-logo-tools","private":true,"type":"module","scripts":{"build":"node build.mjs"},"devDependencies":{"sharp":"0.35.5","svgo":"4.1.0"}}

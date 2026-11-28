@@ -1,0 +1,13 @@
+import { createRequire } from 'module';
+import path from 'path'; import { fileURLToPath } from 'url';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire('/Users/michaelkennethbrillantes/.npm/_npx/e41f203b7505f1fb/node_modules/');
+const { chromium } = require('playwright-core');
+const out = process.argv[2];
+const b = await chromium.launch({ executablePath: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', headless: true });
+const p = await b.newPage({ viewport: { width: 1500, height: 500 }, deviceScaleFactor: 1 });
+await p.goto('file://' + path.join(here, 'index.html'), { waitUntil: 'networkidle' });
+await p.evaluate(async () => { await document.fonts.load('600 100px Chillax'); await document.fonts.load('500 30px Chillax'); await document.fonts.ready; });
+console.log(await p.evaluate(() => [document.fonts.check('600 100px Chillax'), JSON.stringify(document.querySelector('.word').getBoundingClientRect()), [...document.querySelectorAll('.word,.gap')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.right]}).join('|')]));
+await p.screenshot({ path: out, clip: { x: 0, y: 0, width: 1500, height: 500 } });
+await b.close();

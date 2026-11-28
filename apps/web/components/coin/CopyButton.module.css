@@ -1,0 +1,19 @@
+.copy { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-height); padding-inline: calc(var(--space-3) - 2px) var(--space-3); border: 1px solid var(--control); border-radius: var(--radius-control); color: var(--text); font-size: var(--fs-small); font-weight: 500; white-space: nowrap; transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) ease, border-color var(--t-hover) ease; }
+.copy[data-state="copied"] { border-color: var(--accent); }
+.copy[data-state="failed"] { border-color: var(--negative); }
+/* Icon and word swap: every state's icon and word sits in the same cell (as wide as the widest word, so the row never
+   shifts) and only the current pair is opaque. */
+.icons, .words { display: inline-grid; }
+.words { justify-items: start; }
+.icon, .word { grid-area: 1 / 1; opacity: 0; }
+.icon[data-on], .word[data-on] { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .copy:hover { background: var(--raised); } }
+@media (prefers-reduced-motion: no-preference) {
+  .copy:active { transform: scale(var(--press)); }
+  /* Icon swap values: scale 0.25 to 1, blur 4px to 0, opacity, 300ms on the swap curve. Words keep a 2px blur. */
+  .icon { transform: scale(0.25); filter: blur(4px); transition: opacity var(--t-swap) var(--ease-swap), transform var(--t-swap) var(--ease-swap), filter var(--t-swap) var(--ease-swap); }
+  .word { filter: blur(2px); transition: opacity var(--t-swap) var(--ease-swap), filter var(--t-swap) var(--ease-swap); }
+  .icon[data-on] { transform: none; filter: none; }
+  .word[data-on] { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .icon, .word { transition: opacity var(--t-fade) ease; } }

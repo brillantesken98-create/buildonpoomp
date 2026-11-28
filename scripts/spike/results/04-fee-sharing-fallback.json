@@ -1,0 +1,58 @@
+{
+  "steps": [
+    {
+      "name": "create_fee_sharing_config",
+      "ok": true
+    },
+    {
+      "name": "update_fee_shares_v2",
+      "ok": true
+    },
+    {
+      "name": "direct_collect_on_sharing_config",
+      "ok": false,
+      "error": "Simulation failed. ",
+      "logsTail": [
+        "Program ComputeBudget111111111111111111111111111111 success",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [1]",
+        "Program log: Instruction: CollectCreatorFeeV2",
+        "Program log: AnchorError thrown in programs/pump/src/creator/collect_creator_fee.rs:198. Error Code: UnableToDistributeCreatorVaultMigratedToSharingConfig. Error Number: 6050. Error Message: creator_vault has been migrated to sharing config, use pump:distribute_creator_fees instead.",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 13709 of 599850 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17a2"
+      ]
+    },
+    {
+      "name": "distribute_creator_fees_v2",
+      "ok": true,
+      "shareholders": [
+        {
+          "address": "DHfevHfz8RJxVPpRVeCbTtWbraFxv5NsycwS6s48xaMM",
+          "shareBps": 7000
+        },
+        {
+          "address": "G4SeCBmqAehUcperhVjPowWqrz8wYEFx5KhvbpDoj5X9",
+          "shareBps": 3000
+        }
+      ],
+      "adminRevoked": true,
+      "pdaGain": 8296296,
+      "walletGain": 3555555,
+      "ratio": 2.333333614583377,
+      "inboxAccount": {
+        "exists": true,
+        "lamports": 8296296,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      }
+    }
+  ],
+  "addresses": {
+    "mint": "2GVFxmMLr2JuUkEz37ADbzGEtnWQzxU8Qg7nUHBy6nAB",
+    "inbox": "DHfevHfz8RJxVPpRVeCbTtWbraFxv5NsycwS6s48xaMM",
+    "sharingConfig": "3wrVBmam6At1M1ZcwTJycgFY9EGV3SZLNCyrk2s6aL9D"
+  },
+  "verdict": {
+    "pdaShareholderPaid": true
+  }
+}

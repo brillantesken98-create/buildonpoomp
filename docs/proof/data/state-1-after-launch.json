@@ -1,0 +1,126 @@
+{
+ "slot": 334,
+ "programId": "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW",
+ "mint": {
+  "address": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "ownerProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "isToken2022": true,
+  "decimals": 6,
+  "supplyBaseUnits": "1000000000000000",
+  "supplyTokens": 1000000000,
+  "mintAuthority": null,
+  "freezeAuthority": null
+ },
+ "metadata": {
+  "name": "proof brick",
+  "symbol": "PROOF",
+  "uri": "http://localhost:3331/m/089ec06692bb0df66a6656b2d7770417.json"
+ },
+ "bondingCurve": {
+  "address": "A6SjuSXXaEmXzcjdworJDuNbEi9dmdKNdMVfmgdsGdXQ",
+  "ownerProgram": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "ownedByPump": true,
+  "creator": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "creatorIsVaultInbox": true,
+  "complete": false,
+  "realToken": "789579081288684",
+  "virtualQuote": "30098765431",
+  "virtualToken": "1069479081288684",
+  "curveTokenBalance": "996479081288684"
+ },
+ "vaultAddress": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+ "inbox": {
+  "address": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "lamports": 890880
+ },
+ "vault": {
+  "address": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+  "inbox": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "authority": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+  "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+  "locked": true,
+  "active": true,
+  "platformFeeBps": 100,
+  "buybackBps": 6000,
+  "holdersBps": 2500,
+  "creatorBps": 1500,
+  "buybackMaxSpendLamports": "250000000",
+  "buybackMinIntervalSecs": "60",
+  "buybackMaxSlippageBps": 300,
+  "buybackLamports": "0",
+  "rewardsLamports": "0",
+  "rewardsReservedLamports": "0",
+  "creatorLamports": "0",
+  "platformLamports": "0",
+  "devBuyPendingLamports": "0",
+  "totalCollectedLamports": "0",
+  "totalBuybackSpentLamports": "0",
+  "totalTokensBurned": "0",
+  "totalRewardsClaimedLamports": "0",
+  "totalCreatorPaidLamports": "0",
+  "totalPlatformPaidLamports": "0",
+  "lastBuybackTs": "0",
+  "nextEpoch": "0",
+  "devCliffSecs": "86400",
+  "devVestingSecs": "86400",
+  "devBuyDone": true,
+  "devLockStartTs": "1795880843",
+  "devLockedTokens": "3520918711316",
+  "devReleasedTokens": "0",
+  "createdAt": "1795880843",
+  "lastEpochPostedAt": "0"
+ },
+ "devLock": {
+  "address": "CTykEwvhcHhDxgcbnQ7xBms3aSpU51yZSQAhuDe3vGKC",
+  "exists": true,
+  "tokenAccountOwner": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+  "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+  "amount": "3520918711316"
+ },
+ "platform": {
+  "address": "42J8inTr3XjCro7jgp2mYjTZRqSoB6gTTonMGxvwJneL",
+  "admin": "24yqffy8iR795PrP7XcqQSw6LJzigVc1iuvTPwLQ7CSS",
+  "pendingAdmin": "11111111111111111111111111111111",
+  "guardian": "DFYFfPoQEaqxjrb4mDd94BLoURU1YqRtfutKwsiMh4mG",
+  "treasury": "CUkTM7KGLD3wx5ENtnKcKS9EH2Xciedv2zWXyT5n3WEP",
+  "rewardsAuthority": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+  "pendingRewardsAuthority": "11111111111111111111111111111111",
+  "rewardsAuthorityEffectiveAt": "0",
+  "platformFeeBps": 100,
+  "minClaimWindowSecs": "5"
+ },
+ "balances": {
+  "payoutWallet": {
+   "address": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+   "lamports": 0,
+   "tokens": "0"
+  },
+  "treasury": {
+   "address": "CUkTM7KGLD3wx5ENtnKcKS9EH2Xciedv2zWXyT5n3WEP",
+   "lamports": 0,
+   "tokens": "0"
+  },
+  "keeper": {
+   "address": "36u3TzdVULaLVn2CLpuDtrBMfLrekzB9YPsGoFboLBYj",
+   "lamports": 20000000000,
+   "tokens": "0"
+  },
+  "traderA": {
+   "address": "4ijUfkDZ59E7tCZbtUYMAYZVt4xvNCNCHP1Q9tpCqCB4",
+   "lamports": 0,
+   "tokens": "0"
+  },
+  "traderB": {
+   "address": "FS6sebD6tG3VhhWLWU5GvCAkzFe6zuRG24d4Vy5vp11g",
+   "lamports": 0,
+   "tokens": "0"
+  },
+  "extra0": {
+   "address": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+   "lamports": 9881657360,
+   "tokens": "0"
+  }
+ },
+ "rewardEpochs": []
+}

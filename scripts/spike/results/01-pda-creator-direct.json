@@ -1,0 +1,108 @@
+{
+  "rentExemptMinimumForEmptyAccount": 890880,
+  "steps": [
+    {
+      "name": "create_v2_plus_buy_v2_legacy_tx",
+      "ok": false,
+      "error": "Transaction too large: 1458 > 1232"
+    },
+    {
+      "name": "create_v2_with_dev_buy",
+      "ok": true,
+      "slot": 257
+    },
+    {
+      "name": "curve_after_create",
+      "curve": {
+        "dataLen": 206,
+        "lamports": 499978961,
+        "complete": false,
+        "creator": "Czvhq4EKubnXEbaY6Vc8S13YqgF4DZxeL1GRHThSaR9a",
+        "creatorFeeUnswept": "1481482",
+        "protocolFeesUnswept": "2345680",
+        "realTokenReserves": "775723481867707",
+        "realQuoteReserves": "493827159",
+        "createdAtSlot": "257",
+        "taxExemptCreator": "Czvhq4EKubnXEbaY6Vc8S13YqgF4DZxeL1GRHThSaR9a"
+      },
+      "creatorIsInbox": true,
+      "taxExemptCreatorIsInbox": true,
+      "devBuyerIsTaxExempt": false,
+      "devTokens": "17376518132293",
+      "inboxBefore": {
+        "exists": false,
+        "lamports": 0
+      },
+      "inboxAfterCreate": {
+        "exists": false,
+        "lamports": 0
+      },
+      "creatorVaultAfterDevBuy": {
+        "exists": false,
+        "lamports": 0
+      }
+    },
+    {
+      "name": "trades",
+      "creatorVaultLamports": {
+        "start": 0,
+        "afterBuyV2": 3853843,
+        "afterBuyV3": 3853843,
+        "afterSells": 5357453
+      },
+      "buyV2PaidCreatorVaultDirectly": true,
+      "buyV3LeftVaultUntouched": true,
+      "curveCreatorFeeAfterBuyV3": "4444445",
+      "curveCreatorFeeUnsweptAfterAll": "5996755"
+    },
+    {
+      "name": "sweep_and_collect",
+      "ok": true,
+      "inboxLamportsBefore": 0,
+      "inboxLamportsAfter": 10463328,
+      "inboxGain": 10463328,
+      "creatorVaultBefore": 5357453,
+      "expectedGain": 10463328,
+      "inboxAccount": {
+        "exists": true,
+        "lamports": 10463328,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      },
+      "creatorVaultAfter": {
+        "exists": true,
+        "lamports": 890880,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      },
+      "curveCreatorFeeAfter": "0"
+    },
+    {
+      "name": "sub_rent_collect_edge",
+      "accruedCreatorFee": "59260",
+      "emptyInbox": {
+        "ok": true,
+        "inboxLamportsAfter": 0
+      },
+      "prefundOk": true,
+      "prefundedInbox": {
+        "ok": true,
+        "gain": 59260
+      }
+    }
+  ],
+  "addresses": {
+    "placeholderVaultProgram": "HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx",
+    "mint": "9jr6semT8ZfPfuoNVADY3H4JjjfPQw2ca8yEs6B1fXQ3",
+    "inboxPda": "Czvhq4EKubnXEbaY6Vc8S13YqgF4DZxeL1GRHThSaR9a",
+    "inboxBump": 255,
+    "pumpCreatorVault": "GE34EhEa6oznXwT3Kdg2d2BhcwKCo9B3mcXWnruvkBcg"
+  },
+  "verdict": {
+    "createWithPdaCreatorWorks": true,
+    "feesArrivedOnPda": true,
+    "inboxStaysSystemOwned": true
+  }
+}

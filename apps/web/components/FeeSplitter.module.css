@@ -1,0 +1,29 @@
+.splitter { --thumb: 2.75rem; --bar: 3rem; display: grid; gap: var(--space-6); }
+.rows { display: grid; gap: var(--space-4); }
+.row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: var(--space-2) var(--space-4); }
+.label { font-weight: 500; }
+.value { min-width: 4ch; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.track { position: relative; grid-column: 1 / -1; height: var(--bar); background: var(--surface); overflow: hidden; }
+/* The brick is as long as the track and slides, so its length changes by transform alone. Its grip is drawn on its own
+   end (the native thumb is see-through), so brick and grip always move as one piece. */
+.fill { position: absolute; inset: 0; background: var(--accent); pointer-events: none; transform: translateX(calc((var(--p) - 1) * (100% - var(--thumb)))); }
+.fill::after { content: ""; position: absolute; right: var(--space-3); top: var(--space-3); bottom: var(--space-3); width: calc(var(--thumb) - var(--space-3) * 2); background: var(--accent-ink); }
+/* The brick being dragged follows the thumb with no easing; the two that shuffle over ease to their new lengths. */
+.row:not([data-live]) .fill { transition: transform var(--t-ui) var(--ease-out); }
+/* One hue on the share that burns, ink on holder rewards, the hue's dimmer step on the creator's share: the same on every screen. */
+.row[data-part="holders"] .fill { background: var(--ink); }
+.row[data-part="creator"] .fill { background: var(--accent-dim); }
+
+/* The real control sits on top of the brick; its thumb is the grip at the brick's end. */
+.range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: ew-resize; touch-action: pan-y; }
+.range::-webkit-slider-runnable-track { height: var(--bar); background: transparent; }
+.range::-moz-range-track { height: var(--bar); background: transparent; }
+.range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: var(--thumb); height: var(--bar); border: 0; border-radius: 0; background: transparent; }
+.range::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--bar); border: 0; border-radius: 0; background: transparent; }
+
+.outcome { display: grid; gap: var(--space-3); }
+.lede { font-weight: 500; }
+.list { display: grid; gap: var(--space-1); margin: 0; }
+.amount { display: inline-block; min-width: 5.5em; font-weight: 500; font-variant-numeric: tabular-nums; }
+.go { justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .row:not([data-live]) .fill, .row .fill { transition: none; } }

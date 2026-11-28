@@ -1,0 +1,30 @@
+/* The wallet control. Every value is a token from globals.css; the trigger is a quiet brick so the
+   header's one accent button stays "launch a coin". */
+.wrap { position: relative; display: inline-flex; }
+.wrap[data-variant="panel"] { display: flex; }
+.trigger { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 2.75rem; min-width: 2.75rem; padding: 0 var(--space-4); background: var(--surface); color: var(--ink); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease, transform var(--t-press) var(--ease-out); }
+.wrap[data-variant="panel"] .trigger { width: 100%; background: var(--raised); color: var(--text); border: 1px solid var(--control); }
+.trigger:disabled { color: var(--muted); cursor: default; }
+@media (prefers-reduced-motion: no-preference) { .trigger:active:not(:disabled) { transform: scale(var(--press)); } }
+@media (hover: hover) and (pointer: fine) { .trigger:hover:not(:disabled) { background: var(--ink); color: var(--bg); } .wrap[data-variant="panel"] .trigger:hover:not(:disabled) { background: var(--active); color: var(--text); } }
+.dot { flex: none; width: var(--space-2); height: var(--space-2); background: var(--accent); }
+.address { font-variant-numeric: tabular-nums; }
+
+/* The popover sits in the top layer. Where the browser can anchor it, it hangs under its button; elsewhere it sits near the top of the screen. */
+.menu { position: fixed; inset: auto; top: calc(var(--header-h) + var(--space-6)); right: var(--margin); margin: 0; width: min(22rem, calc(100vw - 2 * var(--margin))); padding: var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--control, #4a5348); font-size: var(--step-small); line-height: 1.45; }
+.menu:popover-open { display: grid; gap: var(--space-3); }
+.menu::backdrop { background: transparent; }
+@supports (position-anchor: --wallet) {
+  .menu { top: calc(anchor(bottom) + var(--space-2)); right: anchor(right); left: auto; position-try-fallbacks: flip-inline, flip-block; }
+}
+.title { font-weight: 600; }
+.note { color: var(--muted); max-width: none; }
+.full { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; max-width: none; }
+.error { color: var(--danger); font-weight: 500; max-width: none; }
+.list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 2.75rem; padding: 0 var(--space-3); background: var(--bg); color: var(--ink); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.item:disabled { color: var(--muted); cursor: progress; }
+.item img, .blank { flex: none; width: 1.25rem; height: 1.25rem; }
+@media (hover: hover) and (pointer: fine) { .item:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); } }
+@media (max-width: 35.99em) { .wrap[data-variant="header"] { display: flex; width: 100%; } .wrap[data-variant="header"] .trigger { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .trigger, .item { transition: none; } }

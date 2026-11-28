@@ -1,0 +1,21 @@
+[toolchain]
+anchor_version = "0.31.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+bop_vault = "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW"
+
+[registry]
+url = "https://api.apr.dev"
+
+# Local validator only. The wallet is a throwaway key under .keys/ (gitignored);
+# this project never uses ~/.config/solana/id.json.
+[provider]
+cluster = "localnet"
+wallet = ".keys/bop-admin.json"
+
+[scripts]
+test = "bash scripts/test-vault.sh"

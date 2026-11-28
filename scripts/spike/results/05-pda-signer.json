@@ -1,0 +1,92 @@
+{
+  "proxyProgram": "HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx",
+  "steps": [
+    {
+      "name": "launch_with_pda_dev_buy",
+      "mode": "two transactions (single legacy tx was too large)",
+      "ok": true
+    },
+    {
+      "name": "dev_buy_result",
+      "taxExemptCreator": "Fgz4gWgZK2eCK9v8bpKGo6JJ6krHYCZxLe5ux2wqs8hP",
+      "buyerIsTaxExemptCreator": true,
+      "createdAtSlot": "1031",
+      "buySlot": 1032,
+      "sameSlot": false,
+      "pdaTokenBalance": "17376518132293",
+      "inboxAccount": {
+        "exists": true,
+        "lamports": 8155600,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      }
+    },
+    {
+      "name": "fees_in_and_out",
+      "collected": 13333334,
+      "transferOk": true,
+      "payout": 6666667,
+      "inboxBefore": 21488934,
+      "inboxAfter": 14822267,
+      "destinationLamports": 6666667
+    },
+    {
+      "name": "burn_from_pda",
+      "ok": true,
+      "before": "17376518132293",
+      "after": "8688259066147"
+    },
+    {
+      "name": "unwrap_wsol_from_pda",
+      "ok": true,
+      "inboxBefore": 14822267,
+      "inboxAfter": 66861547,
+      "wsolAccountLamports": 52039280,
+      "inboxAccount": {
+        "exists": true,
+        "lamports": 66861547,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      }
+    },
+    {
+      "name": "pda_create_fee_sharing_config",
+      "ok": true
+    },
+    {
+      "name": "pda_fee_sharing",
+      "updateOk": true,
+      "distributeOk": true,
+      "gains": {
+        "a": 3555555,
+        "b": 2370370
+      },
+      "curveCreatorNow": "FxkWGA1VC2KUt5uVj4BFLUwVdTK7yAuH8fHJWqd4FbqX"
+    },
+    {
+      "name": "atomic_launch_v0",
+      "ok": true,
+      "txBytes": 691,
+      "createdAtSlot": "1081",
+      "txSlot": 1081,
+      "sameSlot": true,
+      "pdaTokenBalance": "17376518132293",
+      "taxExemptCreatorIsBuyer": true
+    }
+  ],
+  "addresses": {
+    "mint": "8siSkuYP2qRAUtzEcu5MTWUzkYtaUjV4b2uxnxCfF3uk",
+    "inbox": "Fgz4gWgZK2eCK9v8bpKGo6JJ6krHYCZxLe5ux2wqs8hP"
+  },
+  "verdict": {
+    "devBuyAsPdaWorks": true,
+    "devBuyerIsTaxExemptCreator": true,
+    "pdaSignedSystemTransferOut": true,
+    "pdaSignedBurn": true,
+    "pdaSignedWsolUnwrap": true,
+    "pdaSignedFeeSharingConfig": true,
+    "atomicCreatePlusPdaDevBuyInOneV0Tx": true
+  }
+}

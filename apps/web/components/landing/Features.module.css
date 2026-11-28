@@ -1,0 +1,67 @@
+.features { padding-block: calc(var(--section) / 2); }
+.board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(min(28vw, 7.5rem), auto); gap: var(--space-2); margin: 0; }
+/* Each tile is a container, so the enlarged piece inside is sized from the tile and never runs past its edge. */
+.tile { container-type: inline-size; position: relative; display: flex; flex-direction: column; grid-column: span 1; grid-row: span 2; min-width: 0; overflow: hidden; background: var(--surface); }
+.tile:nth-child(odd) { rotate: calc(var(--tilt-1) * -1); }
+.tile:nth-child(even) { rotate: var(--tilt-1); }
+.tile[data-tone="accent"] { background: var(--accent); color: var(--accent-ink); }
+.tile[data-tone="paper"] { background: var(--field-1); color: var(--field-1-ink); }
+.tile[data-area="head"] { grid-column: span 2; grid-row: span 1; padding: var(--space-5) var(--space-4); rotate: none; }
+.tile[data-area="split"], .tile[data-area="holders"], .tile[data-area="fixed"], .tile[data-area="burn"], .tile[data-area="dev"] { grid-column: span 2; }
+.cap { display: grid; gap: var(--space-1); padding: var(--space-4); }
+.name { font-size: var(--step-body); font-weight: 500; line-height: 1.25; }
+.cap p { max-width: 40ch; }
+
+/* Enlarged interface pieces, built in em. --zoom is a share of the tile's width, chosen so the longest line fits. */
+.zoom[data-ui] { --zoom: 10cqi; position: relative; flex: 1; min-height: 6rem; padding: var(--space-5) var(--space-4) 0; overflow: hidden; font-size: var(--zoom); line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-ui] .tiny { display: block; font-size: max(0.4em, var(--fs-small)); font-weight: 400; }
+[data-ui] .fig { display: block; font-size: 1.3em; letter-spacing: -0.03em; }
+[data-ui] .tag { display: inline-flex; align-items: center; height: 1.9em; padding: 0 0.6em; background: var(--primary-ink); color: var(--primary); font-size: max(0.4em, var(--fs-small)); }
+
+.tile[data-area="split"] .zoom { --zoom: 5.2cqi; }
+[data-ui] .split { display: flex; gap: var(--brick-gap); }
+[data-ui] .split span { flex: 0 0 0; display: flex; align-items: flex-end; min-width: 0; height: 3.4em; padding: 0.25em; background: var(--primary-ink); color: var(--primary); clip-path: polygon(0 0, calc(100% - 0.3em) 0, 100% 0.3em, 100% 100%, 0 100%); }
+[data-ui] .split span[data-part="holders"] { background: var(--text); color: var(--primary-ink); }
+[data-ui] .split span[data-part="creator"] { background: var(--chart-2); color: var(--field-1-ink); } /* 4.7:1 on the dim green; the paper ink was 3.7:1 */
+
+.tile[data-area="lock"] .zoom { --zoom: 10.5cqi; }
+[data-ui] .lock { display: flex; align-items: center; gap: 0.4em; }
+[data-ui] .switch { flex: none; display: flex; justify-content: flex-end; width: 3em; height: 1.7em; padding: 0.2em; background: var(--primary-ink); }
+[data-ui] .switch span { width: 1.3em; background: var(--primary); }
+
+.tile[data-area="page"] .zoom { --zoom: 10cqi; }
+[data-ui] .receipt { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; }
+
+.tile[data-area="dev"] .zoom, .tile[data-area="burn"] .zoom { --zoom: 9cqi; min-height: 9rem; }
+[data-ui] .vest { display: grid; gap: 0.3em; }
+[data-ui] .meter { display: block; height: 0.5em; background: var(--control); }
+[data-ui] .meter span { display: block; width: 16.666%; height: 100%; background: var(--primary); }
+[data-ui] .burn { display: grid; justify-items: start; gap: 0.3em; }
+.down { align-self: flex-end; margin: 0 var(--space-4); }
+
+.tile[data-area="holders"] .zoom { --zoom: 5.6cqi; }
+[data-ui] .holder { display: flex; align-items: center; gap: 0.5em; }
+[data-ui] .chip { flex: none; display: grid; place-items: center; width: 2em; height: 1.25em; background: var(--primary); color: var(--primary-ink); font-size: 0.8em; clip-path: polygon(0 0, calc(100% - 0.3em) 0, 100% 0.3em, 100% 100%, 0 100%); }
+[data-ui] .gets { color: var(--primary); }
+
+.tile[data-area="fixed"] .zoom { --zoom: 8cqi; }
+[data-ui] .fixed { display: flex; align-items: center; gap: 0.35em; }
+[data-ui] .input { display: flex; align-items: center; height: 1.9em; padding: 0 0.5em; background: var(--primary-ink); color: var(--faint); }
+
+@media (min-width: 40em) {
+  .tile[data-area="burn"], .tile[data-area="dev"] { grid-column: span 1; }
+}
+@media (min-width: 60em) {
+  .board { grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: minmax(6.5rem, auto); }
+  .tile[data-area="head"] { grid-area: 1 / 7 / 3 / 13; padding: var(--space-5); }
+  .tile[data-area="split"] { grid-area: 1 / 1 / 5 / 7; }
+  .tile[data-area="lock"] { grid-area: 3 / 7 / 5 / 10; }
+  .tile[data-area="page"] { grid-area: 3 / 10 / 5 / 13; }
+  .tile[data-area="dev"] { grid-area: 5 / 1 / 9 / 4; }
+  .tile[data-area="burn"] { grid-area: 5 / 4 / 9 / 7; }
+  .tile[data-area="holders"] { grid-area: 5 / 7 / 7 / 13; }
+  .tile[data-area="fixed"] { grid-area: 7 / 7 / 9 / 13; }
+  .cap { padding: var(--space-5); }
+  .zoom[data-ui] { padding: var(--space-5) var(--space-5) 0; }
+  .tile[data-area="dev"] .zoom, .tile[data-area="burn"] .zoom { --zoom: 9.5cqi; }
+}

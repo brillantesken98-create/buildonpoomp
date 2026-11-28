@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://api.fontshare.com/v2/css?f[]=chillax@400,500,600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;background:#0d100d;overflow:hidden}
+svg{display:block}
+text{font-family:'Chillax',sans-serif}
+</style></head><body>
+<svg id="s" xmlns="http://www.w3.org/2000/svg" width="1500" height="500" viewBox="0 0 1500 500"></svg>
+<script>
+const W=1500,H=500,ROWS=5,RH=H/ROWS,BW=150,M=8,RX=7;
+const MORTAR='#0c0f0c';
+let o=`<rect width="${W}" height="${H}" fill="${MORTAR}"/>`;
+// a brick: face + a shade lip along the bottom (the mascot's own shading language)
+function brick(x,y,face,lip){
+  const bx=x+M/2, by=y+M/2, bw=BW-M, bh=RH-M;
+  return `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="${RX}" fill="${lip}"/>`+
+         `<rect x="${bx}" y="${by}" width="${bw}" height="${bh-9}" rx="${RX}" fill="${face}"/>`;
+}
+const special={}; // "r:i" -> spec
+const name='poomp';
+for(let k=0;k<5;k++) special[`1:${2+k}`]={face:'#f3f6ec',lip:'#bad2d2',ch:name[k]};
+special['1:7']={hole:true};
+const words=['installed','wrong.','sorry.'];
+for(let k=0;k<3;k++) special[`3:${3+k}`]={face:'#226049',lip:'#174534',word:words[k]};
+const lintel={r:2,a:3,n:4}; // one long mint beam
+for(let k=0;k<lintel.n;k++) special[`2:${lintel.a+k}`]={skip:true};
+for(let r=0;r<ROWS;r++){
+  const off=(r%2)?0:-BW/2;
+  for(let i=0;i<=W/BW+1;i++){
+    const x=off+i*BW, y=r*RH, sp=special[`${r}:${i}`];
+    if(sp&&sp.skip) continue;
+    if(sp&&sp.hole){ o+=`<rect x="${x+M/2}" y="${y+M/2}" width="${BW-M}" height="${RH-M}" rx="${RX}" fill="#040504"/>`; continue; }
+    if(sp){ o+=brick(x,y,sp.face,sp.lip);
+      if(sp.ch) o+=`<text x="${x+BW/2}" y="${y+69}" text-anchor="middle" font-size="104" font-weight="600" fill="#0c3630">${sp.ch}</text>`;
+      if(sp.word) o+=`<text x="${x+BW/2}" y="${y+55}" text-anchor="middle" font-size="28" font-weight="500" letter-spacing="0.3" fill="#f3f6ec">${sp.word}</text>`;
+      continue; }
+    // twill: every third diagonal is a green thread
+    const d=((i+r)%2+2)%2;
+    const face = d===0 ? '#1f2f27' : '#1a1f1a';
+    const lip  = d===0 ? '#15211b' : '#121612';
+    o+=brick(x,y,face,lip);
+  }
+}
+{ const off=(lintel.r%2)?0:-BW/2, x=off+lintel.a*BW+M/2, y=lintel.r*RH+M/2, w=lintel.n*BW-M, h=RH-M;
+  o+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${RX}" fill="#2fa873"/><rect x="${x}" y="${y}" width="${w}" height="${h-9}" rx="${RX}" fill="#4ed290"/>`;
+  o+=`<text x="${x+w/2}" y="${y+57}" text-anchor="middle" font-size="40" font-weight="600" fill="#0c3630">ai dev of buildonpoomp.fun</text>`; }
+const mx=1292,my=200,sc=1.15;
+o+=`<g transform="translate(${mx+12} ${my+14}) scale(${sc}) rotate(-14)"><path d="M-136 -62 C-140 -76 -128 -82 -112 -80 L96 -84 L140 -44 C146 -20 142 40 138 66 C134 80 118 82 100 80 L-110 84 C-130 86 -140 76 -138 58 Z" fill="#050605" stroke="#050605" stroke-width="13" stroke-linejoin="round"/></g>`;
+o+=`<g transform="translate(${mx} ${my}) scale(${sc}) rotate(-14)" stroke-linejoin="round" stroke-linecap="round">
+<path d="M-136 -62 C-140 -76 -128 -82 -112 -80 L96 -84 L140 -44 C146 -20 142 40 138 66 C134 80 118 82 100 80 L-110 84 C-130 86 -140 76 -138 58 Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+<path d="M-136 -62 C-140 -76 -128 -82 -112 -80 L-8 -82 L-2 82 L-110 84 C-130 86 -140 76 -138 58 Z" fill="#4ed290"/>
+<path d="M120 -40 C128 -10 126 40 122 62 L104 66 C110 30 110 -10 104 -44 Z" fill="#bad2d2"/>
+<path d="M-118 20 C-122 44 -116 60 -100 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+<path d="M-112 -58 C-104 -64 -92 -62 -84 -58" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+<path d="M-12 -100 L4 98" fill="none" stroke="#0c3630" stroke-width="10"/>
+<path d="M-136 -62 C-140 -76 -128 -82 -112 -80 L96 -84 L140 -44 C146 -20 142 40 138 66 C134 80 118 82 100 80 L-110 84 C-130 86 -140 76 -138 58 Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+<path d="M96 -84 L100 -48 L140 -44" fill="#0c3630" stroke="#0c3630" stroke-width="8"/>
+<circle cx="-52" cy="-14" r="30" fill="#fff" stroke="#0c3630" stroke-width="9"/>
+<circle cx="42" cy="-22" r="21" fill="#fff" stroke="#0c3630" stroke-width="9"/>
+<circle cx="-62" cy="-4" r="12" fill="#0c3630"/>
+<circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+<path d="M-40 40 C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/>
+<path d="M4 48 C2 72 10 84 24 82 C36 80 38 64 34 46 Z" fill="#ff8a7a" stroke="#0c3630" stroke-width="8"/>
+</g>`;
+document.getElementById('s').innerHTML=o;
+document.fonts.load('600 40px Chillax').then(()=>document.fonts.load('500 40px Chillax')).then(()=>{window.__drawn=true}).catch(()=>{window.__drawn=true});
+</script></body></html>

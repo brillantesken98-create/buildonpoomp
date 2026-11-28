@@ -1,0 +1,23 @@
+.cost { --figure: clamp(4.5rem, 20vw, 9.5rem); display: grid; align-content: center; gap: var(--space-7) var(--gutter); padding-block: calc(var(--section) / 2); }
+.words { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
+.pump { order: 3; display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.frame { position: relative; rotate: var(--tilt-2); }
+.picture { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 62%; filter: grayscale(1) contrast(1.08); clip-path: polygon(0 0, calc(100% - var(--space-7)) 0, 100% var(--space-7), 100% 100%, 0 100%); }
+/* Placed on the pump's barrel. */
+.eyes { position: absolute; left: 39%; top: 33%; width: 22%; height: auto; rotate: calc(var(--tilt-3) * -2); }
+.price { display: grid; justify-items: start; align-content: start; gap: var(--space-5); min-width: 0; }
+.figureWrap { position: relative; width: 100%; }
+.figure { max-width: none; font-size: var(--figure); font-weight: 600; line-height: 0.85; letter-spacing: -0.04em; white-space: nowrap; }
+.mark { position: absolute; right: 0; top: -12%; width: 26%; height: auto; rotate: var(--tilt-3); }
+.blank { margin-left: var(--space-6); }
+.lines { display: grid; gap: var(--space-2); margin: 0; font-size: var(--step-body); }
+.lines li { max-width: 52ch; }
+@media (max-width: 59.99em) { .goWrap, .go { width: 100%; } }
+@media (min-width: 60em) {
+  .cost { --figure: clamp(6rem, 12vw, 12rem); grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+  .words { grid-column: 1 / span 4; }
+  .price { grid-column: 6 / -1; padding-top: var(--space-7); }
+}
+@media (min-width: 40em) and (max-width: 59.99em) {
+  .pump { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: end; column-gap: var(--gutter); }
+}

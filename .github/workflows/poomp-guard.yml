@@ -1,0 +1,64 @@
+# poomp guard: re-check a poomp/* pull request whenever it changes.
+#
+# The builder workflow runs the same check when it opens the pull request (that
+# "opened" event starts no workflow, because it is created with the workflow
+# token). This workflow covers everything after that: a human pushing more
+# commits, reopening, marking ready, or adding the sign-off label.
+#
+# Each run:
+#   - lists the changed files, including the OLD name of a renamed file
+#   - updates one comment with the current list (new sensitive files added by
+#     a later push appear; the comment is not posted only once)
+#   - sets the commit status "poomp/extra-review": red while flagged files are
+#     not signed off. Make that status a required check on the default branch.
+#   - a new push removes the sign-off label "extra-review-done"; the label only
+#     counts when a repository admin added it
+#
+# It runs on pull_request_target, which means: the code that runs is the
+# default branch's copy of the guard scripts, never the pull request's. The
+# pull request's code is not checked out and not executed. It only flags.
+
+name: poomp guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: poomp-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    if: startsWith(github.event.pull_request.head.ref, 'poomp/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the guard scripts from the default branch
+      pull-requests: write # label and comment
+      issues: write # create the label if it is missing
+      statuses: write # the poomp/extra-review status
+    steps:
+      - name: checkout the default branch (not the pull request)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: apps/poomp/scripts
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: flag sensitive paths for extra review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
+          SENDER: ${{ github.event.sender.login }}
+        run: bash apps/poomp/scripts/pr-guard-apply.sh

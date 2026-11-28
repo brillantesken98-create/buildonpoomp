@@ -1,0 +1,106 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BUYBACK_LIMITS, DEFAULT_SPLIT, LAUNCH_ENABLED, NOT_ENABLED_MESSAGE, devBuyUnlockLine, lockSchedule, quoteLaunch, solExact, submitLaunch, validate, walletError, type LaunchInput } from "../lib/launch";
+import { isBusy, statusAfterEdit, submitAction, type Status } from "../lib/launch-status";
+import { fieldsProblem } from "../lib/metadata-rules";
+
+const WALLET = "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW";
+const input: LaunchInput = { name: "brick", symbol: "BRICK", description: "", image: null, split: DEFAULT_SPLIT, locked: true, payoutWallet: WALLET, devBuy: null };
+const file = (type: string, size: number) => ({ type, size, name: "x" }) as unknown as File;
+
+test("with no environment the launch is off and both doors say so without touching a chain", async () => {
+  assert.equal(LAUNCH_ENABLED, false);
+  assert.deepEqual(await submitLaunch(input), { ok: false, reason: NOT_ENABLED_MESSAGE });
+  assert.deepEqual(await quoteLaunch(input, WALLET), { ok: false, reason: NOT_ENABLED_MESSAGE });
+});
+
+test("the preview's rules are unchanged: an image is optional", () => {
+  assert.deepEqual(validate(input), {});
+  assert.deepEqual(validate({ ...input, image: file("image/png", 10) }), {});
+});
+
+test("a real launch needs a picture, and SOL has 9 decimals", () => {
+  assert.match(validate(input, { forLaunch: true }).image ?? "", /Pick a picture/);
+  assert.deepEqual(validate({ ...input, image: file("image/png", 10) }, { forLaunch: true }), {});
+  assert.match(validate({ ...input, image: file("image/svg+xml", 10) }, { forLaunch: true }).image ?? "", /not a PNG/);
+  const dev = (sol: number) => validate({ ...input, image: file("image/png", 10), devBuy: { sol, cliffDays: 30, vestDays: 180 } }, { forLaunch: true }).devSol;
+  assert.equal(dev(0.5), undefined);
+  assert.equal(dev(0.1), undefined);
+  assert.equal(dev(0.000000001), undefined);
+  assert.match(dev(0.0000000001) ?? "", /9 decimal places/);
+  assert.match(dev(0) ?? "", /more than 0 SOL/);
+});
+
+test("the payout wallet check still reads addresses the same way", () => {
+  assert.equal(walletError(WALLET), undefined);
+  assert.match(walletError("") ?? "", /Paste the Solana address/);
+  assert.match(walletError("0".repeat(40)) ?? "", /never 0, O, I or l/);
+  assert.match(walletError(WALLET.slice(2)) ?? "", /does not decode|characters/);
+});
+
+test("lamports print as exact SOL", () => {
+  assert.equal(solExact(0), "0");
+  assert.equal(solExact(5000), "0.000005");
+  assert.equal(solExact(1_000_000_000), "1");
+  assert.equal(solExact(1_234_567_890), "1.23456789");
+  assert.equal(solExact(23_416_080), "0.02341608");
+  assert.equal(solExact(1_500_000_000_000), "1,500");
+});
+
+const u = (cp: number) => String.fromCodePoint(cp);
+
+test("the form refuses exactly the text the upload route refuses, as a field error, before anything is priced or signed", () => {
+  const family = `${u(0x1f468)}${u(0x200d)}${u(0x1f469)}${u(0x200d)}${u(0x1f467)}`;
+  const emoji = { ...input, name: `fam ${family}`, description: `we are ${family}` };
+  assert.deepEqual(validate(emoji), {}, "a joined emoji passes the form");
+  assert.equal(fieldsProblem({ name: emoji.name, symbol: emoji.symbol, description: emoji.description }), null, "and passes the server");
+  for (const bad of [`br${u(0x200b)}ick`, `br${u(0x202e)}ick`, u(0x3164), `b${u(0x301).repeat(4)}`]) {
+    const errors = validate({ ...input, name: bad });
+    assert.match(errors.name ?? "", /^The name (holds an invisible|stacks more than 3|has nothing visible)/, JSON.stringify(bad));
+    assert.notEqual(fieldsProblem({ name: bad, symbol: "B", description: "" }), null);
+  }
+  assert.match(validate({ ...input, symbol: `B${u(0xad)}` }).symbol ?? "", /^The ticker holds/);
+  assert.match(validate({ ...input, description: `a${u(0x61c)}b` }).description ?? "", /^The description holds/);
+  assert.deepEqual(validate({ ...input, description: "line one\r\nline two" }), {}, "line breaks in a description are fine");
+});
+
+// Regression: the review described the payout wallet only as where "the creator share" goes. The vault also releases
+// the locked dev buy to that wallet, so pointing it elsewhere gave the dev buy away without a word.
+test("wherever a dev buy is described, it says the tokens unlock to the payout wallet, and says so loudly when that is not the paying wallet", () => {
+  const other = "87CVbbdFMbyVfQXEHdAfrFz3pgJaSBcJ7oVhCkqfkDCC";
+  const same = devBuyUnlockLine(WALLET, WALLET);
+  assert.match(same, /go to the creator payout wallet, which is the wallet paying for them/);
+  const elsewhere = devBuyUnlockLine(other, WALLET);
+  assert.ok(elsewhere.includes(other), "the full address is printed");
+  assert.match(elsewhere, /not to the wallet that pays for them/);
+  assert.match(devBuyUnlockLine(other, null), /not to the wallet that pays for them/, "with no wallet connected it does not claim they are the same");
+});
+
+test("the dev lock is described the way the vault runs it: nothing before the cliff, then evenly from the cliff to the last day", () => {
+  assert.equal(lockSchedule(30, 180), "Nothing unlocks for the first 30 days after the buy. Then the tokens unlock evenly from day 30 to day 180.");
+  assert.equal(lockSchedule(0, 10), "The tokens unlock evenly from the buy to day 10 after it.");
+  assert.equal(lockSchedule(7, 7), "Nothing unlocks for 7 days after the buy. Then everything unlocks at once.");
+  assert.deepEqual(BUYBACK_LIMITS, { maxSpendLamports: 250_000_000, minIntervalSeconds: 60, maxSlippageBps: 300 }, "the limits the review prints are the ones passed to the vault");
+});
+
+// Regression: the retry and refund buttons for a half-done launch were the only way to its deposit, and typing one
+// character in any field, or pressing the main button, replaced them with nothing.
+test("a half-done, unknown or finished launch stays on screen through edits, and the main button never starts a new launch over one", () => {
+  const partial: Status = { kind: "partial", mint: "M", signature: "S", reason: "r", working: null, done: null };
+  const unknown: Status = { kind: "unknown", mint: "M", pending: { signature: "S", lastValidBlockHeight: 10 }, reason: "r", checking: false };
+  const success: Status = { kind: "success", mint: "M", signature: "S", devBuySignature: null };
+  for (const kept of [partial, unknown, success, { kind: "idle" } as Status, { kind: "invalid", count: 2 } as Status]) assert.equal(statusAfterEdit(kept), kept, kept.kind);
+  const quote = { enough: true } as Extract<Status, { kind: "quoted" }>["quote"];
+  for (const stale of [{ kind: "quoted", quote, wallet: WALLET }, { kind: "failure", reason: "r", certain: true }, { kind: "needWallet" }, { kind: "preview", facts: [] }] as Status[]) {
+    assert.deepEqual(statusAfterEdit(stale), { kind: "idle" }, stale.kind);
+  }
+  assert.equal(submitAction(partial), "settle-first", "the main button does not price a new launch while a deposit is waiting");
+  assert.equal(submitAction({ ...partial, working: "retry" }), "settle-first");
+  assert.equal(submitAction({ ...partial, done: { what: "refund", signature: "S2" } }), "price", "once settled, a new launch may be priced");
+  assert.equal(submitAction(unknown), "check", "an unknown launch is asked about, not launched again");
+  assert.equal(submitAction({ kind: "quoted", quote, wallet: WALLET }), "sign");
+  assert.equal(submitAction({ kind: "quoted", quote: { ...quote, enough: false }, wallet: WALLET }), "price");
+  assert.equal(submitAction({ kind: "failure", reason: "r", certain: true }), "price");
+  assert.equal(submitAction(success), "price");
+  assert.deepEqual([isBusy({ ...unknown, checking: true }), isBusy(unknown), isBusy({ ...partial, working: "refund" }), isBusy(partial)], [true, false, true, false]);
+});

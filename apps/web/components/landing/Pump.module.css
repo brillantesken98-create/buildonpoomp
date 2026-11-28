@@ -1,0 +1,19 @@
+.idea { display: grid; gap: var(--space-7) var(--gutter); padding-block: calc(var(--section) / 2); }
+.pump, .wall { display: grid; gap: var(--space-3); min-width: 0; }
+.frame { position: relative; rotate: calc(var(--tilt-2) * -1); }
+/* Found pictures share one treatment (greyscale, set in CSS; the files are untouched) and the brick's chipped corner. */
+.picture { width: 100%; height: auto; filter: grayscale(1) contrast(1.08); clip-path: polygon(0 0, calc(100% - var(--space-7)) 0, 100% var(--space-7), 100% 100%, 0 100%); }
+/* Percentages place the overlays on the drawn pump at the right of the picture. */
+.eyes { position: absolute; left: 61.5%; top: 26%; width: 13%; height: auto; rotate: calc(var(--tilt-3) * 2); }
+.rider { position: absolute; left: 55%; top: -3.5%; width: 26%; height: auto; rotate: var(--tilt-3); }
+.pump { position: relative; padding-top: var(--space-8); }
+.us { position: absolute; right: 44%; top: 0; }
+.words { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
+.wall .picture { aspect-ratio: 16 / 9; object-fit: cover; rotate: var(--tilt-1); }
+
+@media (min-width: 60em) {
+  .idea { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+  .pump { grid-column: 1 / span 7; grid-row: 1 / span 2; }
+  .words { grid-column: 9 / -1; grid-row: 1; padding-top: var(--space-6); }
+  .wall { grid-column: 9 / -1; grid-row: 2; }
+}

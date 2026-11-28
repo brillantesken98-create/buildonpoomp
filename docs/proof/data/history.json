@@ -1,0 +1,534 @@
+[
+ {
+  "signature": "4zeaCCm6PRUCSYdBiJEXjAk2XLM8A71YUKJJEU9Giu4h85dqJq7tZwZhYfmXavYncpLfw2PC5LtGgKwsecPEbpru",
+  "slot": 238,
+  "blockTime": "2026-11-28T15:47:23.000Z",
+  "err": null,
+  "feePayer": "launcher",
+  "instructions": [
+   "InitVault",
+   "CreateV2",
+   "InitializeMint2",
+   "GetAccountDataSize",
+   "InitializeImmutableOwner",
+   "InitializeAccount3",
+   "MintTo",
+   "SetAuthority",
+   "DevBuy",
+   "GetAccountDataSize",
+   "InitializeImmutableOwner",
+   "InitializeAccount3",
+   "InitializeAccount3",
+   "BuyExactQuoteInV3",
+   "TransferChecked",
+   "TransferChecked"
+  ],
+  "events": [
+   {
+    "name": "VaultInitialized",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+    "inbox": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8",
+    "authority": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+    "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+    "platformFeeBps": 100,
+    "buybackBps": 6000,
+    "holdersBps": 2500,
+    "creatorBps": 1500,
+    "buybackMaxSpendLamports": "250000000",
+    "buybackMinIntervalSecs": "60",
+    "buybackMaxSlippageBps": 300,
+    "locked": true,
+    "devBuyLamports": "100000000",
+    "devCliffSecs": "86400",
+    "devVestingSecs": "86400"
+   },
+   {
+    "name": "VaultActivated",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "vault": "AngRZEHBAQgd8bCPCnak5NoAKaeLvSFFgU9yy8uysxRc",
+    "inbox": "5wo7XUeEApsr8BdMSV2xQx2q6DuUc9gf4BAs8ZUUT5R8"
+   },
+   {
+    "name": "DevBuyExecuted",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "lamportsSpent": "101844400",
+    "tokensLocked": "3520918711316",
+    "lockStartTs": "1795880843",
+    "cliffSecs": "86400",
+    "vestingSecs": "86400"
+   }
+  ],
+  "solDelta": {
+   "launcher": -118342640,
+   "inbox": 890880
+  },
+  "curveTokenDelta": "996479081288684",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "35ZY5qyKYpyRTZNbonaTBnwjtJxyNQLw22pnbXfTzeCM8aTUWqn13AJq2DT9jv5oBqCnAULEezZDHqJ4LorCNn5u",
+  "slot": 416,
+  "blockTime": "2026-11-28T15:48:46.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "Collect",
+   "SweepCreatorFee",
+   "CollectCreatorFeeV2"
+  ],
+  "events": [
+   {
+    "name": "FeesCollected",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "amount": "80296297",
+    "toPlatform": "802962",
+    "toBuyback": "47696001",
+    "toHolders": "19873334",
+    "toCreator": "11924000",
+    "dust": "1",
+    "viaPumpCpi": true,
+    "viaAmmCpi": false,
+    "curveComplete": false
+   }
+  ],
+  "solDelta": {
+   "keeper": -895880,
+   "inbox": 80296298
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "3rSL7oziwBKMAnsepwaVrpN3Y3pg3FRPDp5pPyLrhrfzWZyWVxrfa9DWs6GaALG2G12PbHhDkHEdAZSQTp57WHMS",
+  "slot": 426,
+  "blockTime": "2026-11-28T15:48:50.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "BuybackAndBurn",
+   "GetFeesWithQuoteMint",
+   "BuyExactQuoteInV3",
+   "TransferChecked",
+   "Burn"
+  ],
+  "events": [
+   {
+    "name": "BuybackBurned",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "lamportsSpent": "46176644",
+    "tokensBought": "455230776114",
+    "tokensBurned": "455230776114",
+    "minTokensOut": "450545933099",
+    "buybackLamportsLeft": "1519357",
+    "rentPaidByCranker": "0",
+    "onAmm": false
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -46176644
+  },
+  "curveTokenDelta": "-455230776114",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "2hTpsCBJmq47JuoJpBgzyy3F7vnS1HqbWes4i2aUQB6fxjY27unL7KT3oYEr11mXPu4F5ZkGWfrCBuA5egtw8E8B",
+  "slot": 427,
+  "blockTime": "2026-11-28T15:48:51.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PayCreator"
+  ],
+  "events": [
+   {
+    "name": "CreatorPaid",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+    "amount": "11924000"
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -11924000,
+   "payoutWallet": 11924000
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "5kiFoa945DM346QXfvhtLPkdnXKCFdggEeay3DnReicBVhgJn3AhgBA8Kr9jYX58J99YKzC2VcA2EvBcF89fenpk",
+  "slot": 469,
+  "blockTime": "2026-11-28T15:49:10.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PostRewardsEpoch"
+  ],
+  "events": [
+   {
+    "name": "RewardsEpochPosted",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "epoch": "H8yJuhbmdHQBFaC1988C19jdhsjTzEx5XpbfVj1yLHzd",
+    "epochId": "0",
+    "merkleRoot": "130878dfa5cc611b98c3ff9914d07dd6268e5fa5a2f2205f71afb12b14a1e3e4",
+    "totalLamports": "9936666",
+    "numLeaves": 3,
+    "claimStart": "1795880956",
+    "expiresAt": "1795882756",
+    "minLeafLamports": "890880"
+   }
+  ],
+  "solDelta": {
+   "keeper": -2106920
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "L9g2MzqBPjtuWRPGhfsN3YPV4uSMNBGh8zmzgVesgZ4FegfaRSbrQVbe4ocLEHK4k1tAZppFafHYNVZtESbwRWk",
+  "slot": 525,
+  "blockTime": "2026-11-28T15:49:36.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PostRewardsEpoch"
+  ],
+  "events": [
+   {
+    "name": "RewardsEpochPosted",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "epoch": "BmXnKtK4UKNa5Hud7vJcF86L5HAeZK3Janr71TCM75h7",
+    "epochId": "1",
+    "merkleRoot": "f2d31d4853a8985a57b5d4332b646d95adbfdb023ac45b52e884224c73db6276",
+    "totalLamports": "4096197",
+    "numLeaves": 2,
+    "claimStart": "1795880982",
+    "expiresAt": "1795882782",
+    "minLeafLamports": "890880"
+   }
+  ],
+  "solDelta": {
+   "keeper": -2106920
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "3LDzEZko6MzJhhbiNbFzRPkAm6rG6Ek9CiW8JRyH4B2nLd3JetY9pvje3s567NEEtUqYefg2ryZVHaAh6xpXW768",
+  "slot": 549,
+  "blockTime": "2026-11-28T15:49:47.000Z",
+  "err": null,
+  "feePayer": "launcher",
+  "instructions": [
+   "ClaimReward"
+  ],
+  "events": [
+   {
+    "name": "RewardClaimed",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "epochId": "0",
+    "index": 2,
+    "holder": "C4YoW6nXuArNzFNuGw48rhXYVm4LSZkZVZBcaBzKZFAf",
+    "amount": "1744273"
+   }
+  ],
+  "solDelta": {
+   "launcher": 1739273,
+   "inbox": -1744273
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "5XsmQxztiufpxrkr5pxukCnHBKtMxBgwVjyLn3oMeG98QJmE7JoEmhQJnMeDixNAf3H1Y6DMBM9bCeGsGRJ2vZJp",
+  "slot": 561,
+  "blockTime": "2026-11-28T15:49:53.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "BuybackAndBurn",
+   "GetFeesWithQuoteMint",
+   "BuyExactQuoteInV3",
+   "TransferChecked",
+   "Burn"
+  ],
+  "events": [
+   {
+    "name": "BuybackBurned",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "lamportsSpent": "1432951",
+    "tokensBought": "14114991617",
+    "tokensBurned": "14114991617",
+    "minTokensOut": "13969879817",
+    "buybackLamportsLeft": "86406",
+    "rentPaidByCranker": "0",
+    "onAmm": false
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -1432951
+  },
+  "curveTokenDelta": "-14114991617",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "51wb4PzDu2cK3FzozWojACbdwake8FRJZHHfahkPd8vgP7YjhQEA3H5B12bEXNZUQQtSPvi66njDqvkhYMzUEJ4W",
+  "slot": 582,
+  "blockTime": "2026-11-28T15:50:03.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PostRewardsEpoch"
+  ],
+  "events": [
+   {
+    "name": "RewardsEpochPosted",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "epoch": "9uHYrW2nuJBHDst52SNc3yYWRxk6o5QLcjmNZ4fShCSy",
+    "epochId": "2",
+    "merkleRoot": "6c433ea7d9dacef93da2cf07dd1305db5e79dcfd59a7e7d01e01cafc4d7bb689",
+    "totalLamports": "1308205",
+    "numLeaves": 1,
+    "claimStart": "1795881009",
+    "expiresAt": "1795882809",
+    "minLeafLamports": "890880"
+   }
+  ],
+  "solDelta": {
+   "keeper": -2106920
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "44swPZ17165aB3Nd7XZQntbesPyCPuTAJsUSY8Fw2yZZs9qkmF3u7vpvBNhLnuC6SzuVTiEzJUTM82SodNyeXUP3",
+  "slot": 599,
+  "blockTime": "2026-11-28T15:50:11.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "Collect",
+   "SweepCreatorFee",
+   "CollectCreatorFeeV2"
+  ],
+  "events": [
+   {
+    "name": "FeesCollected",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "amount": "35696622",
+    "toPlatform": "356966",
+    "toBuyback": "21203794",
+    "toHolders": "8834914",
+    "toCreator": "5300948",
+    "dust": "1",
+    "viaPumpCpi": true,
+    "viaAmmCpi": false,
+    "curveComplete": false
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": 35696622
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "4L3CGARD1MGxUip3Wh4RLKDBB1Fd7MUSLLRT2bS3JVhkDJUALx72eQpGe83TUyUJgagVvyAuZbRuUTGFWirqd3ju",
+  "slot": 607,
+  "blockTime": "2026-11-28T15:50:14.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PayCreator"
+  ],
+  "events": [
+   {
+    "name": "CreatorPaid",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "creatorWallet": "8TdewxJ6sgmp6zVQmCCc2TyMjzPJmanwe2fBjEPYEtLN",
+    "amount": "5300948"
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -5300948,
+   "payoutWallet": 5300948
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "4BCvoApf3yEFWbq44KkLS1PxJftW9hYy2oZp4Qc65rYB6HRkewrdmQiqkHYD1TkU8Ltwjnxe4chAuMSrk1P1uSEk",
+  "slot": 608,
+  "blockTime": "2026-11-28T15:50:15.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PayPlatform"
+  ],
+  "events": [
+   {
+    "name": "PlatformPaid",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "treasury": "CUkTM7KGLD3wx5ENtnKcKS9EH2Xciedv2zWXyT5n3WEP",
+    "amount": "1159928"
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -1159928,
+   "treasury": 1159928
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "43WYNyqCpSj4mbKHxYZsiM9ch2pEGqHA3w1qpHYXeDsL2wbhXRaShZt5aj5M5w12a6B6THsh7t2ysJYjWKLTE3Yv",
+  "slot": 639,
+  "blockTime": "2026-11-28T15:50:29.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PostRewardsEpoch"
+  ],
+  "events": [
+   {
+    "name": "RewardsEpochPosted",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "epoch": "3DwdNHg1BYAcfeHopVrrNEi8r4gspwWg35bsLbBW25M5",
+    "epochId": "3",
+    "merkleRoot": "6893f5286555302cb0126987d99afa69c97cec2ec9e997dbb9f35d7f427dfcb0",
+    "totalLamports": "6683589",
+    "numLeaves": 3,
+    "claimStart": "1795881035",
+    "expiresAt": "1795882835",
+    "minLeafLamports": "890880"
+   }
+  ],
+  "solDelta": {
+   "keeper": -2106920
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "2zSjPPJuJ4fAk8XxZVvX7GhkAELXM6mrY2uMRYkhLULvCAxpfhoExDNu5eAqpeKdayj7jMztpQRw3qwFcMVfphHP",
+  "slot": 695,
+  "blockTime": "2026-11-28T15:50:55.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "PostRewardsEpoch"
+  ],
+  "events": [
+   {
+    "name": "RewardsEpochPosted",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "epoch": "Gpw7G8z8AderKGb4ZSEig73HCDULzHEEVppeaMWA23cK",
+    "epochId": "4",
+    "merkleRoot": "7b598a6be3b42c9516889eb9bda4ac55d4d2d90d40358e33c19f5314895010eb",
+    "totalLamports": "3341794",
+    "numLeaves": 3,
+    "claimStart": "1795881061",
+    "expiresAt": "1795882861",
+    "minLeafLamports": "890880"
+   }
+  ],
+  "solDelta": {
+   "keeper": -2106920
+  },
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "3jiaZ6qseMrYPALCC7k7c77X6dWhSs5mjANAKrSfLKrWRXXwLnHJsQf2PAJc15nBSJB4GeZwuN1LFt79qSHVAwXu",
+  "slot": 701,
+  "blockTime": "2026-11-28T15:50:58.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "BuybackAndBurn",
+   "GetFeesWithQuoteMint",
+   "BuyExactQuoteInV3",
+   "TransferChecked",
+   "Burn"
+  ],
+  "events": [
+   {
+    "name": "BuybackBurned",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "lamportsSpent": "19205621",
+    "tokensBought": "129470921564",
+    "tokensBurned": "129470921564",
+    "minTokensOut": "128139366880",
+    "buybackLamportsLeft": "2084579",
+    "rentPaidByCranker": "0",
+    "onAmm": false
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -19205621
+  },
+  "curveTokenDelta": "-129470921564",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "2MG4ou63QfGhb3nGFDQqa8FDzqwYKZKCXMqQuuBap227pFG4DTppSeZ7aBvNXjGwrp8ofHLzAtbKptGHD1UoMGPM",
+  "slot": 720,
+  "blockTime": "2026-11-28T15:51:07.000Z",
+  "err": {
+   "InstructionError": [
+    0,
+    {
+     "Custom": 6004
+    }
+   ]
+  },
+  "feePayer": "EnxxefHkfsDKceiu6wzkDRv1qNhQ7UY1aGH6snSYnhj1",
+  "instructions": [
+   "UpdateRules"
+  ],
+  "events": [],
+  "solDelta": {},
+  "curveTokenDelta": "0",
+  "inboxTokenAccountAfter": "0"
+ },
+ {
+  "signature": "uvqdVXhKGZ7CqcvEny7jZePEqsRD6osnaEkfmwQuFUmTtfFRAkLTUzPZ5HAEumg9vWGRSZyHXg7KVbVwXpR8cjY",
+  "slot": 834,
+  "blockTime": "2026-11-28T15:52:00.000Z",
+  "err": null,
+  "feePayer": "keeper",
+  "instructions": [
+   "BuybackAndBurn",
+   "GetFeesWithQuoteMint",
+   "BuyExactQuoteInV3",
+   "TransferChecked",
+   "Burn"
+  ],
+  "events": [
+   {
+    "name": "BuybackBurned",
+    "mint": "6CA7rdu3PrYYcLw82gq1xCGJukYCerrYAG2g7ociuH1r",
+    "lamportsSpent": "1990815",
+    "tokensBought": "13416584966",
+    "tokensBurned": "13416584966",
+    "minTokensOut": "13278654706",
+    "buybackLamportsLeft": "93764",
+    "rentPaidByCranker": "0",
+    "onAmm": false
+   }
+  ],
+  "solDelta": {
+   "keeper": -5000,
+   "inbox": -1990815
+  },
+  "curveTokenDelta": "-13416584966",
+  "inboxTokenAccountAfter": "0"
+ }
+]

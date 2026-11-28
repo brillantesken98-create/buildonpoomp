@@ -1,0 +1,110 @@
+{
+  "steps": [
+    {
+      "name": "curve_completed",
+      "curve": {
+        "dataLen": 206,
+        "lamports": 90077756738,
+        "complete": true,
+        "creator": "Akn73Wcz4RpRQ7EBnubnRWpuVxqhAourikhKgayvZovH",
+        "creatorFeeUnswept": "268148149",
+        "protocolFeesUnswept": "424567904",
+        "realTokenReserves": "0",
+        "realQuoteReserves": "85005359064",
+        "createdAtSlot": "552",
+        "taxExemptCreator": "Akn73Wcz4RpRQ7EBnubnRWpuVxqhAourikhKgayvZovH"
+      }
+    },
+    {
+      "name": "migrate_v2",
+      "ok": true
+    },
+    {
+      "name": "pool_after_migrate",
+      "pool": "9HRdG8127cXBaSa7bW3vP7R8XjRybgRd9qCkRpfKqm3r",
+      "coinCreator": "Akn73Wcz4RpRQ7EBnubnRWpuVxqhAourikhKgayvZovH",
+      "coinCreatorIsInbox": true
+    },
+    {
+      "name": "curve_fees_after_migration",
+      "ok": true,
+      "inboxBefore": 0,
+      "inboxAfter": 268148149,
+      "gain": 268148149
+    },
+    {
+      "name": "amm_trades",
+      "buyV1": {
+        "ok": true
+      },
+      "buyV2": {
+        "ok": true
+      },
+      "sellV2": {
+        "ok": true
+      },
+      "sellV1": {
+        "ok": true
+      },
+      "ammCreatorVaultAta": "2K2xXDZ3h9jJa8d7a3eY5ipSoVn2G5A4oDjZzevEXAj3",
+      "vaultAtaAfterV1Buy": "46936759",
+      "vaultAtaAfterAll": "84871573",
+      "poolCreatorFeesUnswept": "221594210"
+    },
+    {
+      "name": "route_W_wsol_to_pda_ata",
+      "ok": true,
+      "inboxWsolAta": "4YDWzy4cV5hxYyHBGVP7Nrb2Rcf5W9YMPSXQ6WbxkLAN",
+      "wsolReceived": "306465783",
+      "inboxWsolAtaAccount": {
+        "exists": true,
+        "lamports": 308505063,
+        "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "dataLen": 165,
+        "executable": false
+      },
+      "inboxStillSystemOwnedOrAbsent": {
+        "exists": true,
+        "lamports": 268148149,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      },
+      "note": "Unwrapping (CloseAccount) needs the PDA's signature via invoke_signed from the vault program: not exercised here."
+    },
+    {
+      "name": "route_N_native_via_transfer_to_pump",
+      "moreTrades": {
+        "buyV2": true,
+        "buyV1": true
+      },
+      "ok": true,
+      "pendingPoolCreatorFees": "14814815",
+      "pendingVaultAta": "14814815",
+      "pumpCreatorVaultBefore": 890880,
+      "pumpCreatorVaultAfter": 890880,
+      "inboxLamportsBefore": 268148149,
+      "inboxLamportsAfter": 297777779,
+      "gain": 29629630,
+      "ammVaultAtaAfter": "0",
+      "inboxAccount": {
+        "exists": true,
+        "lamports": 297777779,
+        "owner": "11111111111111111111111111111111",
+        "dataLen": 0,
+        "executable": false
+      }
+    }
+  ],
+  "addresses": {
+    "mint": "CN32n5wprDKuBL9ySk1bZPF81YRsFwsprtSH6ZThkFmK",
+    "inbox": "Akn73Wcz4RpRQ7EBnubnRWpuVxqhAourikhKgayvZovH",
+    "pool": "9HRdG8127cXBaSa7bW3vP7R8XjRybgRd9qCkRpfKqm3r"
+  },
+  "verdict": {
+    "graduatedAndMigrated": true,
+    "poolCoinCreatorIsPda": true,
+    "routeW_wsolToPdaAta": true,
+    "routeN_nativeSolToPda": true
+  }
+}

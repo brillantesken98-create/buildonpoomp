@@ -1,0 +1,17 @@
+# Test-only helper for the feasibility spike: a generic "sign as the inbox PDA"
+# CPI proxy. It is NOT the vault program and has no access control: never deploy
+# it anywhere but a local validator.
+[package]
+name = "spike_signer"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.79"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+solana-program = "=2.1.0"
+
+[workspace]
