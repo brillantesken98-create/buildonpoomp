@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   const repo: Repo = cfg.dryRun ? new DryRepo(pg) : (pg as PgRepo);
   await repo.ping();
 
-  const chain = new Chain({ connection, programId: cfg.programId, payer: cfg.keeper, dryRun: cfg.dryRun, priorityFeeMicroLamports: cfg.priorityFeeMicroLamports, log });
+  const chain = new Chain({ connection, programId: cfg.programId, payer: cfg.keeper, dryRun: cfg.dryRun, priorityFeeMicroLamports: cfg.priorityFeeMicroLamports, log, confirmPollMs: cfg.confirmPollMs });
   const balance = BigInt(await connection.getBalance(cfg.keeper.publicKey, "confirmed"));
   if (balance < cfg.minKeeperBalanceLamports) log.warn("keeper balance is low", { balance, wanted: cfg.minKeeperBalanceLamports });
 
@@ -32,9 +32,9 @@ async function main(): Promise<void> {
       ok,
       body: { status: keeper.isStopping ? "stopping" : ok ? "ok" : "stalled", dryRun: cfg.dryRun, startedAt, keeper: cfg.keeper.publicKey.toBase58(), programId: cfg.programId.toBase58(), coins: keeper.coinCount, msSinceLoop: staleMs, tasks: keeper.status },
     };
-  });
+  }, keeper.files);
   const addr = server.address();
-  log.info("health endpoint listening", { port: typeof addr === "object" && addr ? addr.port : cfg.port, path: "/healthz" });
+  log.info("health endpoint listening", { port: typeof addr === "object" && addr ? addr.port : cfg.port, path: "/healthz", files: ["/epoch-files/<mint>/<asset>/<epoch id>.json", "/samples/<mint>/<sample id>.bin"] });
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {

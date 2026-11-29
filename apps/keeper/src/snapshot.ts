@@ -34,10 +34,14 @@ export async function findProgramOwned(connection: Connection, owners: readonly 
   return out;
 }
 
-/** Addresses that hold the coin but are not holders: pump's curve and pool, the vault's own accounts, burn addresses. */
-export function exclusionsFor(programId: PublicKey, mint: PublicKey, market: Pick<CoinMarket, "pool"> | null, extraOwners: readonly string[] = []): ExclusionSet {
+/**
+ * Addresses that hold the coin but are not holders: pump's curve and pool, the vault's own accounts, burn addresses.
+ * Pass every inbox PDA of the program in `extraOwners`: they are system-owned, so the program-owned test does not catch
+ * them, and an inbox can hold another platform coin when that coin is its quote.
+ */
+export function exclusionsFor(programId: PublicKey, mint: PublicKey, market: (Pick<CoinMarket, "pool"> & { quoteMint?: PublicKey | null }) | null, extraOwners: readonly string[] = []): ExclusionSet {
   const curve = bondingCurvePda(mint);
-  const pool = canonicalPoolPda(mint);
+  const pool = canonicalPoolPda(mint, market?.quoteMint ?? undefined);
   const inbox = inboxPda(programId, mint);
   const owners = new Set<string>([curve.toBase58(), pool.toBase58(), pumpPoolAuthorityPda(mint).toBase58(), vaultPda(programId, mint).toBase58(), inbox.toBase58(), ...BURN_ADDRESSES, ...extraOwners]);
   const tokenAccounts = new Set<string>([tokenAta(mint, curve).toBase58(), tokenAta(mint, pool).toBase58(), tokenAta(mint, inbox).toBase58(), devLockPda(programId, mint).toBase58()]);

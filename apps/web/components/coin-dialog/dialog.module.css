@@ -1,0 +1,223 @@
+/* The coin dialog's insides. It sits on paper (data-field="paper") with the app tokens on (data-ui), so --tile is
+   the pale mint, --rule and --grid the soft mint. Tokens only. Rows are told apart by a soft tone step with round
+   ends, never by a hairline. Hovers sit inside (hover: hover) and (pointer: fine). */
+
+.titleTicker { color: var(--muted); }
+.exampleNotice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--ink); font-weight: 600; }
+
+/* ---- Tabs: a row of round pills on one soft tile; the chosen one takes the button's fill. ---- */
+.tabs { display: grid; gap: var(--space-4); min-width: 0; }
+.tablist { display: flex; flex-wrap: wrap; gap: var(--space-1); width: fit-content; max-width: 100%; padding: var(--space-1); border-radius: var(--radius-tile); background: var(--tile); }
+.tab { min-height: var(--target); padding: 0 var(--space-4); border-radius: var(--radius-round); color: var(--ink); font-size: var(--step-small); font-weight: 600; line-height: 1; white-space: nowrap; transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.tab[aria-selected="true"] { background: var(--button); color: var(--button-ink); }
+.tab:focus-visible { border-radius: var(--radius-round); }
+/* A steady height, so the dialog does not jump as the tabs change. */
+.tabPanel { min-width: 0; min-height: min(21rem, 44dvh); }
+.tabPanel[hidden] { display: none; }
+.tabPanel:focus-visible { border-radius: var(--radius-inner); }
+:global(html.js) .plainHead { display: none; }
+.plainHead { margin-bottom: var(--space-3); }
+
+.stack { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
+/* A short screen: the views close up a little, so rules and vault fit the dialog at 1280x720 without scrolling. */
+@media (max-height: 45rem) { .stack { gap: var(--space-3); } }
+.strong { font-weight: 600; }
+.faint { color: var(--muted); font-size: var(--step-small); }
+.sub { display: block; color: var(--muted); font-size: var(--step-small); font-weight: 400; line-height: 1.4; }
+.unit { color: var(--muted); }
+.error { flex-basis: 100%; color: var(--danger); font-weight: 600; }
+.textLink { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.2em; transition: text-decoration-color var(--t-hover) ease; }
+
+/* ---- The first view: the picture, one sentence, three figures in the three fee colours, the split bar. ---- */
+.first { display: grid; grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr); align-items: start; gap: var(--space-5); }
+.first .hero { height: auto; aspect-ratio: 1; border-radius: var(--radius-tile); }
+.firstText { display: grid; gap: var(--space-4); min-width: 0; }
+.finding { max-width: 30ch; font-size: var(--step-lead); line-height: 1.3; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.figure3 { container-type: inline-size; display: grid; align-content: space-between; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); color: var(--deep); }
+.figure3[data-part="burn"] { background: var(--fee-burn); }
+.figure3[data-part="holders"] { background: var(--fee-holders); }
+.figure3[data-part="creator"] { background: var(--fee-creator); }
+.figure3 dt { font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.figure3 dd { margin: 0; line-height: 1; }
+.figureValue { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.25rem, 19cqi, 2.25rem); letter-spacing: -0.02em; }
+.figureUnit { font-size: var(--step-small); font-weight: 600; }
+.firstSplit { grid-column: 1 / -1; display: grid; gap: var(--space-3); min-width: 0; }
+.splitLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); max-width: none; font-size: var(--step-small); font-weight: 600; }
+.splitPart { display: inline-flex; align-items: center; gap: var(--space-2); }
+.swatch { flex: none; width: 1.125rem; height: 0.75rem; border: 2px solid var(--outline); border-radius: var(--radius-round); }
+.swatch[data-part="burn"] { background: var(--fee-burn); }
+.swatch[data-part="holders"] { background: var(--fee-holders); }
+.swatch[data-part="creator"] { background: var(--fee-creator); }
+.swatch[data-part="reserve"] { background: var(--paper); }
+
+/* ---- Rules: the key to the bar, then the fees. ---- */
+.legend { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.legendItem { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
+.legendWhat { display: grid; }
+.legendShare { font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); }
+.kv { display: grid; gap: var(--space-1); margin: 0; }
+.kvRow { display: grid; grid-template-columns: minmax(6.5rem, 11rem) minmax(0, 1fr); align-items: baseline; gap: var(--space-4); padding: var(--space-2) var(--space-4); border-radius: var(--radius-inner); }
+.kvRow:nth-child(odd) { background: var(--tile); }
+.kvRow dt { color: var(--muted); font-size: var(--step-small); font-weight: 600; }
+.kvRow dd { min-width: 0; margin: 0; font-weight: 600; }
+.mintRow dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.address { min-width: 0; overflow-wrap: anywhere; font-size: var(--step-small); font-variant-numeric: tabular-nums; }
+.about { max-width: 56ch; }
+
+/* ---- Vault totals: five figures, the burn first and largest. ---- */
+.totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.totals > div { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
+.totals .totalLead { grid-column: 1 / -1; background: var(--fee-burn); color: var(--deep); }
+.totalLead .unit, .totalLead .sub { color: var(--deep); }
+.totals dt { color: var(--muted); font-size: var(--step-small); font-weight: 600; }
+.totalLead dt { color: var(--deep); }
+.totals dd { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; letter-spacing: -0.02em; }
+.totals dd .unit, .totals dd .sub { font-family: var(--font-text); letter-spacing: 0; }
+.totals dd .unit { font-size: var(--step-small); font-weight: 600; }
+.totalLead dd { font-size: calc(var(--step-lead) * 1.5); }
+
+/* ---- The burn chart: one stepped line. The labels are text beside the plot, so they never shrink with it. ---- */
+.figure { display: grid; gap: var(--space-2); margin: 0; }
+.chartCaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
+.chartTitle { font-weight: 600; }
+.chartRange { color: var(--muted); font-size: var(--step-small); }
+.chart { --plot-h: 8.5rem; --y-lane: 3.25rem; --x-lane: 2rem; display: grid; grid-template-columns: var(--y-lane) minmax(0, 1fr); grid-template-rows: var(--plot-h) var(--x-lane); padding-top: var(--space-2); color: var(--axis-ink); font-size: var(--fs-small); line-height: 1; }
+.yLane { position: relative; }
+.yTick { position: absolute; right: var(--space-3); transform: translateY(-50%); white-space: nowrap; }
+/* The drawing is taken out of flow so its square viewBox cannot set the row's height. */
+.plotBox { position: relative; min-height: 0; }
+.plot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gridline { stroke: var(--grid); stroke-width: 2; stroke-linecap: round; }
+.baseline { stroke: var(--line); stroke-width: 2; stroke-linecap: round; }
+.chartLine { fill: none; stroke: var(--doodle); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+.xLane { grid-column: 2; position: relative; }
+.xTick { position: absolute; top: var(--space-3); transform: translateX(-50%); white-space: nowrap; }
+.xTick[data-edge="start"] { transform: none; }
+.xTick[data-edge="end"] { transform: translateX(-100%); }
+
+/* ---- Dev lock: a time bar with both ends labelled; the mark is the cliff. ---- */
+.progress { display: grid; gap: var(--space-2); }
+.track { position: relative; height: 1.5rem; overflow: hidden; border: var(--stroke) solid var(--outline); border-radius: var(--radius-round); background: var(--tile); }
+.fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-round); background: var(--green); }
+.cliff { position: absolute; top: 0; bottom: 0; width: 0.25rem; margin-left: -0.125rem; border-radius: var(--radius-round); background: var(--outline); }
+.ends { display: flex; justify-content: space-between; gap: var(--space-4); font-weight: 600; }
+.end { text-align: right; }
+.lockState { min-height: 2.9em; color: var(--muted); font-size: var(--step-small); }
+
+/* ---- Vault activity: a real table. Every other row sits on a soft tile with round ends. ---- */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.table th, .table td { padding: var(--space-2) var(--space-3); font-weight: 400; text-align: left; vertical-align: middle; }
+.table thead th { color: var(--muted); font-size: var(--step-small); font-weight: 600; white-space: nowrap; }
+.table tbody tr:nth-child(odd) > * { background: var(--tile); }
+.table tbody tr > :first-child { border-radius: var(--radius-inner) 0 0 var(--radius-inner); }
+.table tbody tr > :last-child { border-radius: 0 var(--radius-inner) var(--radius-inner) 0; }
+.table tbody th, .table tbody td { height: var(--row-height); }
+.table .num { text-align: right; white-space: nowrap; }
+.time { color: var(--muted); white-space: nowrap; }
+.clock { margin-left: var(--space-2); }
+.table .action { font-weight: 600; }
+.plain { color: var(--muted); font-size: var(--step-small); }
+.receiptLink { display: inline-flex; align-items: center; justify-content: flex-end; min-width: var(--target); min-height: var(--target); color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.2em; transition: text-decoration-color var(--t-hover) ease; }
+/* The latest three rows show; the rest wait behind a checkbox drawn as a soft pill. */
+.activity { display: grid; justify-items: start; gap: var(--space-2); min-width: 0; }
+.activity > .table { justify-self: stretch; }
+.activity:not(:has(.moreInput:checked)) .table tr[data-more] { display: none; }
+.more { position: relative; display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-4); border-radius: var(--radius-round); background: var(--soft); color: var(--soft-ink); font-size: var(--step-small); font-weight: 600; cursor: pointer; -webkit-user-select: none; user-select: none; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.moreInput { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.more:has(.moreInput:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.more:has(.moreInput:checked) .moreOff, .more:not(:has(.moreInput:checked)) .moreOn { display: none; }
+@media (hover: hover) and (pointer: fine) { .more:hover { background: var(--button); color: var(--button-ink); } }
+.exTag { font-weight: 400; }
+.tableNote { margin-top: var(--space-3); color: var(--muted); font-size: var(--step-small); }
+.table .emptyRow td { height: auto; padding-block: var(--space-5); border-radius: var(--radius-inner); }
+.emptyRow p + p { margin-top: var(--space-1); }
+
+/* ---- Claims and the dev buy that is waiting. ---- */
+.connect { display: grid; gap: var(--space-3); max-width: 28rem; }
+.claims { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.claimRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
+.claimAmount { font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.recovery { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-tile); background: var(--butter); color: var(--deep); }
+.recovery .faint, .recovery .unit { color: var(--deep); }
+.recovery .claimRow { background: var(--paper); }
+
+/* ---- Copy: icon and word swap in place; every state's pair is in the DOM, only the current one is opaque. ---- */
+.copy { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-4) 0 var(--space-3); border-radius: var(--radius-round); background: var(--soft); color: var(--soft-ink); font-size: var(--step-small); font-weight: 600; white-space: nowrap; transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.kvRow:nth-child(odd) .copy { background: var(--paper); }
+.copyIcons, .copyWords { display: inline-grid; }
+.copyWords { justify-items: start; }
+.copyIcon, .copyWord { grid-area: 1 / 1; opacity: 0; }
+.copyIcon { width: 1.125rem; height: 1.125rem; }
+.copyIcon[data-on], .copyWord[data-on] { opacity: 1; }
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:not([aria-selected="true"]):hover { background: var(--mint-soft); }
+  .textLink:hover, .receiptLink:hover { text-decoration-color: currentColor; }
+  .copy:hover, .kvRow:nth-child(odd) .copy:hover { background: var(--button); color: var(--button-ink); }
+}
+
+/* ---- Motion: a tab's view settles in; the split bar and the chart line wipe in from the left once shown;
+   controls squish. A hidden view is display: none, so these replay each time its tab is chosen. ---- */
+@keyframes tab-in { from { opacity: 0; transform: translateY(var(--space-2)); } }
+@keyframes tab-fade { from { opacity: 0; } }
+@keyframes wipe-in { from { clip-path: inset(0 100% 0 0 round var(--radius-round)); } to { clip-path: inset(0 0 0 0 round var(--radius-round)); } }
+@keyframes plot-in { from { clip-path: inset(-10% 100% -10% -2%); } to { clip-path: inset(-10% -2% -10% -2%); } }
+@keyframes figure-in { from { opacity: 0; transform: scale(0.9); } }
+@media (prefers-reduced-motion: no-preference) {
+  .tabPanel:not([data-quiet]) { animation: tab-in var(--t-ui) var(--ease-out) backwards; }
+  /* 700ms: the bar filling is the dialog's one reveal (a reveal, like the page's others). */
+  .bigBar { animation: wipe-in var(--t-reveal) var(--ease-out) var(--t-fade) backwards; }
+  .plotBox { animation: plot-in var(--t-reveal) var(--ease-out) var(--t-fade) backwards; }
+  .figure3 { animation: figure-in var(--t-spring) var(--ease-spring) backwards; }
+  .figure3:nth-child(2) { animation-delay: var(--stagger-item); }
+  .figure3:nth-child(3) { animation-delay: calc(var(--stagger-item) * 2); }
+  .tab:active, .copy:active { transform: scale(var(--press)); transition-duration: var(--t-press), var(--t-hover), var(--t-hover); transition-timing-function: var(--ease-out), ease, ease; }
+  /* Icon swap: scale 0.25 to 1, blur 4px to 0, opacity, 300ms on the swap curve. Words keep a 2px blur. */
+  .copyIcon { transform: scale(0.25); filter: blur(4px); transition: opacity var(--t-swap) var(--ease-swap), transform var(--t-swap) var(--ease-swap), filter var(--t-swap) var(--ease-swap); }
+  .copyWord { filter: blur(2px); transition: opacity var(--t-swap) var(--ease-swap), filter var(--t-swap) var(--ease-swap); }
+  .copyIcon[data-on] { transform: none; filter: none; }
+  .copyWord[data-on] { filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabPanel:not([data-quiet]) { animation: tab-fade var(--t-fade) ease backwards; }
+  .tab, .copy { transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+  .copyIcon, .copyWord { transition: opacity var(--t-fade) ease; }
+}
+
+/* ---- A phone: the picture shrinks beside the sentence, the figures take the full width under them. ---- */
+@media (max-width: 40em) {
+  .first { grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--space-3); align-items: center; }
+  .first .hero { border-radius: var(--radius-inner); }
+  .stack { gap: var(--space-3); }
+  .firstText { display: contents; }
+  .finding { font-size: var(--step-body); }
+  .figures { grid-column: 1 / -1; }
+  .figure3 { padding: var(--space-2) var(--space-3); }
+  .tab { flex: none; padding-inline: var(--space-3); scroll-snap-align: start; }
+  /* Six tabs do not fit a phone: they stay on ONE row that slides sideways and snaps, instead of wrapping to two. */
+  .tablist { flex-wrap: nowrap; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; border-radius: var(--radius-round); }
+  .tablist::-webkit-scrollbar { display: none; }
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kvRow { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .chart { --y-lane: 2.75rem; }
+  .xTick:nth-child(even) { display: none; }
+  /* The table: line 1 the action and its amount, line 2 the time and the receipt. */
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "action amount" "time receipt"; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-inner); }
+  .table tbody tr:nth-child(odd) { background: var(--tile); }
+  .table tbody tr:nth-child(odd) > * { background: none; }
+  .table tbody th, .table tbody td { display: block; height: auto; padding: 0; border-radius: 0; }
+  .table .action { grid-area: action; }
+  .amount { grid-area: amount; }
+  .time { grid-area: time; font-size: var(--step-small); }
+  .receipt { grid-area: receipt; font-size: var(--step-small); }
+  .table tbody tr.emptyRow { display: block; }
+}
+
+/* ---- Scripts off: no tabs; every view is shown, one under the other, each under its own name. ---- */
+:global(html:not(.js)) .tablist { display: none; }
+:global(html:not(.js)) .tabPanel[hidden] { display: block; }
+:global(html:not(.js)) .tabPanel { min-height: 0; margin-bottom: var(--space-5); }

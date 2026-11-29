@@ -122,4 +122,86 @@ pub enum VaultError {
     ClaimNotOpen,
     #[msg("Leaf is below the epoch's minimum payable amount")]
     LeafBelowMinimum,
+    #[msg("This quote kind is switched off for new vaults")]
+    QuoteKindDisabled,
+    #[msg("The coin's quote differs from the one declared at init")]
+    QuoteMintMismatch,
+    #[msg("Only for SOL-quoted vaults")]
+    QuoteNotSol,
+    #[msg("Milestones and a reserve share are not available on a custom pair")]
+    MilestonesNotAllowedForQuote,
+    #[msg("The curve's seed is outside the range the launcher signed")]
+    SeedOutOfRange,
+    #[msg("The curve is complete: send collect (or latch_graduation) first")]
+    GraduationNotLatched,
+    #[msg("The vault has not latched graduation")]
+    NotGraduated,
+    #[msg("Completion was not noted or the curve is not complete")]
+    CompletionNotNoted,
+    #[msg("The fallback latch must wait after note_completion")]
+    LatchTooEarly,
+    #[msg("Invalid team list")]
+    InvalidTeam,
+    #[msg("A team slot with money owed cannot change wallet")]
+    TeamSlotOwed,
+    #[msg("The recipient's token account does not exist")]
+    RecipientAccountMissing,
+    #[msg("Invalid milestone table")]
+    InvalidMilestones,
+    #[msg("First milestone is below twice the seed")]
+    MilestoneBelowFloor,
+    #[msg("A dev-token milestone is below 1.5x the graduation market cap")]
+    DevMilestoneBelowGraduation,
+    #[msg("No market to read (curve complete, pool missing)")]
+    MarketUnavailable,
+    #[msg("observe_market must be top level and alone in its transaction")]
+    ObserveNotAlone,
+    #[msg("No confirmed milestone window")]
+    MilestoneNotReady,
+    #[msg("The reserve can be released only after the deadline or on a detached vault")]
+    ReserveNotReleasable,
+    #[msg("Invalid reserve deadline")]
+    InvalidReserveDeadline,
+    #[msg("A sampling period is already open")]
+    SampleCommitmentOpen,
+    #[msg("No sampling period is open")]
+    NoSampleCommitment,
+    #[msg("The sampling period is not over")]
+    SamplePeriodNotOver,
+    #[msg("The seed does not match the commitment")]
+    InvalidSampleSeed,
+    #[msg("The rewards authority must wait before abandoning")]
+    AbandonTooEarly,
+    #[msg("Invalid minimum eligible balance")]
+    InvalidMinEligibleBalance,
+    #[msg("A vault with dev-token milestones binds only through dev_buy")]
+    DevBuyRequired,
+    #[msg("The dev buy must be the first trade on the curve")]
+    DevBuyNotFirst,
+    #[msg("The dev buy bought more than max_tokens_out")]
+    DevBuyAboveMax,
+    #[msg("More than the fired milestones released")]
+    DevEpochAbovePending,
+    #[msg("Leaf below the epoch's minimum")]
+    DevLeafBelowMinimum,
+    #[msg("The dev lock account holds less than it owes")]
+    DevLockUnderfunded,
+    #[msg("Invalid loyalty settings")]
+    InvalidLoyaltyParams,
+    #[msg("Not the vault's quote account")]
+    WrongQuoteAccount,
+    #[msg("The epoch is for a different asset")]
+    WrongEpochAsset,
+    #[msg("The vault already latched graduation")]
+    AlreadyGraduated,
+    #[msg("Nothing to sweep")]
+    NothingToSweep,
+    #[msg("pump.fun already created this coin: a vault is made before the coin, never after")]
+    CoinAlreadyCreated,
+    #[msg("The quote coin's bonding curve account is required for this vault")]
+    QuoteCurveRequired,
+    #[msg("A loyalty-weighted epoch needs at least one revealed sampling period")]
+    SamplesNotRevealed,
+    #[msg("The epoch names a milestone that released no dev tokens, or more than its tranche")]
+    DevEpochAboveTranche,
 }

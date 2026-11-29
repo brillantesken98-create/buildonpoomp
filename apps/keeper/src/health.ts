@@ -5,10 +5,42 @@ export interface HealthSnapshot {
   body: Record<string, unknown>;
 }
 
-/** GET /healthz: 200 while the loop is alive and its dependencies answer, 503 otherwise. Everything else is 404. */
-export function startHealthServer(port: number, snapshot: () => HealthSnapshot): Promise<http.Server> {
+export interface PublishedFile {
+  contentType: string;
+  body: string | Uint8Array;
+}
+/** Looks up a published file by URL path; null when there is none. */
+export type FileLookup = (path: string) => Promise<PublishedFile | null>;
+
+/**
+ * GET /healthz: 200 while the loop is alive and its dependencies answer, 503 otherwise.
+ * With `files`, also serves the published epoch inputs (read-only, public):
+ *   /epoch-files/<mint>/<asset>/<epoch id>.json   the canonical epoch file
+ *   /samples/<mint>/<sample id>.bin               one balance sample (40-byte records)
+ * Everything else is 404.
+ */
+export function startHealthServer(port: number, snapshot: () => HealthSnapshot, files?: FileLookup): Promise<http.Server> {
   const server = http.createServer((req, res) => {
-    const path = (req.url ?? "").split("?")[0];
+    const path = (req.url ?? "").split("?")[0] ?? "";
+    if (files && (req.method === "GET" || req.method === "HEAD") && (path.startsWith("/epoch-files/") || path.startsWith("/samples/"))) {
+      files(path)
+        .then((f) => {
+          if (!f) {
+            res.writeHead(404, { "content-type": "application/json" });
+            res.end('{"error":"not found"}');
+            return;
+          }
+          const body = typeof f.body === "string" ? Buffer.from(f.body, "utf8") : Buffer.from(f.body);
+          // published files never change: an epoch's commitment and a sample's root are on record
+          res.writeHead(200, { "content-type": f.contentType, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", "content-length": body.length });
+          res.end(req.method === "HEAD" ? undefined : body);
+        })
+        .catch(() => {
+          res.writeHead(503, { "content-type": "application/json" });
+          res.end('{"error":"unavailable"}');
+        });
+      return;
+    }
     if ((req.method === "GET" || req.method === "HEAD") && (path === "/healthz" || path === "/")) {
       let snap: HealthSnapshot;
       try {

@@ -1,7 +1,8 @@
 // Launch = init_vault (bop_vault) + create_v2 (pump.fun, creator = the vault's
-// inbox PDA) + optionally the locked dev buy, as unsigned v0 transactions for a
-// wallet and the mint keypair to sign in the browser.
+// inbox PDA) + the binding (the locked dev buy, or activate), as unsigned v0
+// transactions for a wallet and the mint keypair to sign in the browser.
 import { Buffer } from "buffer";
+import BN from "bn.js";
 import {
   AddressLookupTableProgram,
   type AddressLookupTableAccount,
@@ -13,52 +14,110 @@ import {
   TransactionMessage,
   VersionedTransaction,
 } from "@solana/web3.js";
-import { PUMP_SDK } from "@pump-fun/pump-sdk";
+import { OnlinePumpSdk, PUMP_SDK } from "@pump-fun/pump-sdk";
+import { PUMP_AMM_SDK } from "@pump-fun/pump-swap-sdk";
 import {
+  CUSTOM_PAIR_RENT_PREPAY_LAMPORTS,
   DEFAULT_BUYBACK_MAX_SLIPPAGE_BPS,
   DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS,
   DEFAULT_BUYBACK_MIN_INTERVAL_SECS,
+  FIXED_SUPPLY,
   INBOX_RESERVE_LAMPORTS,
+  MAX_RESERVE_DEADLINE_SECS,
   MAX_TRANSACTION_BYTES,
+  MIN_ELIGIBLE_BALANCE_FLOOR,
+  MIN_RESERVE_DEADLINE_SECS,
   PUMP_PROGRAM_ID,
+  QUOTE_CONTROL,
+  QUOTE_PUMP_COIN,
   RENT_CUSHION_LAMPORTS,
+  SEED_MAX_SPEND_DIVISOR,
+  USDC_MINT,
 } from "./constants.js";
 import { fetchPumpFees } from "./fees.js";
-import { devBuyInstruction, initVaultInstruction, type Ctx } from "./instructions.js";
-import { curveMarketCap, minOutFloor, solToLamports, totalFeeBps, validateDevLock, validateRules } from "./math.js";
-import { bondingCurvePda, inboxPda, vaultPda } from "./pda.js";
+import { activateInstruction, devBuyInstruction, initVaultInstruction, type Ctx, type MilestoneArgsInput, type SplitInput, type TeamMemberInput, type VaultRules } from "./instructions.js";
+import { curveMarketCap, gradCapOf, maxBig, milestoneFloors, minOutFloor, solToLamports, validateDevLock, validateLoyalty, validateMilestones, validateRules, validateTeam } from "./math.js";
+import { ammGlobalConfigPda, bondingCurvePda, inboxPda, milestonesPda, pumpGlobalPda, vaultPda } from "./pda.js";
 import { getProgram } from "./program.js";
 import { pumpBuyAccounts } from "./pump.js";
-import { getPlatformState } from "./state.js";
+import { SOL_QUOTE, USDC_QUOTE, isCustomQuote, isSolQuote, type QuoteRef } from "./quote.js";
+import { getPlatformState, isQuoteKindAllowed } from "./state.js";
 
-export interface LaunchRules {
+export interface LaunchSplit {
   /** Share of creator fees (after the platform fee) that buys the coin back and burns it. Basis points. */
   buybackBurnBps: number;
-  /** Share paid pro rata to holders. */
+  /** Share paid to eligible holders. */
   holderRewardsBps: number;
-  /** Share paid to `creatorPayoutWallet`. The three sum to 10000. */
+  /** Share paid to the team (see `team`). */
   creatorPayoutBps: number;
-  /** True locks the rules forever in the launch transaction. */
+  /** F4: share set aside for burn milestones. SOL and USDC coins with at least one milestone only. Default 0. The four sum to 10000. */
+  burnReserveBps?: number;
+}
+export interface LaunchRules {
+  /** F1: the split while the coin is on its bonding curve. */
+  bonding: LaunchSplit;
+  /** F1: the split after graduation to PumpSwap. Default: the same as `bonding`. */
+  graduated?: LaunchSplit;
+  /** True locks every rule forever in the launch transaction. */
   locked: boolean;
 }
 export interface LaunchBuybackLimits {
-  /** Most one buyback may spend. Default 0.25 SOL, minimum 0.01 SOL. */
-  maxSpendLamports?: bigint;
+  /** Most one buyback may spend, in quote units. Default 0.25 SOL for a SOL coin (minimum 0.01 SOL), seed / 3000 for a token quote. */
+  maxSpend?: bigint;
   /** Least pause between two buybacks. Default 60, range 10 to 86400. */
   minIntervalSeconds?: number;
   /** Tolerance below the fee-adjusted spot quote. Default 300, range 50 to 1000. Can only be raised once locked. */
   maxSlippageBps?: number;
 }
 export interface LaunchDevBuy {
-  /** SOL the launcher deposits for the dev buy ("0.5" or 0.5). */
-  solAmount: number | string;
+  /** Quote units the launcher deposits for the dev buy (lamports, USDC units, ...). */
+  amount?: bigint;
+  /** SOL coins: the same as a decimal SOL amount ("0.5" or 0.5). Give one of `amount` / `solAmount`. */
+  solAmount?: number | string;
   /** Tolerance of the dev buy against the fresh curve's quote, basis points. */
   slippageBps: number;
-  /** Nothing is released before this many seconds after the buy. */
+  /** Nothing vests to the creator before this many seconds after the buy. */
   cliffSeconds: number;
-  /** After the cliff the tokens release linearly over this many seconds (0 = all at once when the cliff ends). */
+  /** After the cliff the creator portion releases linearly over this many seconds (0 = all at once when the cliff ends). */
   vestSeconds: number;
+  /** Most coins the dev buy may take (base units); 0 or omitted = no maximum. */
+  maxTokensOut?: bigint;
 }
+/** F2. Leave `loyalty` out for one-snapshot rewards (version 1 behaviour). */
+export interface LaunchLoyalty {
+  /** Extra weight for coins held without a break through the lookback: 0 to 10000 bps (at most +100%). */
+  boostBps: number;
+  /** 86400 to 2592000 (1 to 30 days). */
+  lookbackSeconds: number;
+}
+export interface LaunchMilestone {
+  /** Price x 1,000,000,000 coins, in quote units (lamports for SOL, 1e-6 USDC for USDC). Strictly ascending; the first at least 2 x the seed. */
+  threshold: bigint;
+  /** F4: share of all burn-reserve fees released to buybacks when this milestone fires. Default 0. */
+  burnReserveReleaseBps?: number;
+  /** F5: share of the locked dev tokens released to eligible holders, at most 2500. Needs a dev buy and a threshold at least 1.5 x the graduation market cap. Default 0. */
+  devReleaseBps?: number;
+}
+export interface LaunchMilestones {
+  /** How long readings must hold: a multiple of 300 seconds, 3600 to 604800; at least 21600 when any milestone releases dev tokens. */
+  confirmSeconds: number;
+  /** 1 to 8. */
+  items: LaunchMilestone[];
+  /** Only for a TEST build of the program (cargo feature `short-timelocks`), whose confirmation times are seconds: replaces the production limits the builder checks `confirmSeconds` against. Never set it for a real launch. */
+  testLimits?: { intervalSecs: number; minConfirmSecs: number; minConfirmSecsDev: number; maxConfirmSecs: number };
+}
+export type LaunchQuote =
+  | { kind: "sol" }
+  | { kind: "usdc" }
+  | {
+      /** F7: a quote-control mint or another pump.fun coin. */
+      kind: "custom";
+      mint: PublicKey;
+      /** pump.fun's creator fee rate for the coin, inside pump.fun's live limits (`getCreatorFeeLimits`). Omit for pump.fun's minimum. Ignored (and the launch plan says so) while pump.fun has per-coin rates switched off. */
+      creatorFeeBps?: number;
+      /** How far the seed pump.fun computes may differ from the one quoted when building, in percent, 0 to 20. Default 0 for a quote-control mint (its seed is fixed), 10 for a pump.fun coin. */
+      seedTolerancePercent?: number;
+    };
 
 export interface BuildLaunchParams {
   /** RPC connection to the cluster to launch on. */
@@ -73,26 +132,39 @@ export interface BuildLaunchParams {
   symbol: string;
   /** Metadata JSON URI. */
   uri: string;
-  /** Must be false: the vault refuses mayhem-mode coins, so one could never be activated. */
+  /** Must be false: the vault refuses mayhem-mode coins. */
   mayhemMode: boolean;
+  /** F6 / F7. Default SOL. */
+  quote?: LaunchQuote;
   rules: LaunchRules;
+  /** Receives the vested (creator) part of the locked dev buy, and the creator share of fees when `team` is left out. */
   creatorPayoutWallet: PublicKey;
+  /** F3: 1 to 8 wallets sharing the creator share, basis points summing to 10000. Default: `creatorPayoutWallet` alone. */
+  team?: TeamMemberInput[];
   buyback?: LaunchBuybackLimits;
   devBuy?: LaunchDevBuy;
+  loyalty?: LaunchLoyalty;
+  /** Coin base units a wallet must hold to count for rewards and dev-token releases: 10,000 to 1,000,000 coins. Required (default 10,000 coins) with `loyalty` or a dev-token milestone; default none otherwise. */
+  minEligibleBalance?: bigint;
+  /** F4 / F5. SOL and USDC coins only. */
+  milestones?: LaunchMilestones;
+  /** F4: unix seconds after which the whole burn reserve goes to buybacks. Required with a burn reserve share: 7 to 730 days from now. */
+  reserveDeadline?: number;
   /** Default: the platform fee in force when the transaction is built, so a later raise makes the launch fail instead of applying. */
   maxPlatformFeeBps?: number;
-  /** The platform's lookup table(s). Needed to fit a launch with a dev buy in one transaction. */
+  /** The platform's lookup table(s). They shorten the transaction so more launches fit in one. */
   lookupTables?: AddressLookupTableAccount[];
   /** Default: fetched from `connection`. */
   recentBlockhash?: string;
-  /** Default 400000 for the launch, 300000 for a separate dev buy. */
+  /** Default 600000 for the launch. */
   computeUnitLimit?: number;
   /** Priority fee; none by default. */
   computeUnitPriceMicroLamports?: number;
 }
 
 export interface LaunchTransaction {
-  label: "launch" | "dev-buy";
+  /** "launch": everything in one. "init-vault" then "create": the two-transaction shape. */
+  label: "launch" | "init-vault" | "create";
   /** Unsigned. */
   transaction: VersionedTransaction;
   /** Keys that must sign it, fee payer first. */
@@ -100,18 +172,37 @@ export interface LaunchTransaction {
   bytes: number;
 }
 export interface LaunchPlan {
-  /** Send in order; wait for each to confirm before sending the next. */
+  /** Send in order; wait for each to confirm before sending the next. The last one always ends with the binding, so a coin is never created without a bound vault. */
   transactions: LaunchTransaction[];
-  /** True when create and dev buy are one transaction (the dev buy lands in the creation slot). */
+  /** True when everything is one transaction. */
   atomic: boolean;
   mint: PublicKey;
   vault: PublicKey;
   inbox: PublicKey;
   bondingCurve: PublicKey;
+  /** Null when the launch has no milestones. */
+  milestones: PublicKey | null;
+  quote: QuoteRef;
+  quoteDecimals: number;
+  /** The curve's starting virtual quote reserves as read when building, and the range the binding accepts. */
+  seed: bigint;
+  seedRange: { min: bigint; max: bigint };
+  /** Reading (price x 1e9 coins, quote units) of a fresh curve and at graduation, for showing milestones as multiples. */
+  launchMarketCap: bigint;
+  graduationMarketCap: bigint;
+  /** "dev-buy" or "activate": how the vault is bound in the launch. */
+  binding: "dev-buy" | "activate";
   /** Fee the vault will snapshot, as read when building. */
   platformFeeBps: number;
   maxPlatformFeeBps: number;
-  devBuy: { lamports: bigint; minTokensOut: bigint; expectedTokensBeforeFees: bigint } | null;
+  /** The rules exactly as sent (defaults filled in): show these before signing. */
+  rules: VaultRules;
+  milestoneTable: MilestoneArgsInput[];
+  milestoneConfirmSeconds: number;
+  devBuy: { amount: bigint; minTokensOut: bigint; maxTokensOut: bigint; expectedTokensBeforeFees: bigint } | null;
+  /** Custom pairs: the creator fee rate sent to pump.fun (null = none sent: pump.fun's schedule or minimum applies) and the limits read on chain. */
+  creatorFee: { sentBps: number | null; limits: CreatorFeeLimits } | null;
+  cost: LaunchCost;
   recentBlockhash: string;
   /** Null when the caller supplied the blockhash. */
   lastValidBlockHeight: number | null;
@@ -159,24 +250,89 @@ export async function buildUnsignedTransaction(p: UnsignedTransactionParams): Pr
   return { transaction: tx, bytes, recentBlockhash: blockhash, lastValidBlockHeight };
 }
 
-/** `min_tokens_out` of a dev buy on a fresh curve, and the fee-free quote it is derived from. */
-export async function quoteDevBuy(connection: Connection, p: { lamports: bigint; slippageBps: number; payer: PublicKey }): Promise<{ minTokensOut: bigint; expectedTokensBeforeFees: bigint; feeBps: bigint }> {
-  const globalKey = PublicKey.findProgramAddressSync([Buffer.from("global")], PUMP_PROGRAM_ID)[0];
-  const info = await connection.getAccountInfo(globalKey, "confirmed");
-  if (!info) throw new Error("pump.fun's Global account was not found on this cluster");
-  const global = PUMP_SDK.decodeGlobal(info);
-  const virtualToken = BigInt(global.initialVirtualTokenReserves.toString());
-  const virtualQuote = BigInt(global.initialVirtualSolReserves.toString());
-  const fees = await fetchPumpFees(connection, { configProgram: PUMP_PROGRAM_ID, marketCap: curveMarketCap({ virtualToken, virtualQuote }), payer: p.payer });
-  const feeBps = totalFeeBps(fees);
-  const minOut = minOutFloor(virtualToken, virtualQuote, p.lamports, feeBps, BigInt(p.slippageBps));
-  return { minTokensOut: minOut > 0n ? minOut : 1n, expectedTokensBeforeFees: minOutFloor(virtualToken, virtualQuote, p.lamports, 0n, 0n), feeBps };
+// ---- pump.fun state a launch depends on -------------------------------------------------
+export interface CreatorFeeLimits {
+  /** pump.fun's gate for per-coin creator rates on the curve. Off: every curve pays the schedule rate and a launch must not send a rate. */
+  configurable: boolean;
+  /** Lowest and highest rate `create_v2` accepts while the gate is on (basis points). */
+  minBps: number;
+  maxBps: number;
+  /** PumpSwap's separate gate and ceiling: whether the rate carries over to the pool. */
+  poolConfigurable: boolean;
+  poolMaxBps: number;
+}
+/** pump.fun's live limits for the creator fee rate of a custom pair (the only case pump.fun lets the launcher choose it). */
+export async function getCreatorFeeLimits(connection: Connection): Promise<CreatorFeeLimits> {
+  const [g, gc] = await connection.getMultipleAccountsInfo([pumpGlobalPda(), ammGlobalConfigPda()], "confirmed");
+  if (!g) throw new Error("pump.fun's Global account was not found on this cluster");
+  const global = PUMP_SDK.decodeGlobal(g);
+  // min_configurable_creator_fee_bps: u64 LE at byte 1088 (pump-sdk 4.3.1 does not decode it); 30 at creation today
+  const minRaw = g.data.length >= 1096 ? Number(g.data.readBigUInt64LE(1088)) : 0;
+  const amm = gc ? PUMP_AMM_SDK.decodeGlobalConfig(gc) : null;
+  return {
+    configurable: global.creatorFeeConfigurable,
+    minBps: Math.max(minRaw, 1),
+    maxBps: Number(global.maxConfigurableCreatorFeeBps.toString()),
+    poolConfigurable: amm?.creatorFeeConfigurable ?? false,
+    poolMaxBps: amm ? Number(amm.maxConfigurableCreatorFeeBps.toString()) : 0,
+  };
 }
 
+export interface ResolvedLaunchQuote {
+  quote: QuoteRef;
+  decimals: number;
+  /** `initial_virtual_quote_reserves` a curve created now gets. For a pump.fun coin it moves with that coin's price. */
+  seed: bigint;
+  /** Virtual and real token reserves of a fresh curve (the same for every quote). */
+  initialVirtualToken: bigint;
+  initialRealToken: bigint;
+  /** What pump.fun's `create_v2` needs for a pump.fun-coin quote. */
+  pumpQuoteAccounts: unknown | null;
+  /** A pump.fun coin as quote: whether that coin has graduated (a quote coin still on its curve may never let the new coin graduate). */
+  quoteCoinGraduated: boolean | null;
+}
+/** What pump.fun will give a coin launched on this quote right now. Throws when pump.fun does not accept the quote. */
+export async function resolveLaunchQuote(connection: Connection, choice: LaunchQuote = { kind: "sol" }): Promise<ResolvedLaunchQuote> {
+  const sdk = new OnlinePumpSdk(connection);
+  const global = await sdk.fetchGlobal();
+  const base = { initialVirtualToken: BigInt(global.initialVirtualTokenReserves.toString()), initialRealToken: BigInt(global.initialRealTokenReserves.toString()) };
+  if (choice.kind === "sol") return { ...base, quote: SOL_QUOTE, decimals: 9, seed: BigInt(global.initialVirtualSolReserves.toString()), pumpQuoteAccounts: null, quoteCoinGraduated: null };
+  const mint = choice.kind === "usdc" ? USDC_MINT : choice.mint;
+  const r = await sdk.resolveQuoteMint(mint);
+  const seed = BigInt(r.initialVirtualQuoteReserves.toString());
+  if (choice.kind === "usdc") {
+    if (r.source !== "global") throw new Error("pump.fun does not list USDC as a quote on this cluster");
+    return { ...base, quote: USDC_QUOTE, decimals: r.decimals, seed, pumpQuoteAccounts: null, quoteCoinGraduated: null };
+  }
+  if (r.source === "quoteControl") return { ...base, quote: { kind: QUOTE_CONTROL, mint, tokenProgram: r.quoteTokenProgram }, decimals: r.decimals, seed, pumpQuoteAccounts: null, quoteCoinGraduated: null };
+  if (r.source === "pumpCoin" && r.pumpQuote) {
+    if (r.pumpQuote.depth > 1) throw new Error("the quote coin is itself priced in another pump.fun coin: the vault refuses such a pair");
+    return { ...base, quote: { kind: QUOTE_PUMP_COIN, mint, tokenProgram: r.quoteTokenProgram }, decimals: r.decimals, seed, pumpQuoteAccounts: r.pumpQuote.accounts, quoteCoinGraduated: !!r.pumpQuote.curve.pool };
+  }
+  throw new Error("this mint is SOL or USDC on pump.fun: choose that pair instead of a custom pair");
+}
+
+/** `min_tokens_out` of a dev buy on a fresh curve, and the fee-free quote it is derived from. `amount` in quote units. */
+export async function quoteDevBuy(
+  connection: Connection,
+  p: { amount: bigint; slippageBps: number; payer: PublicKey; quote?: ResolvedLaunchQuote; creatorFeeBps?: number },
+): Promise<{ minTokensOut: bigint; expectedTokensBeforeFees: bigint; feeBps: bigint }> {
+  const q = p.quote ?? (await resolveLaunchQuote(connection));
+  const virtualToken = q.initialVirtualToken;
+  const fees = await fetchPumpFees(connection, { configProgram: PUMP_PROGRAM_ID, marketCap: curveMarketCap({ virtualToken, virtualQuote: q.seed }), payer: p.payer, quoteMint: q.quote.mint });
+  // a custom pair charges its own creator rate when that is higher than the schedule's
+  const feeBps = fees.lpBps + fees.protocolBps + maxBig(fees.creatorBps, BigInt(p.creatorFeeBps ?? 0));
+  const minOut = minOutFloor(virtualToken, q.seed, p.amount, feeBps, BigInt(p.slippageBps));
+  return { minTokensOut: minOut > 0n ? minOut : 1n, expectedTokensBeforeFees: minOutFloor(virtualToken, q.seed, p.amount, 0n, 0n), feeBps };
+}
+
+const toSplit = (s: LaunchSplit): SplitInput => ({ buybackBps: s.buybackBurnBps, holdersBps: s.holderRewardsBps, creatorBps: s.creatorPayoutBps, reserveBps: s.burnReserveBps ?? 0 });
+
 /**
- * Builds the launch. Returns one transaction when everything fits in 1232
- * bytes (always without a dev buy; with one only when `lookupTables` covers
- * the static accounts), otherwise two: the launch, then the dev buy.
+ * Builds the launch. One transaction when it fits in 1232 bytes
+ * (init_vault + pump.fun create_v2 + dev_buy or activate), otherwise two:
+ * "init-vault", then "create" (create_v2 + the binding). Both are signed by
+ * the launcher and the mint keypair. Nothing is sent.
  */
 export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<LaunchPlan> {
   const { connection, programId, launcher, mint } = p;
@@ -185,42 +341,124 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   if (!p.name.trim() || !p.symbol.trim() || !p.uri.trim()) throw new Error("name, symbol and uri are required");
   if (p.creatorPayoutWallet.equals(PublicKey.default)) throw new Error("creatorPayoutWallet must be a real address");
 
-  const rules = {
-    creatorWallet: p.creatorPayoutWallet,
-    buybackBps: p.rules.buybackBurnBps,
-    holdersBps: p.rules.holderRewardsBps,
-    creatorBps: p.rules.creatorPayoutBps,
-    buybackMaxSpendLamports: p.buyback?.maxSpendLamports ?? DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS,
-    buybackMinIntervalSecs: p.buyback?.minIntervalSeconds ?? DEFAULT_BUYBACK_MIN_INTERVAL_SECS,
-    buybackMaxSlippageBps: p.buyback?.maxSlippageBps ?? DEFAULT_BUYBACK_MAX_SLIPPAGE_BPS,
-    lock: p.rules.locked,
-  };
-  const problems = validateRules(rules);
-  let devLamports = 0n;
+  const choice = p.quote ?? { kind: "sol" as const };
+  const splits: [SplitInput, SplitInput] = [toSplit(p.rules.bonding), toSplit(p.rules.graduated ?? p.rules.bonding)];
+  const team = p.team ?? [{ wallet: p.creatorPayoutWallet, bps: 10_000 }];
+  const items: MilestoneArgsInput[] = (p.milestones?.items ?? []).map((m) => ({ threshold: m.threshold, reserveReleaseBps: m.burnReserveReleaseBps ?? 0, devReleaseBps: m.devReleaseBps ?? 0 }));
+  const devHasShares = items.some((m) => m.devReleaseBps > 0);
+  const hasReserve = splits.some((s) => s.reserveBps > 0);
+  const kindGuess = choice.kind === "sol" ? 0 : choice.kind === "usdc" ? 1 : 2;
+
+  const problems: string[] = [];
+  let devAmount = 0n;
   if (p.devBuy) {
-    devLamports = solToLamports(p.devBuy.solAmount);
-    if (devLamports <= 0n) problems.push("a dev buy must be more than 0 SOL");
+    if ((p.devBuy.amount === undefined) === (p.devBuy.solAmount === undefined)) problems.push("give exactly one of devBuy.amount and devBuy.solAmount");
+    else if (p.devBuy.solAmount !== undefined && choice.kind !== "sol") problems.push("devBuy.solAmount is for SOL coins: give devBuy.amount in the quote token's units");
+    else devAmount = p.devBuy.amount ?? solToLamports(p.devBuy.solAmount!);
+    if (devAmount <= 0n) problems.push("a dev buy must be more than 0");
     if (!Number.isInteger(p.devBuy.slippageBps) || p.devBuy.slippageBps < 0 || p.devBuy.slippageBps >= 10_000) problems.push("dev buy slippage must be 0 to 9999 basis points");
     problems.push(...validateDevLock(p.devBuy.cliffSeconds, p.devBuy.vestSeconds));
   }
+  problems.push(...validateTeam(team.map((t) => ({ wallet: t.wallet.toBase58(), bps: t.bps }))));
+  const minEligibleBalance = p.minEligibleBalance ?? (p.loyalty || devHasShares ? MIN_ELIGIBLE_BALANCE_FLOOR : 0n);
+  const loyalty = { loyaltyMode: p.loyalty ? 1 : 0, loyaltyBoostBps: p.loyalty?.boostBps ?? 0, loyaltyLookbackSecs: p.loyalty?.lookbackSeconds ?? 0, minEligibleBalance, devHasShares };
+  problems.push(...validateLoyalty(loyalty));
+  problems.push(...validateMilestones({ items, confirmSecs: p.milestones?.confirmSeconds ?? 0, quoteKind: kindGuess, hasDevBuy: !!p.devBuy, splits, limits: p.milestones?.testLimits }));
+  const nowSecs = Math.floor(Date.now() / 1000);
+  if (hasReserve) {
+    if (!p.reserveDeadline) problems.push("a burn reserve needs reserveDeadline (7 to 730 days from now)");
+    else if (p.reserveDeadline < nowSecs + MIN_RESERVE_DEADLINE_SECS + 300 || p.reserveDeadline > nowSecs + MAX_RESERVE_DEADLINE_SECS - 300) problems.push("reserveDeadline must be 7 to 730 days from now");
+  } else if (p.reserveDeadline) problems.push("reserveDeadline is only for a launch with a burn reserve share");
   if (problems.length) throw new Error(`invalid launch: ${problems.join("; ")}`);
 
-  const platform = await getPlatformState(connection, { programId });
+  const [platform, rq] = await Promise.all([getPlatformState(connection, { programId }), resolveLaunchQuote(connection, choice)]);
   if (!platform) throw new Error("the vault program's platform config does not exist on this cluster (wrong program id or RPC endpoint?)");
+  const q = rq.quote;
+  if (!isQuoteKindAllowed(platform, q.kind)) throw new Error("launches on this pair are switched off on this platform");
   const maxPlatformFeeBps = p.maxPlatformFeeBps ?? platform.platformFeeBps;
   if (platform.platformFeeBps > maxPlatformFeeBps) throw new Error(`the platform fee is ${platform.platformFeeBps} bps, above the ${maxPlatformFeeBps} bps this launch accepts`);
+
+  const rules: VaultRules = {
+    creatorWallet: p.creatorPayoutWallet,
+    splits,
+    team,
+    buybackMaxSpend: p.buyback?.maxSpend ?? (isSolQuote(q) ? DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS : maxBig(rq.seed / SEED_MAX_SPEND_DIVISOR, 1n)),
+    buybackMinIntervalSecs: p.buyback?.minIntervalSeconds ?? DEFAULT_BUYBACK_MIN_INTERVAL_SECS,
+    buybackMaxSlippageBps: p.buyback?.maxSlippageBps ?? DEFAULT_BUYBACK_MAX_SLIPPAGE_BPS,
+    loyaltyMode: loyalty.loyaltyMode,
+    loyaltyBoostBps: loyalty.loyaltyBoostBps,
+    loyaltyLookbackSecs: loyalty.loyaltyLookbackSecs,
+    minEligibleBalance,
+    reserveDeadlineTs: p.reserveDeadline ?? 0,
+    lock: p.rules.locked,
+  };
+  const late = validateRules({ splits, quoteKind: q.kind, buybackMaxSpend: rules.buybackMaxSpend, buybackMinIntervalSecs: rules.buybackMinIntervalSecs, buybackMaxSlippageBps: rules.buybackMaxSlippageBps });
+  if (isCustomQuote(q) && items.length) late.push("milestones are not available on a custom pair");
+  const launchCap = (rq.seed * FIXED_SUPPLY) / rq.initialVirtualToken;
+  const gradCap = gradCapOf({ virtualToken: rq.initialVirtualToken, virtualQuote: rq.seed, realToken: rq.initialRealToken });
+  if (items.length) {
+    const floors = milestoneFloors(rq.seed, gradCap);
+    if (items[0]!.threshold < floors.firstThresholdMin) late.push(`the first milestone must be at least ${floors.firstThresholdMin} (2 x the seed)`);
+    for (const [i, m] of items.entries()) if (m.devReleaseBps > 0 && m.threshold * 2n < gradCap * 3n) late.push(`milestone ${i + 1} releases dev tokens, so it must be at least ${floors.devThresholdMin} (1.5 x the graduation market cap)`);
+  }
+
+  // F7: the creator fee rate, inside pump.fun's live limits
+  let creatorFee: LaunchPlan["creatorFee"] = null;
+  if (choice.kind === "custom") {
+    const limits = await getCreatorFeeLimits(connection);
+    let sentBps: number | null = null;
+    if (limits.configurable && choice.creatorFeeBps !== undefined && choice.creatorFeeBps !== 0) {
+      if (!Number.isInteger(choice.creatorFeeBps) || choice.creatorFeeBps < limits.minBps || choice.creatorFeeBps > limits.maxBps) late.push(`pump.fun accepts a creator fee rate of ${limits.minBps} to ${limits.maxBps} bps right now, got ${choice.creatorFeeBps}`);
+      else sentBps = choice.creatorFeeBps;
+    }
+    creatorFee = { sentBps, limits };
+  }
+  if (late.length) throw new Error(`invalid launch: ${late.join("; ")}`);
+
+  // seed range the binding accepts
+  let seedRange = { min: rq.seed, max: rq.seed };
+  if (choice.kind === "custom") {
+    const tol = BigInt(choice.seedTolerancePercent ?? (q.kind === QUOTE_PUMP_COIN ? 10 : 0));
+    if (tol < 0n || tol > 20n) throw new Error("invalid launch: seedTolerancePercent must be 0 to 20");
+    const min = (rq.seed * (100n - tol)) / 100n;
+    seedRange = { min: maxBig(min, 1n), max: (rq.seed * (100n + tol)) / 100n };
+  }
 
   const inbox = inboxPda(programId, mint);
   const initIx = await initVaultInstruction(ctx, {
     launcher,
     mint,
+    quote: q,
     rules,
     maxPlatformFeeBps,
-    devBuyLamports: devLamports,
+    devBuyAmount: devAmount,
     devCliffSecs: p.devBuy?.cliffSeconds ?? 0,
     devVestingSecs: p.devBuy?.vestSeconds ?? 0,
+    milestones: items,
+    milestoneConfirmSecs: p.milestones?.confirmSeconds ?? 0,
   });
-  const createIx = await PUMP_SDK.createV2Instruction({ mint, name: p.name, symbol: p.symbol, uri: p.uri, creator: inbox, user: launcher, mayhemMode: false });
+  const createIx = await PUMP_SDK.createV2Instruction({
+    mint,
+    name: p.name,
+    symbol: p.symbol,
+    uri: p.uri,
+    creator: inbox,
+    user: launcher,
+    mayhemMode: false,
+    ...(isSolQuote(q) ? {} : { quoteMint: q.mint, quoteTokenProgram: q.tokenProgram }),
+    ...(creatorFee?.sentBps ? { creatorFeeBps: new BN(creatorFee.sentBps) } : {}),
+    ...(rq.pumpQuoteAccounts ? { pumpQuote: rq.pumpQuoteAccounts as never } : {}),
+  });
+
+  let devBuy: LaunchPlan["devBuy"] = null;
+  let bindIx: TransactionInstruction;
+  if (p.devBuy) {
+    const quote = await quoteDevBuy(connection, { amount: devAmount, slippageBps: p.devBuy.slippageBps, payer: launcher, quote: rq, creatorFeeBps: creatorFee?.sentBps ?? 0 });
+    devBuy = { amount: devAmount, minTokensOut: quote.minTokensOut, maxTokensOut: p.devBuy.maxTokensOut ?? 0n, expectedTokensBeforeFees: quote.expectedTokensBeforeFees };
+    bindIx = await devBuyInstruction(ctx, { mint, authority: launcher, quote: q, minTokensOut: quote.minTokensOut, maxTokensOut: devBuy.maxTokensOut, minSeed: seedRange.min, maxSeed: seedRange.max, hasMilestones: items.length > 0 });
+  } else {
+    bindIx = await activateInstruction(ctx, { mint, quote: q, minSeed: seedRange.min, maxSeed: seedRange.max, authority: isCustomQuote(q) ? launcher : undefined });
+  }
 
   let blockhash = p.recentBlockhash;
   let lastValidBlockHeight: number | null = null;
@@ -231,82 +469,125 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   }
   const tables = p.lookupTables ?? [];
   const price = p.computeUnitPriceMicroLamports;
-  const base = { mint, vault: vaultPda(programId, mint), inbox, bondingCurve: bondingCurvePda(mint), platformFeeBps: platform.platformFeeBps, maxPlatformFeeBps, recentBlockhash: blockhash, lastValidBlockHeight };
+  const cu = p.computeUnitLimit ?? 600_000;
+  const base = {
+    mint,
+    vault: vaultPda(programId, mint),
+    inbox,
+    bondingCurve: bondingCurvePda(mint),
+    milestones: items.length ? milestonesPda(programId, mint) : null,
+    quote: q,
+    quoteDecimals: rq.decimals,
+    seed: rq.seed,
+    seedRange,
+    launchMarketCap: launchCap,
+    graduationMarketCap: gradCap,
+    binding: p.devBuy ? ("dev-buy" as const) : ("activate" as const),
+    platformFeeBps: platform.platformFeeBps,
+    maxPlatformFeeBps,
+    rules,
+    milestoneTable: items,
+    milestoneConfirmSeconds: items.length ? p.milestones!.confirmSeconds : 0,
+    devBuy,
+    creatorFee,
+    cost: await estimateLaunchCost(connection, { programId, quote: q, devBuyAmount: devAmount, milestones: items.length > 0 }),
+    recentBlockhash: blockhash,
+    lastValidBlockHeight,
+  };
 
-  if (!p.devBuy) {
-    const { tx, bytes } = compile(launcher, blockhash, [...budget(p.computeUnitLimit ?? 400_000, price), initIx, createIx], tables);
-    if (bytes > MAX_TRANSACTION_BYTES) throw new Error(`launch transaction is ${bytes} bytes, over the ${MAX_TRANSACTION_BYTES}-byte limit: shorten the name, symbol or uri, or pass the platform lookup table`);
-    return { ...base, transactions: [{ label: "launch", transaction: tx, signers: [launcher, mint], bytes }], atomic: true, devBuy: null };
-  }
-
-  const quote = await quoteDevBuy(connection, { lamports: devLamports, slippageBps: p.devBuy.slippageBps, payer: launcher });
-  const devIx = await devBuyInstruction(ctx, { mint, authority: launcher, minTokensOut: quote.minTokensOut });
-  const devBuy = { lamports: devLamports, minTokensOut: quote.minTokensOut, expectedTokensBeforeFees: quote.expectedTokensBeforeFees };
-
-  const one = compile(launcher, blockhash, [...budget(p.computeUnitLimit ?? 400_000, price), initIx, createIx, devIx], tables);
+  const one = compile(launcher, blockhash, [...budget(cu, price), initIx, createIx, bindIx], tables);
   if (one.bytes <= MAX_TRANSACTION_BYTES) {
-    return { ...base, transactions: [{ label: "launch", transaction: one.tx, signers: [launcher, mint], bytes: one.bytes }], atomic: true, devBuy };
+    return { ...base, transactions: [{ label: "launch", transaction: one.tx, signers: [launcher, mint], bytes: one.bytes }], atomic: true };
   }
-  const first = compile(launcher, blockhash, [...budget(p.computeUnitLimit ?? 400_000, price), initIx, createIx], tables);
-  const second = compile(launcher, blockhash, [...budget(300_000, price), devIx], tables);
+  const first = compile(launcher, blockhash, [...budget(200_000, price), initIx], tables);
+  const second = compile(launcher, blockhash, [...budget(cu, price), createIx, bindIx], tables);
   if (first.bytes > MAX_TRANSACTION_BYTES || second.bytes > MAX_TRANSACTION_BYTES) {
     throw new Error(`launch does not fit even in two transactions (${first.bytes} and ${second.bytes} bytes): shorten the name, symbol or uri, or pass the platform lookup table`);
   }
   return {
     ...base,
     transactions: [
-      { label: "launch", transaction: first.tx, signers: [launcher, mint], bytes: first.bytes },
-      { label: "dev-buy", transaction: second.tx, signers: [launcher], bytes: second.bytes },
+      { label: "init-vault", transaction: first.tx, signers: [launcher, mint], bytes: first.bytes },
+      { label: "create", transaction: second.tx, signers: [launcher, mint], bytes: second.bytes },
     ],
     atomic: false,
-    devBuy,
   };
 }
 
-/** Lamports a launch takes from the launcher's wallet, itemised. Network fees and pump.fun's own create costs are not included. */
-export async function estimateLaunchCost(connection: Connection, p: { programId: PublicKey; devBuyLamports?: bigint }): Promise<{ vaultRent: bigint; inboxReserve: bigint; devBuy: bigint; refundableCushion: bigint; total: bigint }> {
-  const size = getProgram(connection, p.programId).account.vault.size;
-  const vaultRent = BigInt(await connection.getMinimumBalanceForRentExemption(size));
-  const devBuy = p.devBuyLamports ?? 0n;
-  const refundableCushion = devBuy > 0n ? RENT_CUSHION_LAMPORTS : 0n;
-  return { vaultRent, inboxReserve: INBOX_RESERVE_LAMPORTS, devBuy, refundableCushion, total: vaultRent + INBOX_RESERVE_LAMPORTS + devBuy + refundableCushion };
+export interface LaunchCost {
+  /** Everything below is lamports except `devBuyAmount`. */
+  vaultRent: bigint;
+  /** Rent of the milestones account (0 without milestones). */
+  milestonesRent: bigint;
+  inboxReserve: bigint;
+  /** Token quotes: rent of the inbox's quote token account. */
+  inboxQuoteAccountRent: bigint;
+  /** Custom pairs: 0.012 SOL kept on the inbox for pump.fun's account rents; cranks are refunded from it. */
+  customPairRentPrepay: bigint;
+  /** SOL coins with a dev buy: 0.01 SOL lent to the inbox during the buy and returned less pump.fun's rent. */
+  refundableCushion: bigint;
+  /** The dev-buy deposit, in QUOTE units (lamports only for a SOL coin). */
+  devBuyAmount: bigint;
+  /** Lamports the launch takes from the launcher, not counting network fees and pump.fun's own create costs. Includes the dev buy only for a SOL coin. */
+  totalLamports: bigint;
+  /** Quote tokens the launch takes (0 for a SOL coin). */
+  totalQuoteTokens: bigint;
+}
+/** What a launch takes from the launcher's wallet, itemised, for any quote. */
+export async function estimateLaunchCost(connection: Connection, p: { programId: PublicKey; quote?: QuoteRef; devBuyAmount?: bigint; milestones?: boolean }): Promise<LaunchCost> {
+  const q = p.quote ?? SOL_QUOTE;
+  const program = getProgram(connection, p.programId);
+  const rent = async (size: number) => BigInt(await connection.getMinimumBalanceForRentExemption(size));
+  const vaultRent = await rent(program.account.vault.size);
+  const milestonesRent = p.milestones ? await rent(program.account.milestones.size) : 0n;
+  const token = !isSolQuote(q);
+  const inboxQuoteAccountRent = token ? await rent(q.kind === QUOTE_PUMP_COIN ? 182 : 165) : 0n;
+  const customPairRentPrepay = isCustomQuote(q) ? CUSTOM_PAIR_RENT_PREPAY_LAMPORTS : 0n;
+  const devBuyAmount = p.devBuyAmount ?? 0n;
+  const refundableCushion = devBuyAmount > 0n && !token ? RENT_CUSHION_LAMPORTS : 0n;
+  const totalLamports = vaultRent + milestonesRent + INBOX_RESERVE_LAMPORTS + inboxQuoteAccountRent + customPairRentPrepay + refundableCushion + (token ? 0n : devBuyAmount);
+  return { vaultRent, milestonesRent, inboxReserve: INBOX_RESERVE_LAMPORTS, inboxQuoteAccountRent, customPairRentPrepay, refundableCushion, devBuyAmount, totalLamports, totalQuoteTokens: token ? devBuyAmount : 0n };
 }
 
 /**
- * Addresses of a launch that are the same for every coin and launcher: what the
- * platform's address lookup table should hold so a launch with a dev buy fits
- * in one transaction. Found by building eight launches for throwaway keys and
- * keeping the accounts they share (nothing is sent).
+ * Addresses of a launch that are the same for every coin and launcher on one
+ * quote: what the platform's address lookup table should hold so more launches
+ * fit in one transaction. Found by building eight launches for throwaway keys
+ * and keeping the accounts they share (nothing is sent). Call it once per quote
+ * you offer (SOL, USDC) and put the union in the table.
  */
-export async function getLaunchLookupAddresses(ctx: Ctx): Promise<PublicKey[]> {
+export async function getLaunchLookupAddresses(ctx: Ctx, quote: QuoteRef = SOL_QUOTE): Promise<PublicKey[]> {
   const sample = async () => {
     const mint = Keypair.generate().publicKey;
     const launcher = Keypair.generate().publicKey;
+    const split = { buybackBps: 10_000, holdersBps: 0, creatorBps: 0, reserveBps: 0 };
     const init = await initVaultInstruction(ctx, {
       launcher,
       mint,
-      rules: { creatorWallet: launcher, buybackBps: 10_000, holdersBps: 0, creatorBps: 0, buybackMaxSpendLamports: DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS, buybackMinIntervalSecs: 60, buybackMaxSlippageBps: 300, lock: false },
+      quote,
+      rules: { creatorWallet: launcher, splits: [split, split], team: [], buybackMaxSpend: DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS, buybackMinIntervalSecs: 60, buybackMaxSlippageBps: 300, loyaltyMode: 0, loyaltyBoostBps: 0, loyaltyLookbackSecs: 0, minEligibleBalance: 0n, reserveDeadlineTs: 0, lock: false },
       maxPlatformFeeBps: 0,
-      devBuyLamports: 1n,
+      devBuyAmount: 1n,
       devCliffSecs: 0,
       devVestingSecs: 0,
+      milestones: [],
+      milestoneConfirmSecs: 0,
     });
-    const create = await PUMP_SDK.createV2Instruction({ mint, name: "x", symbol: "x", uri: "x", creator: inboxPda(ctx.programId, mint), user: launcher, mayhemMode: false });
-    const dev = await devBuyInstruction(ctx, { mint, authority: launcher, minTokensOut: 1n });
+    const create = await PUMP_SDK.createV2Instruction({ mint, name: "x", symbol: "x", uri: "x", creator: inboxPda(ctx.programId, mint), user: launcher, mayhemMode: false, ...(isSolQuote(quote) ? {} : { quoteMint: quote.mint, quoteTokenProgram: quote.tokenProgram }) });
+    const a = await pumpBuyAccounts(ctx.programId, mint, quote);
     const keys = new Map<string, PublicKey>();
-    for (const ix of [init, create, dev]) {
+    for (const ix of [init, create]) {
       keys.set(ix.programId.toBase58(), ix.programId);
       for (const k of ix.keys) if (!k.isSigner) keys.set(k.pubkey.toBase58(), k.pubkey);
     }
+    for (const k of Object.values(a)) keys.set(k.toBase58(), k);
     keys.set(ComputeBudgetProgram.programId.toBase58(), ComputeBudgetProgram.programId);
     return keys;
   };
-  // pump.fun's SDK picks its fee recipients at random from short lists (8 entries) on every build. With two samples
-  // the same one came up in both about one time in eight, and the result then held an address most launches do not
-  // use: a table made from that list failed the site's check against a list worked out later. Eight samples make
-  // that chance negligible (one in 8^7 per random account), so two calls give the same list.
+  // pump.fun's SDK picks its fee recipients at random from short lists (8 entries) on every build; eight samples keep
+  // an address most launches do not use out of the list, so two calls give the same list.
   const [a, ...rest] = await Promise.all(Array.from({ length: 8 }, sample));
-  return [...a.entries()].filter(([k]) => rest.every((b) => b.has(k))).map(([, v]) => v);
+  return [...a!.entries()].filter(([k]) => rest.every((b) => b.has(k))).map(([, v]) => v);
 }
 
 /** Instructions that create a lookup table and fill it (20 addresses per instruction; send each in its own transaction, in order). */
@@ -319,10 +600,23 @@ export function lookupTableInstructions(p: { authority: PublicKey; payer: Public
   return { table, create, extend };
 }
 
-/** The dev buy on its own, for a launch that was split in two or whose dev buy failed on slippage. */
-export async function buildDevBuyTransaction(p: { connection: Connection; programId: PublicKey; mint: PublicKey; authority: PublicKey; minTokensOut: bigint; lookupTables?: AddressLookupTableAccount[]; recentBlockhash?: string; computeUnitPriceMicroLamports?: number }) {
-  const ix = await devBuyInstruction({ connection: p.connection, programId: p.programId }, { mint: p.mint, authority: p.authority, minTokensOut: p.minTokensOut });
-  return buildUnsignedTransaction({ connection: p.connection, payer: p.authority, instructions: [ix], lookupTables: p.lookupTables, recentBlockhash: p.recentBlockhash, computeUnitLimit: 300_000, computeUnitPriceMicroLamports: p.computeUnitPriceMicroLamports });
+/** The dev buy on its own, for a vault whose dev buy did not happen in the launch (only possible on a vault without dev-token milestones). */
+export async function buildDevBuyTransaction(p: {
+  connection: Connection;
+  programId: PublicKey;
+  mint: PublicKey;
+  authority: PublicKey;
+  quote?: QuoteRef;
+  minTokensOut: bigint;
+  maxTokensOut?: bigint;
+  minSeed: bigint;
+  maxSeed: bigint;
+  lookupTables?: AddressLookupTableAccount[];
+  recentBlockhash?: string;
+  computeUnitPriceMicroLamports?: number;
+}) {
+  const ix = await devBuyInstruction({ connection: p.connection, programId: p.programId }, { mint: p.mint, authority: p.authority, quote: p.quote, minTokensOut: p.minTokensOut, maxTokensOut: p.maxTokensOut, minSeed: p.minSeed, maxSeed: p.maxSeed });
+  return buildUnsignedTransaction({ connection: p.connection, payer: p.authority, instructions: [ix], lookupTables: p.lookupTables, recentBlockhash: p.recentBlockhash, computeUnitLimit: 400_000, computeUnitPriceMicroLamports: p.computeUnitPriceMicroLamports });
 }
 
 // re-exported so a caller can check the accounts a dev buy touches without importing pump.ts

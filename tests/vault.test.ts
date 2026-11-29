@@ -53,6 +53,12 @@ import {
   tokenBalance,
   vaultPda,
   waitUntilChainTime,
+  NO_TOKEN_QUOTE,
+  SOL_SEED,
+  asRemaining,
+  impactCapCenti,
+  capCreatorShare,
+  v1Rules,
   type RewardLeaf,
 } from "./helpers";
 
@@ -88,23 +94,28 @@ const BUYBACK_INTERVAL = 10;
 
 const updatePlatformIx = (a: any, signer: PublicKey) =>
   m
-    .updatePlatform({ newAdmin: null, treasury: null, rewardsAuthority: null, platformFeeBps: null, minClaimWindowSecs: null, ...a })
+    .updatePlatform({ newAdmin: null, treasury: null, rewardsAuthority: null, platformFeeBps: null, minClaimWindowSecs: null, allowedQuoteKinds: null, ...a })
     .accountsPartial({ admin: signer, platform: platformPda() })
     .instruction();
 
+/** Version 1's rules expressed in the version 2 shape (helpers.v1Rules). */
 function rules(o: Partial<Record<string, any>> = {}) {
-  return {
+  return v1Rules({
     creatorWallet: creatorWallet.publicKey,
     buybackBps: 5000,
     holdersBps: 3000,
     creatorBps: 2000,
-    buybackMaxSpendLamports: bn(SOL(1)),
+    buybackMaxSpend: bn(SOL(1)),
     buybackMinIntervalSecs: bn(10),
     buybackMaxSlippageBps: 500,
     lock: false,
     ...o,
-  };
+  });
 }
+/** The one team member of a version 1 style vault is its creator wallet. */
+const teamOf = (r: any) => asRemaining([r.creatorWallet]);
+const SEED = bn(SOL_SEED);
+const NO_COMMITMENT = Array(32).fill(0);
 
 async function initVaultIx(mint: PublicKey, args: any, signer = launcher.publicKey): Promise<TransactionInstruction> {
   return m
@@ -115,8 +126,13 @@ async function initVaultIx(mint: PublicKey, args: any, signer = launcher.publicK
       platform: platformPda(),
       vault: vaultPda(mint),
       inbox: inboxPda(mint),
+      bondingCurve: bondingCurvePdaOf(mint),
+      milestones: null,
+      quoteMint: WSOL,
+      ...NO_TOKEN_QUOTE,
       systemProgram: SystemProgram.programId,
     })
+    .remainingAccounts(teamOf(args.rules))
     .instruction();
 }
 
@@ -137,23 +153,39 @@ function createV2Ix(mint: PublicKey, user: PublicKey, over: Record<string, any> 
 const vaultArgs = (o: Partial<Record<string, any>> = {}) => ({
   rules: rules(),
   maxPlatformFeeBps: 500,
-  devBuyLamports: bn(0),
+  quoteKind: 0,
+  devBuyAmount: bn(0),
   devCliffSecs: bn(0),
   devVestingSecs: bn(0),
+  milestones: [],
+  milestoneConfirmSecs: bn(0),
   ...o,
 });
 
 const activateIx = (mint: PublicKey) =>
   m
-    .activate()
-    .accountsPartial({ vault: vaultPda(mint), inbox: inboxPda(mint), mint, bondingCurve: bondingCurvePdaOf(mint) })
+    .activate(SEED, SEED)
+    .accountsPartial({ vault: vaultPda(mint), inbox: inboxPda(mint), mint, bondingCurve: bondingCurvePdaOf(mint), quoteMint: WSOL, quoteBondingCurve: null, authority: null })
     .instruction();
 const bondingCurvePdaOf = (mint: PublicKey) =>
   PublicKey.findProgramAddressSync([Buffer.from("bonding-curve"), mint.toBuffer()], PUMP_PROGRAM_ID)[0];
 const closeUnboundIx = (mint: PublicKey, authority: PublicKey) =>
   m
     .closeUnboundVault()
-    .accountsPartial({ authority, vault: vaultPda(mint), inbox: inboxPda(mint), mint, bondingCurve: bondingCurvePdaOf(mint), systemProgram: SystemProgram.programId })
+    .accountsPartial({
+      authority,
+      vault: vaultPda(mint),
+      inbox: inboxPda(mint),
+      mint,
+      bondingCurve: bondingCurvePdaOf(mint),
+      quoteMint: WSOL,
+      quoteBondingCurve: null,
+      milestones: null,
+      inboxQuoteAccount: null,
+      authorityQuoteAccount: null,
+      quoteTokenProgram: null,
+      systemProgram: SystemProgram.programId,
+    })
     .instruction();
 
 /** The program's view of a curve buyback right now. */
@@ -167,11 +199,13 @@ const eventOf = (logs: string[] | undefined, name: string): any =>
 
 async function devBuyIx(mint: PublicKey, minOut: bigint, authority = launcher.publicKey) {
   return m
-    .devBuy(bn(minOut))
+    .devBuy(bn(minOut), bn(0), SEED, SEED)
     .accountsPartial({
       ...(await pumpBuyAccounts(mint)),
       authority,
       devLockTokenAccount: devLockPda(mint),
+      quoteBondingCurve: null,
+      milestones: null,
     })
     .instruction();
 }
@@ -191,7 +225,7 @@ async function collectIx(mint: PublicKey, over: Record<string, PublicKey> = {}) 
 }
 
 const syncIx = (mint: PublicKey) =>
-  m.sync().accountsPartial({ vault: vaultPda(mint), inbox: inboxPda(mint) }).instruction();
+  m.sync().accountsPartial({ vault: vaultPda(mint), inbox: inboxPda(mint), bondingCurve: bondingCurvePdaOf(mint), inboxQuoteAccount: null }).instruction();
 
 async function traderBuyV3(mint: PublicKey, lamports: bigint) {
   await mustSend(
@@ -256,20 +290,21 @@ const fetchVault = (mint: PublicKey) => acc.vault.fetch(vaultPda(mint));
 function expectedSplit(fresh: bigint, v: any) {
   const platform = (fresh * BigInt(v.platformFeeBps)) / 10_000n;
   const rest = fresh - platform;
-  const buyback = (rest * BigInt(v.buybackBps)) / 10_000n;
-  const holdersPart = (rest * BigInt(v.holdersBps)) / 10_000n;
-  const creator = (rest * BigInt(v.creatorBps)) / 10_000n;
+  const buyback = (rest * BigInt(v.splits[0].buybackBps)) / 10_000n;
+  const holdersPart = (rest * BigInt(v.splits[0].holdersBps)) / 10_000n;
+  const creator = (rest * BigInt(v.splits[0].creatorBps)) / 10_000n;
   return { platform, buyback, holders: holdersPart, creator, dust: fresh - platform - buyback - holdersPart - creator };
 }
 
 function accounted(v: any): bigint {
   return (
-    big(v.buybackLamports) +
-    big(v.rewardsLamports) +
-    big(v.rewardsReservedLamports) +
-    big(v.creatorLamports) +
-    big(v.platformLamports) +
-    big(v.devBuyPendingLamports)
+    big(v.buybackAmount) +
+    big(v.rewardsAmount) +
+    big(v.rewardsReservedAmount) +
+    (v.teamOwed as any[]).reduce((a, x) => a + big(x), 0n) +
+    big(v.platformAmount) +
+    big(v.devBuyPendingAmount) +
+    big(v.reserveAmount)
   );
 }
 
@@ -349,10 +384,10 @@ test("update_platform: admin only, fee stays within the cap, claim window has a 
 
 test("init_vault: split must sum to 10000, mint must sign, bad params rejected", async () => {
   const mint = mintA.publicKey;
-  const base = vaultArgs({ maxPlatformFeeBps: 200, devBuyLamports: bn(SOL(0.5)), devCliffSecs: bn(DEV_CLIFF), devVestingSecs: bn(DEV_VESTING) });
+  const base = vaultArgs({ maxPlatformFeeBps: 200, devBuyAmount: bn(SOL(0.5)), devCliffSecs: bn(DEV_CLIFF), devVestingSecs: bn(DEV_VESTING) });
   // creator-chosen buyback limits must leave the bucket spendable
-  await expectFail(conn, "per-call max of 1 lamport", [await initVaultIx(mint, { ...base, rules: rules({ buybackMaxSpendLamports: bn(1) }) })], [launcher, mintA], /InvalidBuybackParams/);
-  await expectFail(conn, "per-call max just below the floor", [await initVaultIx(mint, { ...base, rules: rules({ buybackMaxSpendLamports: bn(SOL(0.01) - 1n) }) })], [launcher, mintA], /InvalidBuybackParams/);
+  await expectFail(conn, "per-call max of 1 lamport", [await initVaultIx(mint, { ...base, rules: rules({ buybackMaxSpend: bn(1) }) })], [launcher, mintA], /InvalidBuybackParams/);
+  await expectFail(conn, "per-call max just below the floor", [await initVaultIx(mint, { ...base, rules: rules({ buybackMaxSpend: bn(SOL(0.01) - 1n) }) })], [launcher, mintA], /InvalidBuybackParams/);
   await expectFail(conn, "interval of 30 days", [await initVaultIx(mint, { ...base, rules: rules({ buybackMinIntervalSecs: bn(30 * 86400) }) })], [launcher, mintA], /InvalidBuybackParams/);
   await expectFail(conn, "interval one second above a day", [await initVaultIx(mint, { ...base, rules: rules({ buybackMinIntervalSecs: bn(86401) }) })], [launcher, mintA], /InvalidBuybackParams/);
   await expectFail(conn, "slippage 0", [await initVaultIx(mint, { ...base, rules: rules({ buybackMaxSlippageBps: 0 }) })], [launcher, mintA], /InvalidBuybackParams/);
@@ -412,7 +447,7 @@ test("launch coin A: init_vault + pump create_v2 (creator = inbox PDA), then the
   const mint = mintA.publicKey;
   const inbox = inboxPda(mint);
   const launcherBefore = await bal(conn, launcher.publicKey);
-  const args = vaultArgs({ maxPlatformFeeBps: 200, devBuyLamports: bn(SOL(0.5)), devCliffSecs: bn(DEV_CLIFF), devVestingSecs: bn(DEV_VESTING) });
+  const args = vaultArgs({ maxPlatformFeeBps: 200, devBuyAmount: bn(SOL(0.5)), devCliffSecs: bn(DEV_CLIFF), devVestingSecs: bn(DEV_VESTING) });
   const r = await mustSend(
     conn,
     "init_vault + create_v2",
@@ -424,7 +459,7 @@ test("launch coin A: init_vault + pump create_v2 (creator = inbox PDA), then the
   assert.equal(v.platformFeeBps, 200, "platform fee snapshot");
   assert.equal(v.authority.toBase58(), launcher.publicKey.toBase58());
   assert.equal(v.locked, false);
-  assert.equal(big(v.devBuyPendingLamports), SOL(0.5));
+  assert.equal(big(v.devBuyPendingAmount), SOL(0.5));
   assert.equal(await bal(conn, inbox), INBOX_RESERVE + SOL(0.5), "inbox = rent reserve + dev-buy deposit");
   const inboxInfo = await conn.getAccountInfo(inbox);
   assert.equal(inboxInfo!.owner.toBase58(), SystemProgram.programId.toBase58());
@@ -439,7 +474,7 @@ test("launch coin A: init_vault + pump create_v2 (creator = inbox PDA), then the
   await expectFail(
     conn,
     "pay_creator before activation",
-    [await m.payCreator().accountsPartial({ vault: vaultPda(mint), inbox, creatorWallet: creatorWallet.publicKey, systemProgram: SystemProgram.programId }).instruction()],
+    [await m.payTeamMember(0, false).accountsPartial({ vault: vaultPda(mint), inbox, memberWallet: creatorWallet.publicKey, systemProgram: SystemProgram.programId, payer: null, inboxQuoteAccount: null, quoteMint: null, memberTokenAccount: null, quoteTokenProgram: null, associatedTokenProgram: null }).instruction()],
     [cranker],
     /VaultNotActive/,
   );
@@ -455,7 +490,7 @@ test("launch coin A: init_vault + pump create_v2 (creator = inbox PDA), then the
   // the deposit is not fee income: syncing right now must book nothing
   await mustSend(conn, "sync", [await syncIx(mint)], [cranker]);
   v = await fetchVault(mint);
-  assert.equal(big(v.totalCollectedLamports), 0n);
+  assert.equal(big(v.totalCollected), 0n);
 
   await expectFail(conn, "dev_buy by stranger", [await devBuyIx(mint, 1n, attacker.publicKey)], [attacker], /NotVaultAuthority/);
   const d = await mustSend(conn, "dev_buy", [await devBuyIx(mint, 1n)], [launcher], 800_000);
@@ -468,7 +503,7 @@ test("launch coin A: init_vault + pump create_v2 (creator = inbox PDA), then the
   assert.ok(devLockedA > 0n);
   assert.equal(await tokenBalance(conn, devLockPda(mint)), devLockedA, "tokens sit in the lock account");
   assert.equal(await tokenBalance(conn, ata(mint, inbox)), 0n);
-  assert.equal(big(v.devBuyPendingLamports), 0n);
+  assert.equal(big(v.devBuyPendingAmount), 0n);
   assert.equal(v.devBuyDone, true);
   assert.equal(await bal(conn, inbox), INBOX_RESERVE, "inbox back to exactly its reserve: deposit settled, buckets untouched");
   assert.equal(accounted(v), 0n);
@@ -503,16 +538,16 @@ const createAtaIx = (payer: PublicKey, mint: PublicKey, owner: PublicKey) =>
 
 test("launch coin B: rules locked at init, dev buy cancelled and refunded", async () => {
   const mint = mintB.publicKey;
-  const args = vaultArgs({ maxPlatformFeeBps: 200, rules: rules({ lock: true }), devBuyLamports: bn(SOL(0.1)) });
+  const args = vaultArgs({ maxPlatformFeeBps: 200, rules: rules({ lock: true }), devBuyAmount: bn(SOL(0.1)) });
   await mustSend(conn, "init_vault + create_v2 (B)", [await initVaultIx(mint, args), await createV2Ix(mint, launcher.publicKey)], [launcher, mintB]);
   const v = await fetchVault(mint);
   assert.equal(v.locked, true);
 
-  const updateIx = (signer: PublicKey, r: any) => m.updateRules(r).accountsPartial({ authority: signer, vault: vaultPda(mint) }).instruction();
+  const updateIx = (signer: PublicKey, r: any) => m.updateRules(r).accountsPartial({ authority: signer, vault: vaultPda(mint) }).remainingAccounts(teamOf(r)).instruction();
   await expectFail(conn, "update_rules on a vault locked at init", [await updateIx(launcher.publicKey, rules({ creatorBps: 2000 }))], [launcher], /RulesLocked/);
 
   const cancelIx = (signer: PublicKey) =>
-    m.cancelDevBuy().accountsPartial({ authority: signer, vault: vaultPda(mint), inbox: inboxPda(mint), systemProgram: SystemProgram.programId }).instruction();
+    m.cancelDevBuy().accountsPartial({ authority: signer, vault: vaultPda(mint), inbox: inboxPda(mint), systemProgram: SystemProgram.programId, inboxQuoteAccount: null, authorityQuoteAccount: null, quoteMint: null, quoteTokenProgram: null }).instruction();
   await expectFail(conn, "cancel by stranger", [await cancelIx(attacker.publicKey)], [attacker], /NotVaultAuthority/);
   const before = await bal(conn, launcher.publicKey);
   await mustSend(conn, "cancel_dev_buy", [await cancelIx(launcher.publicKey)], [launcher]);
@@ -543,11 +578,11 @@ test("collect: pump sweep + collect via CPI, split by bps, dust carried over", a
   const v = await fetchVault(mint);
   assert.equal(v.platformFeeBps, 200, "snapshot unaffected by the platform raising its fee");
   const exp = expectedSplit(fresh, v);
-  assert.equal(big(v.platformLamports), exp.platform);
-  assert.equal(big(v.buybackLamports), exp.buyback);
-  assert.equal(big(v.rewardsLamports), exp.holders);
-  assert.equal(big(v.creatorLamports), exp.creator);
-  assert.equal(big(v.totalCollectedLamports), fresh - exp.dust);
+  assert.equal(big(v.platformAmount), exp.platform);
+  assert.equal(big(v.buybackAmount), exp.buyback);
+  assert.equal(big(v.rewardsAmount), exp.holders);
+  assert.equal(big(v.teamOwed[0]), exp.creator);
+  assert.equal(big(v.totalCollected), fresh - exp.dust);
   const ev: any = parseEvents(program, r.logs!).find((e) => e.name.toLowerCase() === "feescollected");
   assert.ok(ev, "FeesCollected event");
   assert.equal(big(ev.data.dust), exp.dust);
@@ -561,7 +596,7 @@ test("collect: pump sweep + collect via CPI, split by bps, dust carried over", a
   await mustSend(conn, "collect again", [await collectIx(mint)], [cranker]);
   const v2 = await fetchVault(mint);
   const again = expectedSplit(exp.dust, v2);
-  assert.equal(big(v2.totalCollectedLamports), fresh - exp.dust + (exp.dust - again.dust));
+  assert.equal(big(v2.totalCollected), fresh - exp.dust + (exp.dust - again.dust));
 });
 
 test("sync: lamports sent straight to the inbox are booked by balance, with dust", async () => {
@@ -573,10 +608,10 @@ test("sync: lamports sent straight to the inbox are booked by balance, with dust
   await mustSend(conn, "donate + sync", [SystemProgram.transfer({ fromPubkey: trader.publicKey, toPubkey: inbox, lamports: gift }), await syncIx(mint)], [trader]);
   const v1 = await fetchVault(mint);
   const exp = expectedSplit(unbooked0 + gift, v0);
-  assert.equal(big(v1.platformLamports) - big(v0.platformLamports), exp.platform);
-  assert.equal(big(v1.buybackLamports) - big(v0.buybackLamports), exp.buyback);
-  assert.equal(big(v1.rewardsLamports) - big(v0.rewardsLamports), exp.holders);
-  assert.equal(big(v1.creatorLamports) - big(v0.creatorLamports), exp.creator);
+  assert.equal(big(v1.platformAmount) - big(v0.platformAmount), exp.platform);
+  assert.equal(big(v1.buybackAmount) - big(v0.buybackAmount), exp.buyback);
+  assert.equal(big(v1.rewardsAmount) - big(v0.rewardsAmount), exp.holders);
+  assert.equal(big(v1.teamOwed[0]) - big(v0.teamOwed[0]), exp.creator);
   assert.equal((await bal(conn, inbox)) - INBOX_RESERVE - accounted(v1), exp.dust, "only rounding dust is left unbooked");
   assert.ok(exp.dust < 4n);
   await assertSolvent(mint);
@@ -594,7 +629,7 @@ test("abuse: accounts of another mint are rejected", async () => {
     [cranker],
     /ConstraintSeeds/,
   );
-  await expectFail(conn, "sync: vault A with inbox B", [await m.sync().accountsPartial({ vault: vaultPda(a), inbox: inboxPda(b) }).instruction()], [cranker], /ConstraintSeeds/);
+  await expectFail(conn, "sync: vault A with inbox B", [await m.sync().accountsPartial({ vault: vaultPda(a), inbox: inboxPda(b), bondingCurve: bondingCurvePdaOf(a), inboxQuoteAccount: null }).instruction()], [cranker], /ConstraintSeeds/);
   const floor = (await planFor(a)).floor(SOL(0.01));
   await expectFail(
     conn,
@@ -620,7 +655,7 @@ test("abuse: accounts of another mint are rejected", async () => {
   await expectFail(
     conn,
     "pay_creator: vault A paying out of inbox B",
-    [await m.payCreator().accountsPartial({ vault: vaultPda(a), inbox: inboxPda(b), creatorWallet: creatorWallet.publicKey, systemProgram: SystemProgram.programId }).instruction()],
+    [await m.payTeamMember(0, false).accountsPartial({ vault: vaultPda(a), inbox: inboxPda(b), memberWallet: creatorWallet.publicKey, systemProgram: SystemProgram.programId, payer: null, inboxQuoteAccount: null, quoteMint: null, memberTokenAccount: null, quoteTokenProgram: null, associatedTokenProgram: null }).instruction()],
     [cranker],
     /ConstraintSeeds/,
   );
@@ -628,14 +663,14 @@ test("abuse: accounts of another mint are rejected", async () => {
 
 test("update_rules: authority only, valid split only; locking is final", async () => {
   const mint = mintA.publicKey;
-  const ix = (signer: PublicKey, r: any) => m.updateRules(r).accountsPartial({ authority: signer, vault: vaultPda(mint) }).instruction();
+  const ix = (signer: PublicKey, r: any) => m.updateRules(r).accountsPartial({ authority: signer, vault: vaultPda(mint) }).remainingAccounts(teamOf(r)).instruction();
   await expectFail(conn, "update by stranger", [await ix(attacker.publicKey, rules({ creatorWallet: attacker.publicKey }))], [attacker], /NotVaultAuthority/);
   await expectFail(conn, "bad split", [await ix(launcher.publicKey, rules({ holdersBps: 2999 }))], [launcher], /InvalidSplit/);
   const r = await mustSend(conn, "update_rules", [await ix(launcher.publicKey, rules({ buybackBps: 4000, holdersBps: 4000, creatorBps: 2000 }))], [launcher]);
   assert.ok(parseEvents(program, r.logs!).some((e) => e.name.toLowerCase() === "rulesupdated"));
   let v = await fetchVault(mint);
-  assert.equal(v.buybackBps, 4000);
-  assert.equal(v.holdersBps, 4000);
+  assert.equal(v.splits[0].buybackBps, 4000);
+  assert.equal(v.splits[0].holdersBps, 4000);
   assert.equal(v.locked, false);
   assert.equal(v.platformFeeBps, 200, "update_rules cannot touch the platform fee snapshot");
   // Locked with a slippage tolerance (50 bps) far BELOW pump's trade fee: the
@@ -643,7 +678,7 @@ test("update_rules: authority only, valid split only; locking is final", async (
   await mustSend(conn, "update_rules + lock", [await ix(launcher.publicKey, rules({ lock: true, buybackMaxSlippageBps: 50 }))], [launcher]);
   v = await fetchVault(mint);
   assert.equal(v.locked, true);
-  assert.equal(v.buybackBps, 5000);
+  assert.equal(v.splits[0].buybackBps, 5000);
   assert.equal(v.buybackMaxSlippageBps, 50);
   await expectFail(conn, "change after lock", [await ix(launcher.publicKey, rules({ creatorWallet: attacker.publicKey }))], [launcher], /RulesLocked/);
   await expectFail(conn, "unlock after lock", [await ix(launcher.publicKey, rules({ lock: false }))], [launcher], /RulesLocked/);
@@ -652,10 +687,10 @@ test("update_rules: authority only, valid split only; locking is final", async (
 test("pay_creator / pay_platform: only to the stored wallet and the treasury", async () => {
   const mint = mintA.publicKey;
   const base = { vault: vaultPda(mint), inbox: inboxPda(mint), systemProgram: SystemProgram.programId };
-  const payCreator = (to: PublicKey) => m.payCreator().accountsPartial({ ...base, creatorWallet: to }).instruction();
-  const payPlatform = (to: PublicKey) => m.payPlatform().accountsPartial({ ...base, platform: platformPda(), treasury: to }).instruction();
+  const payCreator = (to: PublicKey) => m.payTeamMember(0, false).accountsPartial({ ...base, memberWallet: to, payer: null, inboxQuoteAccount: null, quoteMint: null, memberTokenAccount: null, quoteTokenProgram: null, associatedTokenProgram: null }).instruction();
+  const payPlatform = (to: PublicKey) => m.payPlatform().accountsPartial({ ...base, platform: platformPda(), treasury: to, inboxQuoteAccount: null, quoteMint: null, treasuryTokenAccount: null, quoteTokenProgram: null }).instruction();
   const v0 = await fetchVault(mint);
-  assert.ok(big(v0.creatorLamports) > 0n && big(v0.platformLamports) > 0n);
+  assert.ok(big(v0.teamOwed[0]) > 0n && big(v0.platformAmount) > 0n);
 
   await expectFail(conn, "pay_creator to attacker", [await payCreator(attacker.publicKey)], [attacker], /WrongRecipient/);
   await expectFail(conn, "pay_platform to attacker", [await payPlatform(attacker.publicKey)], [attacker], /WrongRecipient/);
@@ -663,20 +698,20 @@ test("pay_creator / pay_platform: only to the stored wallet and the treasury", a
 
   const c0 = await bal(conn, creatorWallet.publicKey);
   const r1 = await mustSend(conn, "pay_creator", [await payCreator(creatorWallet.publicKey)], [cranker]);
-  assert.equal((await bal(conn, creatorWallet.publicKey)) - c0, big(v0.creatorLamports));
-  assert.ok(parseEvents(program, r1.logs!).some((e) => e.name.toLowerCase() === "creatorpaid"));
+  assert.equal((await bal(conn, creatorWallet.publicKey)) - c0, big(v0.teamOwed[0]));
+  assert.ok(parseEvents(program, r1.logs!).some((e) => e.name.toLowerCase() === "teammemberpaid"));
 
   const t0 = await bal(conn, treasury);
   const r2 = await mustSend(conn, "pay_platform", [await payPlatform(treasury)], [cranker]);
-  assert.equal((await bal(conn, treasury)) - t0, big(v0.platformLamports));
+  assert.equal((await bal(conn, treasury)) - t0, big(v0.platformAmount));
   assert.ok(parseEvents(program, r2.logs!).some((e) => e.name.toLowerCase() === "platformpaid"));
 
   const v1 = await fetchVault(mint);
-  assert.equal(big(v1.creatorLamports), 0n);
-  assert.equal(big(v1.platformLamports), 0n);
-  assert.equal(big(v1.totalCreatorPaidLamports), big(v0.creatorLamports));
-  assert.equal(big(v1.buybackLamports), big(v0.buybackLamports), "other buckets untouched");
-  assert.equal(big(v1.rewardsLamports), big(v0.rewardsLamports));
+  assert.equal(big(v1.teamOwed[0]), 0n);
+  assert.equal(big(v1.platformAmount), 0n);
+  assert.equal(big(v1.totalTeamPaid), big(v0.teamOwed[0]));
+  assert.equal(big(v1.buybackAmount), big(v0.buybackAmount), "other buckets untouched");
+  assert.equal(big(v1.rewardsAmount), big(v0.rewardsAmount));
   await expectFail(conn, "pay_creator with empty bucket", [await payCreator(creatorWallet.publicKey)], [cranker], /NothingToPay/);
   await assertSolvent(mint);
 });
@@ -707,7 +742,7 @@ test("buyback_and_burn: limits hold against a hostile cranker (dust included), t
   const inbox = inboxPda(mint);
   const pa = await pumpBuyAccounts(mint);
   const v0 = await fetchVault(mint);
-  const bucket = big(v0.buybackLamports);
+  const bucket = big(v0.buybackAmount);
   assert.ok(bucket > SOL(0.9) && bucket < SOL(1), `test setup: bucket ${bucket}`);
   assert.equal(v0.buybackMaxSlippageBps, 50, "vault A is locked with a slippage tolerance below pump's fee");
   const res = await curveReserves(conn, pa.bondingCurve);
@@ -761,9 +796,9 @@ test("buyback_and_burn: limits hold against a hostile cranker (dust included), t
   assert.equal(big(ev.data.rentPaidByCranker), 0n, "no rent: the inbox's pump volume accumulator already existed");
   assert.equal(cr0 - (await bal(conn, cranker.publicKey)), 5_000n, "the cranker got its whole cushion back and paid only the transaction fee");
   const v1 = await fetchVault(mint);
-  assert.equal(bucket - big(v1.buybackLamports), spent, "bucket debited by what left the inbox");
+  assert.equal(bucket - big(v1.buybackAmount), spent, "bucket debited by what left the inbox");
   assert.equal(big(v1.totalTokensBurned), burned);
-  assert.equal(big(v1.rewardsLamports), big(v0.rewardsLamports), "other buckets untouched");
+  assert.equal(big(v1.rewardsAmount), big(v0.rewardsAmount), "other buckets untouched");
   console.log(
     `      slippage 50 bps < pump fee ${plan.fees.total} bps: spent ${spent} lamports, burned ${burned} tokens (fee-aware floor ${floor}, fee-free quote ${feeFreeQuote}, old floor would have been ${(feeFreeQuote * 9950n) / 10_000n})`,
   );
@@ -777,7 +812,7 @@ test("buyback_and_burn: limits hold against a hostile cranker (dust included), t
   const spend2 = plan2.minSpend;
   await mustSend(conn, "buyback after the interval", [await buybackIx(mint, spend2, plan2.floor(spend2))], [cranker], 800_000);
   const v2 = await fetchVault(mint);
-  assert.equal(big(v1.buybackLamports) - big(v2.buybackLamports), spend2);
+  assert.equal(big(v1.buybackAmount) - big(v2.buybackAmount), spend2);
   await assertSolvent(mint);
 });
 
@@ -827,7 +862,7 @@ async function sandwichCurve(mint: PublicKey, size: bigint) {
   const controlPnl = control.accounts[0]!.lamports - before;
   const ev: any = eventOf(r.logs, "buybackburned");
   assert.ok(ev, "the vault's buyback ran inside the sandwich");
-  assert.equal(big(ev.data.lamportsSpent), spend);
+  assert.equal(big(ev.data.quoteSpent), spend);
   assert.equal(supply0 - BigInt((await conn.getTokenSupply(mint)).value.amount), big(ev.data.tokensBurned));
   return { pnl, controlPnl, spend, burned: big(ev.data.tokensBurned), plan };
 }
@@ -862,7 +897,7 @@ test("raise_buyback_slippage: the one knob left on a locked vault, and it only g
   const v1 = await fetchVault(mint);
   assert.equal(v1.buybackMaxSlippageBps, 120);
   assert.equal(v1.locked, true);
-  assert.equal(v1.buybackBps, v0.buybackBps, "nothing else changed");
+  assert.equal(v1.splits[0].buybackBps, v0.splits[0].buybackBps, "nothing else changed");
   assert.equal(v1.creatorWallet.toBase58(), v0.creatorWallet.toBase58());
   await expectFail(conn, "lower again after raising", [await ix(launcher.publicKey, 100)], [launcher], /SlippageNotRaised/);
 });
@@ -872,7 +907,7 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
   const vault = vaultPda(mint);
   const inbox = inboxPda(mint);
   const v0 = await fetchVault(mint);
-  const bucket = big(v0.rewardsLamports);
+  const bucket = big(v0.rewardsAmount);
   assert.ok(bucket > SOL(0.5));
   const epochId = Number(v0.nextEpoch.toString());
   const epoch = epochPda(vault, epochId);
@@ -886,7 +921,7 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
   const WINDOW = 20;
   const postIx = (signer: PublicKey, ep: PublicKey, root: number[], tot: bigint, n: number, window: number) =>
     m
-      .postRewardsEpoch(root, bn(tot), n, bn(window))
+      .postRewardsEpoch(root, bn(tot), n, bn(window), NO_COMMITMENT, bn(0))
       .accountsPartial({ rewardsAuthority: signer, platform: platformPda(), vault, epoch: ep, systemProgram: SystemProgram.programId })
       .instruction();
   const claimIx = (ep: PublicKey, l: RewardLeaf, proof: number[][], over: Partial<{ holder: PublicKey; amount: bigint; vault: PublicKey; inbox: PublicKey }> = {}) =>
@@ -909,14 +944,14 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
   const post = await mustSend(conn, "post_rewards_epoch", [await postIx(rewardsAuthority.publicKey, epoch, tree.root, total, 3, WINDOW)], [rewardsAuthority]);
   assert.ok(eventOf(post.logs, "rewardsepochposted"));
   let v = await fetchVault(mint);
-  assert.equal(big(v.rewardsLamports), bucket - total);
-  assert.equal(big(v.rewardsReservedLamports), total);
+  assert.equal(big(v.rewardsAmount), bucket - total);
+  assert.equal(big(v.rewardsReservedAmount), total);
   const e0 = await acc.rewardEpoch.fetch(epoch);
   const claimStart = Number(e0.claimStart.toString());
   const expiresAt = Number(e0.expiresAt.toString());
   assert.equal(claimStart - Number(e0.postedAt.toString()), CLAIM_DELAY, "claims open only after the challenge delay");
   assert.equal(expiresAt - claimStart, WINDOW, "the claim window starts when claims open");
-  assert.equal(big(e0.minLeafLamports), INBOX_RESERVE, "minimum leaf = rent-exempt minimum of an empty account");
+  assert.equal(big(e0.minLeafAmount), INBOX_RESERVE, "minimum leaf = rent-exempt minimum of an empty account");
 
   // challenge delay: nothing can be claimed yet, and no second epoch can be stacked on top
   await expectFail(conn, "claim during the challenge delay", [await claimIx(epoch, leaves[0], tree.proof(0))], [cranker], /ClaimNotOpen/);
@@ -964,7 +999,7 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
   await mustSend(conn, "claim_reward (holder 1)", [await claimIx(epoch, leaves[1], tree.proof(1))], [cranker]);
   assert.equal((await bal(conn, holders[1].publicKey)) - h1, leaves[1].amount);
   v = await fetchVault(mint);
-  assert.equal(big(v.rewardsReservedLamports), total - SOL(0.03) + SOL(0.02) - SOL(0.015));
+  assert.equal(big(v.rewardsReservedAmount), total - SOL(0.03) + SOL(0.02) - SOL(0.015));
   await assertSolvent(mint);
 
   // expiry: holder 2 never claimed
@@ -976,17 +1011,17 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
   const x = await mustSend(conn, "expire_rewards_epoch", [await expireIx(epoch, rewardsAuthority.publicKey)], [cranker]);
   assert.ok(eventOf(x.logs, "rewardsepochexpired"));
   const afterExpire = await fetchVault(mint);
-  assert.equal(big(afterExpire.rewardsLamports) - big(beforeExpire.rewardsLamports), leaves[2].amount, "unclaimed rolls back to the bucket");
-  assert.equal(big(beforeExpire.rewardsReservedLamports) - big(afterExpire.rewardsReservedLamports), leaves[2].amount);
+  assert.equal(big(afterExpire.rewardsAmount) - big(beforeExpire.rewardsAmount), leaves[2].amount, "unclaimed rolls back to the bucket");
+  assert.equal(big(beforeExpire.rewardsReservedAmount) - big(afterExpire.rewardsReservedAmount), leaves[2].amount);
   assert.equal(await conn.getAccountInfo(epoch), null, "epoch account closed");
   assert.ok((await bal(conn, rewardsAuthority.publicKey)) > authMid, "epoch rent returned to its payer");
   assert.ok(authBefore > 0n);
-  assert.equal(big(afterExpire.totalRewardsClaimedLamports), SOL(0.03) + SOL(0.015));
+  assert.equal(big(afterExpire.totalRewardsClaimed), SOL(0.03) + SOL(0.015));
   await assertSolvent(mint);
 
   // ---- REGRESSION: a rogue / compromised rewards authority cannot drain the bucket ----
   const vr0 = await fetchVault(mint);
-  const rBucket = big(vr0.rewardsLamports);
+  const rBucket = big(vr0.rewardsAmount);
   const rogueId = Number(vr0.nextEpoch.toString());
   const rogueEpoch = epochPda(vault, rogueId);
   const rogueLeaf: RewardLeaf = { index: 0, holder: attacker.publicKey, amount: rBucket / 2n };
@@ -1016,8 +1051,8 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
   const cx = await mustSend(conn, "guardian cancels the epoch", [await cancelIx(rogueEpoch, guardian.publicKey, rewardsAuthority.publicKey)], [guardian]);
   assert.ok(eventOf(cx.logs, "rewardsepochcancelled"));
   const vr1 = await fetchVault(mint);
-  assert.equal(big(vr1.rewardsLamports), rBucket, "the whole reservation is back in the holder bucket");
-  assert.equal(big(vr1.rewardsReservedLamports), big(vr0.rewardsReservedLamports));
+  assert.equal(big(vr1.rewardsAmount), rBucket, "the whole reservation is back in the holder bucket");
+  assert.equal(big(vr1.rewardsReservedAmount), big(vr0.rewardsReservedAmount));
   assert.equal(await conn.getAccountInfo(rogueEpoch), null, "cancelled epoch closed");
   await expectFail(conn, "claim on the cancelled epoch", [await claimIx(rogueEpoch, rogueLeaf, rogueTree.proof(0))], [attacker], /AccountNotInitialized|not initialized/i);
   assert.ok((await bal(conn, attacker.publicKey)) <= a0, "the attacker received nothing");
@@ -1060,7 +1095,7 @@ test("holder rewards: merkle epochs, challenge delay, proofs, double claim, over
 test("atomic launch: init_vault + create_v2 + dev_buy in ONE v0 transaction", async () => {
   const mintC = Keypair.generate();
   const mint = mintC.publicKey;
-  const args = vaultArgs({ rules: rules({ lock: true }), devBuyLamports: bn(SOL(0.3)), devCliffSecs: bn(3600), devVestingSecs: bn(86400) });
+  const args = vaultArgs({ rules: rules({ lock: true }), devBuyAmount: bn(SOL(0.3)), devCliffSecs: bn(3600), devVestingSecs: bn(86400) });
   const r = await sendV0WithLookupTable(
     conn,
     [await initVaultIx(mint, args), await createV2Ix(mint, launcher.publicKey), await devBuyIx(mint, 1n)],
@@ -1094,7 +1129,7 @@ test("first buyback of a coin without a dev buy: spend == bucket works, pump's r
   assert.equal(v0.active, true);
   assert.equal(v0.platformFeeBps, 200);
   const plan = await planFor(mint);
-  const bucket = big(v0.buybackLamports);
+  const bucket = big(v0.buybackAmount);
   assert.equal(plan.allowed, bucket, "test setup: the bucket is the binding limit");
   assert.equal(await conn.getAccountInfo((await pumpBuyAccounts(mint)).userVolumeAccumulator), null, "the inbox has never traded: pump will charge accumulator rent");
   const spend = bucket; // the WHOLE bucket, on the inbox's first trade
@@ -1107,7 +1142,7 @@ test("first buyback of a coin without a dev buy: spend == bucket works, pump's r
   const ataRent = BigInt(await conn.getMinimumBalanceForRentExemption((await conn.getAccountInfo(ata(mint, inbox)))!.data.length));
   console.log(`      first buyback: inbox paid ${spent} for a ${spend} buy; cranker paid pump's rent of ${ev.data.rentPaidByCranker} lamports`);
   assert.equal(spent, spend, "the inbox paid exactly the spend");
-  assert.equal(big(v1.buybackLamports), 0n, "the whole bucket was spent");
+  assert.equal(big(v1.buybackAmount), 0n, "the whole bucket was spent");
   assert.equal(big(ev.data.rentPaidByCranker), PUMP_ACCUMULATOR_RENT, "pump's user_volume_accumulator rent");
   assert.equal(c0 - (await bal(conn, cranker.publicKey)), PUMP_ACCUMULATOR_RENT + ataRent + 5_000n, "cranker paid: pump's rent, the inbox token account, the fee; cushion returned");
   await assertSolvent(mint);
@@ -1122,7 +1157,7 @@ test("coins the vault cannot serve: wrong creator, mayhem, holder-reward, never 
   await mustSend(
     conn,
     "init_vault + create_v2 with creator = launcher",
-    [await initVaultIx(m1.publicKey, vaultArgs({ rules: rules({ lock: true, buybackBps: 10000, holdersBps: 0, creatorBps: 0 }), devBuyLamports: bn(SOL(0.2)) })), await createV2Ix(m1.publicKey, launcher.publicKey, { creator: launcher.publicKey })],
+    [await initVaultIx(m1.publicKey, vaultArgs({ rules: rules({ lock: true, buybackBps: 10000, holdersBps: 0, creatorBps: 0 }), devBuyAmount: bn(SOL(0.2)) })), await createV2Ix(m1.publicKey, launcher.publicKey, { creator: launcher.publicKey })],
     [launcher, m1],
   );
   await traderBuyV3(m1.publicKey, SOL(1));
@@ -1169,7 +1204,7 @@ test("coins the vault cannot serve: wrong creator, mayhem, holder-reward, never 
 
   // (4) vault for a coin that was never created
   const m4 = Keypair.generate();
-  await mustSend(conn, "init_vault only", [await initVaultIx(m4.publicKey, vaultArgs({ devBuyLamports: bn(SOL(0.05)) }))], [launcher, m4]);
+  await mustSend(conn, "init_vault only", [await initVaultIx(m4.publicKey, vaultArgs({ devBuyAmount: bn(SOL(0.05)) }))], [launcher, m4]);
   await expectFail(conn, "activate without a coin", [await activateIx(m4.publicKey)], [cranker], /InvalidBondingCurve/);
   const l4 = await bal(conn, launcher.publicKey);
   await mustSend(conn, "close the vault of a coin that never launched", [await closeUnboundIx(m4.publicKey, launcher.publicKey)], [launcher]);
@@ -1210,7 +1245,7 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
   const cc = await mustSend(conn, "collect curve fees (G)", [await collectIx(mint)], [cranker]);
   assert.equal(eventOf(cc.logs, "feescollected").data.curveComplete, true, "collect reports that the curve is complete");
   const v0 = await fetchVault(mint);
-  assert.ok(big(v0.buybackLamports) > SOL(0.05));
+  assert.ok(big(v0.buybackAmount) > SOL(0.05));
   await waitUntilChainTime(conn, Number(v0.lastBuybackTs.toString()) + BUYBACK_INTERVAL);
   await expectFail(conn, "buyback on a completed curve", [await buybackIx(mint, SOL(0.01), 1_000_000n)], [cranker], /CurveComplete/);
 
@@ -1278,11 +1313,11 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
   const v1 = await fetchVault(mint);
   const unbookedBefore = i0 - INBOX_RESERVE - accounted(vp1);
   const exp = expectedSplit(unbookedBefore + gain, vp1);
-  assert.equal(big(v1.buybackLamports) - big(vp1.buybackLamports), exp.buyback);
-  assert.equal(big(v1.rewardsLamports) - big(vp1.rewardsLamports), exp.holders);
-  assert.equal(big(v1.creatorLamports) - big(vp1.creatorLamports), exp.creator);
-  assert.equal(big(v1.platformLamports) - big(vp1.platformLamports), exp.platform);
-  const plainBooked = big(vp1.totalCollectedLamports) - big(vp0.totalCollectedLamports);
+  assert.equal(big(v1.buybackAmount) - big(vp1.buybackAmount), exp.buyback);
+  assert.equal(big(v1.rewardsAmount) - big(vp1.rewardsAmount), exp.holders);
+  assert.equal(big(v1.teamOwed[0]) - big(vp1.teamOwed[0]), exp.creator);
+  assert.equal(big(v1.platformAmount) - big(vp1.platformAmount), exp.platform);
+  const plainBooked = big(vp1.totalCollected) - big(vp0.totalCollected);
   console.log(`      after graduation: plain collect booked ${plainBooked} lamports, collect_amm booked ${gain} from PumpSwap in ${r.cu} compute units`);
   assert.ok(gain > plainBooked * 10n, "the pool, not the curve, is where the fees are after graduation");
   // nothing new: a second collect_amm still succeeds
@@ -1326,9 +1361,10 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
     const vv = await fetchVault(mint);
     const supply = BigInt((await conn.getTokenSupply(mint, "confirmed")).value.amount);
     const fees = await fetchPumpFees(conn, cranker.publicKey, PUMP_AMM, (quoteRes * supply) / baseRes);
-    const capBps = min(fees.nonLp / 2n, 25n);
-    const impactCap = (quoteRes * capBps) / 10_000n;
-    const allowed = min(big(vv.buybackLamports), big(vv.buybackMaxSpendLamports), impactCap);
+    const capCenti = impactCapCenti(fees, capCreatorShare(vv), 25n);
+    const capBps = capCenti / 100n;
+    const impactCap = (quoteRes * capCenti) / 1_000_000n;
+    const allowed = min(big(vv.buybackAmount), big(vv.buybackMaxSpend), impactCap);
     const r = { virtualToken: baseRes, virtualQuote: quoteRes };
     return { fees, capBps, impactCap, allowed, minSpend: (allowed * 9_000n) / 10_000n, floor: (s: bigint) => minOutFloor(r, s, fees.total, BigInt(vv.buybackMaxSlippageBps)) };
   };
@@ -1343,7 +1379,7 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
   console.log(`      pool fee at this market cap: lp ${pp.fees.lp} + protocol ${pp.fees.protocol} + creator ${pp.fees.creator} bps -> impact cap ${pp.capBps} bps = ${pp.impactCap} lamports per call`);
   assert.ok(pp.capBps > 0n && pp.capBps * 2n <= pp.fees.nonLp, "pool impact cap is at most half of the non-LP fee");
   assert.equal(pp.allowed, pp.impactCap, "test setup: the impact cap is the binding limit");
-  assert.ok(big(vb0.buybackLamports) > SOL(0.5) && SOL(0.5) > pp.impactCap);
+  assert.ok(big(vb0.buybackAmount) > SOL(0.5) && SOL(0.5) > pp.impactCap);
   const aSpend = pp.allowed;
   const aFloor = pp.floor(aSpend);
   await expectFail(conn, "AMM buyback with 100% slippage", [await ammBuybackIx(aSpend, 1n)], [cranker], /SlippageTooLoose/);
@@ -1377,8 +1413,8 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
   assert.equal(await tokenBalance(conn, ata(mint, inbox)), 0n);
   assert.equal(await conn.getAccountInfo(inboxWsol), null, "wrapped-SOL account closed again");
   assert.equal(aSpent, aSpend, "the inbox paid exactly the spend, first pool trade included");
-  assert.equal(big(vb0.buybackLamports) - big(vb1.buybackLamports), aSpend, "bucket debited by exactly the spend");
-  assert.equal(big(vb1.rewardsLamports), big(vb0.rewardsLamports));
+  assert.equal(big(vb0.buybackAmount) - big(vb1.buybackAmount), aSpend, "bucket debited by exactly the spend");
+  assert.equal(big(vb1.rewardsAmount), big(vb0.rewardsAmount));
   console.log(`      AMM buyback: spent ${aSpent} lamports, PumpSwap first-trade rent of ${abEv.data.rentPaidByCranker} paid by the cranker, burned ${burned} tokens (floor ${aFloor}), ${ab.cu} compute units`);
   assert.ok(big(abEv.data.rentPaidByCranker) > 0n, "PumpSwap charged its volume accumulator rent on the inbox's first pool trade");
   await assertSolvent(mint);
@@ -1419,7 +1455,7 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
     const pnl = (await worth()) - before;
     const evS: any = eventOf(rs.logs, "buybackburned");
     assert.ok(evS && evS.data.onAmm === true, "the vault's pool buyback ran inside the sandwich");
-    assert.equal(big(evS.data.lamportsSpent), spendS);
+    assert.equal(big(evS.data.quoteSpent), spendS);
     assert.equal(await tokenBalance(conn, attackerAta), held, "the attacker sold everything it bought");
     console.log(
       `      pool sandwich, attacker size ${Number(size) / 1e9} SOL: vault spent ${spendS} (cap ${planS.capBps} bps; pump fee lp ${planS.fees.lp} + protocol ${planS.fees.protocol} + creator ${planS.fees.creator} bps), attacker P&L ${pnl} lamports`,
@@ -1451,7 +1487,7 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
   const wsol = await tokenBalance(conn, inboxWsol);
   assert.ok(wsol > 0n, "wrapped SOL waiting in the inbox's token account");
   const unwrapIx = (account: PublicKey) =>
-    m.unwrapQuote().accountsPartial({ vault: vaultPda(mint), inbox, inboxQuoteAccount: account, quoteTokenProgram: TOKEN_PROGRAM_ID }).instruction();
+    m.unwrapQuote().accountsPartial({ vault: vaultPda(mint), inbox, inboxQuoteAccount: account, quoteTokenProgram: TOKEN_PROGRAM_ID, bondingCurve: bondingCurvePdaOf(mint) }).instruction();
   await mustSend(conn, "attacker wraps", [createAssociatedTokenAccountIdempotentInstruction(attacker.publicKey, ata(WSOL, attacker.publicKey, TOKEN_PROGRAM_ID), attacker.publicKey, WSOL, TOKEN_PROGRAM_ID)], [attacker]);
   await expectFail(conn, "unwrap_quote on somebody else's account", [await unwrapIx(ata(WSOL, attacker.publicKey, TOKEN_PROGRAM_ID))], [attacker], /ConstraintTokenOwner/);
   const vu0 = await fetchVault(mint);
@@ -1461,14 +1497,14 @@ test("graduation: the vault never completes the curve; collect_amm pulls PumpSwa
   const vu1 = await fetchVault(mint);
   assert.ok(iu1 - iu0 >= wsol, "inbox received the unwrapped SOL");
   const expU = expectedSplit(iu1 - INBOX_RESERVE - accounted(vu0), vu0);
-  assert.equal(big(vu1.buybackLamports) - big(vu0.buybackLamports), expU.buyback);
-  assert.equal(big(vu1.creatorLamports) - big(vu0.creatorLamports), expU.creator);
-  assert.equal(big(vu1.rewardsLamports) - big(vu0.rewardsLamports), expU.holders);
+  assert.equal(big(vu1.buybackAmount) - big(vu0.buybackAmount), expU.buyback);
+  assert.equal(big(vu1.teamOwed[0]) - big(vu0.teamOwed[0]), expU.creator);
+  assert.equal(big(vu1.rewardsAmount) - big(vu0.rewardsAmount), expU.holders);
   assert.equal(await conn.getAccountInfo(inboxWsol), null);
   console.log(`      unwrap_quote: ${wsol} wrapped lamports of AMM creator fees booked into the buckets`);
 
   // the other buckets still pay out after graduation
-  await mustSend(conn, "pay_creator (G)", [await m.payCreator().accountsPartial({ vault: vaultPda(mint), inbox, creatorWallet: creatorWallet.publicKey, systemProgram: SystemProgram.programId }).instruction()], [cranker]);
+  await mustSend(conn, "pay_creator (G)", [await m.payTeamMember(0, false).accountsPartial({ vault: vaultPda(mint), inbox, memberWallet: creatorWallet.publicKey, systemProgram: SystemProgram.programId, payer: null, inboxQuoteAccount: null, quoteMint: null, memberTokenAccount: null, quoteTokenProgram: null, associatedTokenProgram: null }).instruction()], [cranker]);
   await assertSolvent(mint);
   mintGKey = mint;
 });
@@ -1484,10 +1520,10 @@ test("platform governance: treasury, claim window, time-locked rewards authority
   assert.equal((await fetchP()).treasury.toBase58(), newTreasury.toBase58());
   const mint = mintGKey!;
   const base = { vault: vaultPda(mint), inbox: inboxPda(mint), systemProgram: SystemProgram.programId, platform: platformPda() };
-  const owed = big((await fetchVault(mint)).platformLamports);
+  const owed = big((await fetchVault(mint)).platformAmount);
   assert.ok(owed > 0n);
-  await expectFail(conn, "pay_platform to the old treasury", [await m.payPlatform().accountsPartial({ ...base, treasury }).instruction()], [cranker], /WrongRecipient/);
-  await mustSend(conn, "pay_platform to the new treasury", [await m.payPlatform().accountsPartial({ ...base, treasury: newTreasury }).instruction()], [cranker]);
+  await expectFail(conn, "pay_platform to the old treasury", [await m.payPlatform().accountsPartial({ ...base, treasury, inboxQuoteAccount: null, quoteMint: null, treasuryTokenAccount: null, quoteTokenProgram: null }).instruction()], [cranker], /WrongRecipient/);
+  await mustSend(conn, "pay_platform to the new treasury", [await m.payPlatform().accountsPartial({ ...base, treasury: newTreasury, inboxQuoteAccount: null, quoteMint: null, treasuryTokenAccount: null, quoteTokenProgram: null }).instruction()], [cranker]);
   assert.equal(await bal(conn, newTreasury), owed);
 
   // minimum claim window: movable above the hard floor only
@@ -1501,7 +1537,7 @@ test("platform governance: treasury, claim window, time-locked rewards authority
     const ep = epochPda(vaultA, id);
     const leaf: RewardLeaf = { index: 0, holder: holders[0].publicKey, amount: 1_000_000n };
     return m
-      .postRewardsEpoch(buildTree(ep, [leaf]).root, bn(1_000_000n), 1, bn(window))
+      .postRewardsEpoch(buildTree(ep, [leaf]).root, bn(1_000_000n), 1, bn(window), NO_COMMITMENT, bn(0))
       .accountsPartial({ rewardsAuthority: signer, platform: platformPda(), vault: vaultA, epoch: ep, systemProgram: SystemProgram.programId })
       .instruction();
   };

@@ -80,3 +80,20 @@ testbed_pg_start() {
 testbed_pg_stop() {
   pg_ctl -D "$1/data" -m immediate stop >/dev/null 2>&1 || true
 }
+
+# testbed_patched_fixtures: version 2 tests exercise pump.fun's ADMIN levers
+# (takeover, fee gates, boost) on the local validator. This copies the snapshot
+# with pump.fun's admin keys replaced by the local test key .keys/spike-payer.json
+# (scripts/v2-review-pump.fun/make-fixtures.py) and points the validator at it,
+# plus the extra local fixtures (USDC and one quote-control mint with a test
+# mint authority, scripts/spike/patch-usdc-mint.ts). LOCAL VALIDATOR ONLY.
+testbed_patched_fixtures() {
+  [ -n "${SPIKE_FIXTURES:-}" ] || { echo "the version 2 tests need the snapshot (scripts/spike/snapshot-fixtures.sh)" >&2; return 1; }
+  [ -f "$ROOT/.keys/spike-payer.json" ] || (cd "$ROOT/.keys" && solana-keygen new --no-bip39-passphrase --silent -o spike-payer.json)
+  local hex out="$HERE/spike/fixtures/patched-admin"
+  hex="$(python3 -I -c 'import json,sys; print(bytes(json.load(open(sys.argv[1]))[32:]).hex())' "$ROOT/.keys/spike-payer.json")"
+  python3 -I "$HERE/v2-review-pump.fun/make-fixtures.py" "$hex" "$out" >/dev/null
+  export SPIKE_FIXTURES="$out"
+  [ -f "$HERE/spike/fixtures/v2-extra/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v.json" ] || { echo "missing scripts/spike/fixtures/v2-extra (run: cd scripts && npx tsx spike/patch-usdc-mint.ts, and again with the quote-control mint)" >&2; return 1; }
+  export SPIKE_EXTRA_ACCOUNTS="$HERE/spike/fixtures/v2-extra"
+}

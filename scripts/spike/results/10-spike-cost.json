@@ -1,0 +1,84 @@
+{
+  "curve": [
+    {
+      "target": 1.25,
+      "mcapBefore": "27958993477",
+      "mcapPeak": "34948743898",
+      "lift": 1.2500000733842582,
+      "depthVirtualQuote": "30000000001",
+      "capitalNeededLamports": "3585283407",
+      "lossLamports": 88535519,
+      "lossPctOfDepth": 0.2951183966568294,
+      "lossPctOfCapital": 2.469414797924788
+    },
+    {
+      "target": 2,
+      "mcapBefore": "27958993478",
+      "mcapPeak": "55917989553",
+      "lift": 2.0000000928860335,
+      "depthVirtualQuote": "30000000002",
+      "capitalNeededLamports": "12581737957",
+      "lossLamports": 310670199,
+      "lossPctOfDepth": 1.0355673299309622,
+      "lossPctOfCapital": 2.469215302860086
+    },
+    {
+      "target": 4,
+      "mcapBefore": "27958993479",
+      "mcapPeak": "111835977593",
+      "lift": 4.000000131514033,
+      "depthVirtualQuote": "30000000003",
+      "capitalNeededLamports": "30375001003",
+      "lossLamports": 750010027,
+      "lossPctOfDepth": 2.50003342308333,
+      "lossPctOfCapital": 2.4691687316353503
+    }
+  ],
+  "pool": [
+    {
+      "target": 1.25,
+      "mcapBefore": "554670223308",
+      "mcapPeak": "693556598273",
+      "lift": 1.2503945031278134,
+      "depthEffectiveQuote": "98760333281",
+      "capitalNeededLamports": "11802790517",
+      "lossLamports": "277473999",
+      "lossPctOfDepth": 0.2809569285378078,
+      "lossPctOfCapital": 2.3509186120040324
+    },
+    {
+      "target": 2,
+      "mcapBefore": "554918423523",
+      "mcapPeak": "1110808637854",
+      "lift": 2.001751231833015,
+      "depthEffectiveQuote": "98804525911",
+      "capitalNeededLamports": "41437752839",
+      "lossLamports": "959007219",
+      "lossPctOfDepth": 0.9706106174365366,
+      "lossPctOfCapital": 2.314332108514848
+    },
+    {
+      "target": 4,
+      "mcapBefore": "555703806911",
+      "mcapPeak": "2226138077191",
+      "lift": 4.005979533531488,
+      "depthEffectiveQuote": "98944365264",
+      "capitalNeededLamports": "100181170829",
+      "lossLamports": "2228462424",
+      "lossPctOfDepth": 2.2522378288587652,
+      "lossPctOfCapital": 2.224432401377879
+    }
+  ],
+  "pumpCoinMint": {
+    "owner": "Token-2022",
+    "decimals": 6,
+    "mintAuthority": null,
+    "freezeAuthority": null,
+    "extensions": [
+      18,
+      19
+    ],
+    "dataLen": 356,
+    "ataDataLen": 170
+  }
+}

@@ -1,42 +1,105 @@
-/* Chillax 400/500/600 from Fontshare, declared here so no render-blocking stylesheet is fetched from another origin.
-   These are the file addresses api.fontshare.com/v2/css?f[]=chillax@400,500,600 hands out; app/layout.tsx preloads the woff2 files. */
-@font-face { font-family: "Chillax"; src: url("https://cdn.fontshare.com/wf/WSPWZKQM26GGKSLVGSP2CFUHUMS5BCYQ/UE3YJANJM3SE3IWT4TOMYQVMLCQ6GZGG/XESIRBQU62YFBC7YQZI6D2NT5CNZ4PPU.woff2") format("woff2"), url("https://cdn.fontshare.com/wf/WSPWZKQM26GGKSLVGSP2CFUHUMS5BCYQ/UE3YJANJM3SE3IWT4TOMYQVMLCQ6GZGG/XESIRBQU62YFBC7YQZI6D2NT5CNZ4PPU.woff") format("woff"); font-weight: 400; font-style: normal; font-display: swap; }
-@font-face { font-family: "Chillax"; src: url("https://cdn.fontshare.com/wf/XASL35KKT35X3ACCBCOQKKABSR6AT3FX/6MU5BWUUPHCFUHM2F3E3QPQGKXCVBUOO/WZY5PMNTII6NKOB2TTIAX7QVAWMSY2DQ.woff2") format("woff2"), url("https://cdn.fontshare.com/wf/XASL35KKT35X3ACCBCOQKKABSR6AT3FX/6MU5BWUUPHCFUHM2F3E3QPQGKXCVBUOO/WZY5PMNTII6NKOB2TTIAX7QVAWMSY2DQ.woff") format("woff"); font-weight: 500; font-style: normal; font-display: swap; }
-@font-face { font-family: "Chillax"; src: url("https://cdn.fontshare.com/wf/2T24MWUOKZU65SZJ33GPRGNOKE4KPOBX/T6LIXZJIPB23UDPMTIKURYWSZLXZBJ3A/THF5L6EHVL4N4NNE3GYDZNZSHABL5CH5.woff2") format("woff2"), url("https://cdn.fontshare.com/wf/2T24MWUOKZU65SZJ33GPRGNOKE4KPOBX/T6LIXZJIPB23UDPMTIKURYWSZLXZBJ3A/THF5L6EHVL4N4NNE3GYDZNZSHABL5CH5.woff") format("woff"); font-weight: 600; font-style: normal; font-display: swap; }
-/* The face shown until Chillax arrives: Arial stretched to Chillax's measured width (Chillax runs 10.5% wider at 400 and
-   5.5% wider at 600), so lines break in the same places and the swap does not move the page. */
-@font-face { font-family: "Chillax Fallback"; src: local("Arial"); font-weight: 400 500; size-adjust: 110.5%; }
-@font-face { font-family: "Chillax Fallback"; src: local("Arial Bold"), local("Arial-BoldMT"); font-weight: 600; size-adjust: 105.5%; }
-
-/* buildonpoomp.fun: every token lives here. Values come from .taste-skill/card.md. */
+/* buildonpoomp.fun: every token lives here. Values come from .taste-skill/card.md (direction card v2, with its
+   "No scrolling" and "Home showcases the coins" sections: one screen of tab-switched panels).
+   The fonts (League Spartan 700, Figtree 400/600, Patrick Hand 400 for poomp's notes) are self-hosted by next/font in
+   app/fonts.ts, which also writes the width-matched fallback faces and the preload links; it sets --font-spartan,
+   --font-figtree and --font-patrick on <html>.
+   scripts/check-contrast.mjs reads this file and measures every text and field pairing. */
 :root {
-  --bg: #121512;
-  --surface: #1b201b;
-  --ink: #f3f6ec;
-  --muted: #a3ab9f;
-  --accent: #4ed290;
-  --accent-ink: #0c3630;
-  --field-1: #f3f6ec;
-  --field-1-ink: #10130c;
-  --field-1-muted: #4b5247;
-  --danger: #ff8a7a;
-  --accent-dim: #2f8f66; /* the accent's dimmer step: the creator's share in every fee split */
-  /* The mark (tools/logo/src/brick.svg): its off-white half, that half's shade, the mint's shade and glint, the marker outline. */
-  --mark-white: #fcfcfc;
-  --mark-shade: #bad2d2;
-  --mark-mint-shade: #2fa873;
-  --mark-mint-light: #c9f5e0;
-  --mark-outline: var(--accent-ink);
+  /* ---- Palette: the raw colours. Green leads; butter, peach and blush only accent. ---- */
+  --green: #4ed290;      /* pill green: home, buyback and burn */
+  --mint-pale: #d6f6e2;  /* launch */
+  --mint-soft: #b6f0d0;  /* a tone step: tiles, quiet buttons */
+  --leaf: #cfeeb0;       /* how it works */
+  --cream: #f1fbf2;      /* the page ground, questions */
+  --deep: #1f3329;       /* the warm deep green ink, and the one deep field (the 404, a deep tile) */
+  --deep-2: #2c4638;     /* one tone step up from deep: tiles on the deep field */
+  --paper: #fcfffc;      /* the lightest surface: inputs, dialogs */
+  --butter: #ffe7a3;     /* creator payout */
+  --peach: #ffd3b8;      /* holder rewards */
+  --blush: #ffc7d4;      /* small highlights, poomp's tongue */
+  --outline: #0c3630;    /* the mascot's marker outline, drawn props */
 
-  --font-display: "Chillax", "Chillax Fallback", system-ui, sans-serif;
-  --font-text: "Chillax", "Chillax Fallback", system-ui, sans-serif;
+  /* Text colours that are not the ink. Each is measured against every field it may sit on. */
+  --muted-light: #3a5547;   /* second voice on the pale fields */
+  --muted-green: #284235;   /* second voice on the pill green home panel */
+  --muted-deep: #b9d6c4;    /* second voice on the deep field */
+  --danger-light: #8a2115;  /* error text on every light field */
+  --danger-deep: #ffb4a6;   /* error text on the deep field */
+  --warning-ink: #6b4a00;   /* a caution, on butter */
+  --line-light: #4f7461;    /* edges of inputs and switches on the pale fields (3:1 or better, not text) */
+  --doodle-light: #17694a;  /* hand-drawn marks on the pale fields */
+  --green-shade: #2fa873;   /* the pill green's own darker tone (mascot, bricks) */
+  --green-light: #c9f5e0;   /* its glint */
+  --mark-white: #fcfcfc;    /* the mascot's off-white half */
+  --mark-shade: #bad2d2;    /* that half's shade */
 
+  /* ---- The three fee destinations. These colours are the idea of the page. ---- */
+  --fee-burn: var(--green);
+  --fee-holders: var(--peach);
+  --fee-creator: var(--butter);
+
+  /* ---- Panel fields and their inks, in tab order. One panel shows at a time; each is a full soft card in its field. ---- */
+  --field-top: var(--green);            --ink-top: var(--deep);        --muted-top: var(--muted-green);
+  --field-launch: var(--mint-pale);     --ink-launch: var(--deep);     --muted-launch: var(--muted-light);
+  --field-how: var(--leaf);             --ink-how: var(--deep);        --muted-how: var(--muted-light);
+  --field-questions: var(--mint-soft);  --ink-questions: var(--deep);  --muted-questions: var(--muted-light);
+  --field-deep: var(--deep);            --ink-deep: var(--cream);      --muted-deep-field: var(--muted-deep);
+
+  /* ---- Live tokens. Components read these; a [data-field] scope (below) re-points them. Default: the cream ground. ---- */
+  --field: var(--cream);
+  --ink: var(--deep);
+  --muted: var(--muted-light);
+  --tile: var(--mint-pale);        /* a tile, one tone step from the field */
+  --tile-ink: var(--deep);
+  --tile-muted: var(--muted-light);
+  --input: var(--paper);           /* the inside of an input */
+  --input-ink: var(--deep);
+  --line: var(--line-light);       /* edge of an input, switch track */
+  --danger: var(--danger-light);
+  --doodle: var(--doodle-light);
+  --button: var(--deep);           /* the one action */
+  --button-ink: var(--cream);
+  --button-hover: var(--green);
+  --button-hover-ink: var(--deep);
+  --soft: var(--mint-soft);        /* the quiet button and the hover of a ghost one */
+  --soft-ink: var(--deep);
+  --focus: var(--deep);
+  --scrim: color-mix(in srgb, var(--deep) 62%, transparent); /* behind an open dialog */
+
+  /* Names the kept components (components/coin, launch, wallet) still read. */
+  --bg: var(--cream);
+  --surface: var(--tile);
+  --accent: var(--button);
+  --accent-ink: var(--button-ink);
+  --accent-dim: var(--green-shade);
+  --header-h: 0rem;                /* there is no header any more; the wallet menu's fallback position still reads this */
+
+  /* Drawn scenes (components/decor): flat shapes in the palette, the banner's props on a light ground. */
+  --scene-structure: var(--deep);
+  --scene-brick-a: var(--green-shade);
+  --scene-brick-b: var(--green);
+  --scene-brick-c: var(--butter);
+  --scene-brick-d: var(--peach);
+  --scene-light: var(--butter);
+  --scene-moon: var(--paper);
+  --scene-prop: var(--cream);
+
+  /* ---- Type: League Spartan 700 for display, Figtree 400/600 for text. Five steps, no sixth. ---- */
+  --font-display: var(--font-spartan), "Arial Black", system-ui, sans-serif;
+  --font-text: var(--font-figtree), system-ui, sans-serif;
+  --font-hand: var(--font-patrick), "Comic Sans MS", "Chalkboard SE", cursive;   /* poomp's own notes only */
+  --step-hand: clamp(1.1875rem, 1.05rem + 0.6vw, 1.5rem);   /* handwriting: never under 18px (19px here) */
+  --lead-hand: 1.25;
   --step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
   --step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
   --step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
-  --step-head: clamp(2rem, 1.3rem + 3.2vw, 4rem);
-  --step-display: clamp(2.5rem, 1.2rem + 3.6vw, 4.75rem);
+  --step-head: clamp(2rem, min(1.3rem + 3.2vw, 9vh), 4.5rem);      /* a panel's title: one screen, so it also listens to height */
+  --step-display: clamp(2.75rem, min(0.9rem + 7.6vw, 17vh), 8rem);  /* the one very large line (the 404, a big figure) */
+  --track-display: -0.04em;
+  --lead-display: 0.88;
+  --lead-text: 1.5;
 
+  /* ---- Space ---- */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -45,154 +108,208 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --space-8: 4.5rem;
-  --margin: clamp(1rem, 1.4vw, 1.25rem);
+  --space-9: 6.5rem;
+  --margin: clamp(1rem, 2.6vw, 2.5rem);          /* side margins of a scrolling page (/kit, the 404) */
   --gutter: clamp(0.75rem, 1.4vw, 1.5rem);
-  --section: clamp(5rem, 12vw, 13rem);
-  --radius: 0px;
-  --brick-gap: 4px;
-  --chip: 10px; /* the chipped corner of a brick */
-  --header-h: 4rem;
-  /* Crude on purpose: fixed tilts for bricks and scrawled notes (never animated), and the one ticker loop. */
-  --tilt-1: 0.5deg;
-  --tilt-2: 1.5deg;
-  --tilt-3: 4deg;
-  --scrawl: 3px;
-  --t-ticker: 60s;
+  --frame-gap: clamp(0.5rem, 1vw, 0.875rem);     /* the cream ground showing around and between the rail and the panel card */
+  --panel-pad: clamp(1.125rem, 0.6rem + 2.4vw, 3rem);  /* inside a panel card, all four sides */
+  --rail-w: 5.75rem;                               /* the side rail, 1024px and up */
+  --tabbar-h: 4rem;                                /* the bottom tab bar, below 1024px */
+  --status-h: 1.75rem;                             /* the status line: under the card on wide screens, above it on phones */
+  --target: 2.75rem;                               /* 44px: the smallest thing a finger must hit */
+  --edge-h: 0.875rem;                              /* the trim along the top of a panel card */
 
+  /* ---- Shape: nothing on the page has a square corner. ---- */
+  --radius-panel: clamp(2rem, 1.3rem + 2.4vw, 3.5rem);     /* up to 56px: the panel card (32px on a phone, where 40 would eat the corners) */
+  --radius-tile: clamp(1.5rem, 1.15rem + 1vw, 2rem);         /* 24 to 32px: tiles, panels, pictures, dialogs */
+  --radius-inner: clamp(0.75rem, 0.5rem + 0.8vw, 1.25rem);   /* a thing nested in a tile: tile radius less its padding */
+  --radius-control: 1.375rem;                                 /* inputs: fully round at one line, soft at several */
+  --radius-round: 999px;                                      /* buttons, tabs, tags, stickers, splitter bars */
+  --stroke: 2.5px;                                            /* the marker outline on stickers and split bars */
+
+  /* ---- Motion: one easing set (website-standard/references/motion-values.md). ---- */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.76, 0, 0.24, 1);
   --ease-soft: cubic-bezier(0.33, 1, 0.68, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-swap: cubic-bezier(0.2, 0, 0, 1);
+  /* The owner asked for squish, wobble and bounce on controls. This one overshoot curve is that request;
+     it is used for small feedback only (a press springing back, a tab landing, a sticker settling), never for travel. */
+  --ease-spring: cubic-bezier(0.3, 1.45, 0.5, 1);
   --t-press: 140ms;
-  --t-hover: 180ms;
-  --t-ui: 240ms;
-  --t-fade: 200ms; /* a state the visitor changes: stage, tab, result */
-  --t-swap: 300ms; /* icon and text swap */
-  --ease-swap: cubic-bezier(0.2, 0, 0, 1); /* the icon swap's own curve */
-  --t-reveal: 800ms;
-  --t-reveal-fade: 700ms;
+  --t-hover: 160ms;
+  --t-fade: 200ms;        /* a state the visitor changes; also the whole of reduced motion */
+  --t-ui: 220ms;
+  --t-pop: 180ms;         /* popover in */
+  --t-pop-out: 120ms;
+  --t-dialog: 280ms;      /* dialog in */
+  --t-dialog-out: 180ms;
+  --t-disclose: 260ms;    /* details opening */
+  --t-spring: 320ms;      /* one-off feedback: spring back, tab bounce (over 300ms on purpose, under the 500ms cap) */
+  --t-swap: 300ms;
+  --t-step: 360ms;        /* a form step arriving (a panel: 400ms cap) */
+  --t-panel: 380ms;       /* a panel card rising in when its tab is chosen (a panel: 400ms cap) */
+  --t-panel-out: 200ms;   /* the one before it fading under */
+  --t-burst: 480ms;       /* the confetti burst when a step is done (one-off feedback: 500ms cap) */
+  --t-reveal: 700ms;      /* a panel's parts arriving after its card, over 300ms on purpose (a reveal) */
+  --t-reveal-fade: 500ms;
+  --t-draw: 900ms;        /* a doodle drawing itself */
+  --t-drift: 28s;         /* confetti drift, one direction */
   --rise: 24px;
   --stagger-item: 70ms;
-  --t-crossfade: 1600ms; /* the hero's slow crossfade */
-  --t-hold: 5600ms; /* how long each hero state stays */
-  --t-page-out: 150ms;
-  --t-page-in: 210ms;
+  --stagger-line: 100ms;
   --press: 0.96;
+  --enter-scale: 0.96;    /* surfaces enter from here, with opacity */
+
+  color-scheme: light;
 }
 
-/* App-screen tokens (Taste app sheet "Data terminal"), scoped so they never leak into the page.
-   data-ui marks an interface fragment on a page; data-screen marks a whole app screen (/coins, /launch). */
-[data-ui], [data-screen] {
-  --ground: var(--bg);
-  --surface: #0b0d0b; /* cards sit darker than the ground */
-  --raised: #1b201b;
-  --active: #232a22;
-  --border: #232923;
-  --rule: #1b201b;
-  --control: #4a5348;
-  --text: #f3f6ec;
-  --muted: #a3ab9f;
-  --faint: #8d958a;
-  --accent: #4ed290;
-  --primary: #4ed290;
-  --primary-ink: #0c3630;
-  --positive: #4ed290;
-  --negative: #ff8a7a;
-  --warning: #e5a93b;
-  --pill-positive-bg: #12301f; --pill-positive-ink: #4ed290;
-  --pill-negative-bg: #2e1a17; --pill-negative-ink: #ff8a7a;
-  --pill-warning-bg: #2b2414; --pill-warning-ink: #e5a93b;
-  --pill-neutral-bg: #232923; --pill-neutral-ink: #f3f6ec;
-  --chart-1: #4ed290; --chart-2: var(--accent-dim); --chart-3: #f3f6ec; --chart-muted: #4a5348;
-  --chart-mark: #f3f6ec; --chart-span: 0.12; --grid: #232923; --axis-ink: #a3ab9f;
-  --fs-title: 24px; --fs-section: 16px; --fs-kpi: 28px; --fs-body: 14px; --fs-small: 13px;
-  --pad: 24px; --gap: 16px; --card-pad: 20px;
-  --radius-card: 0px; --radius-control: 0px;
-  --control-height: 44px; --row-height: 48px;
-  --t-press: 140ms; --t-hover: 150ms; --t-ui: 200ms;
+/* ---- Field scopes. A panel, a dialog or a tile sets data-field and everything inside follows. ---- */
+[data-field="top"] {
+  --field: var(--field-top); --ink: var(--ink-top); --muted: var(--muted-top);
+  --tile: var(--cream); --tile-muted: var(--muted-light);
+  --line: var(--deep); --doodle: var(--deep); --danger: var(--danger-light);
+  --button-hover: var(--cream); --soft: var(--green-light);
 }
-@media (pointer: fine) { [data-ui], [data-screen] { --control-height: 40px; } }
+[data-field="launch"] {
+  --field: var(--field-launch); --ink: var(--ink-launch); --muted: var(--muted-launch);
+  --tile: var(--cream); --soft: var(--mint-soft);
+}
+[data-field="how"] {
+  --field: var(--field-how); --ink: var(--ink-how); --muted: var(--muted-how);
+  --tile: var(--cream); --soft: var(--cream); --button-hover: var(--cream);
+}
+[data-field="questions"] {
+  --field: var(--field-questions); --ink: var(--ink-questions); --muted: var(--muted-questions);
+  --tile: var(--cream); --soft: var(--mint-pale); --button-hover: var(--cream);
+}
+[data-field="cream"] {
+  --field: var(--cream); --ink: var(--deep); --muted: var(--muted-light);
+  --tile: var(--mint-pale); --soft: var(--mint-soft);
+}
+[data-field="deep"] {
+  --field: var(--field-deep); --ink: var(--ink-deep); --muted: var(--muted-deep-field);
+  --tile: var(--deep-2); --tile-ink: var(--cream); --tile-muted: var(--muted-deep);
+  --line: var(--muted-deep); --danger: var(--danger-deep); --doodle: var(--green);
+  --button: var(--green); --button-ink: var(--deep); --button-hover: var(--cream); --button-hover-ink: var(--deep);
+  --soft: var(--deep-2); --soft-ink: var(--cream); --focus: var(--cream);
+  --scene-structure: var(--muted-deep);
+}
+/* Paper: what floats over the page (dialogs, popovers) and the form's own surface. */
+[data-field="paper"] {
+  --field: var(--paper); --ink: var(--deep); --muted: var(--muted-light);
+  --tile: var(--mint-pale); --tile-ink: var(--deep); --tile-muted: var(--muted-light);
+  --input: var(--paper); --line: var(--line-light); --danger: var(--danger-light); --doodle: var(--doodle-light);
+  --button: var(--deep); --button-ink: var(--cream); --button-hover: var(--green); --button-hover-ink: var(--deep);
+  --soft: var(--mint-pale); --soft-ink: var(--deep); --focus: var(--deep);
+}
+[data-field] { background-color: var(--field); color: var(--ink); }
+
+/* ---- App tokens (forms, tables, the coin panel), re-mapped onto the light palette and scoped so they never leak.
+   data-ui marks an interface fragment; data-screen marks a whole working surface such as the coin panel. ---- */
+[data-ui], [data-screen] {
+  --ground: var(--field);
+  --surface: var(--tile);
+  --raised: var(--mint-pale);
+  --active: var(--mint-soft);
+  --border: var(--mint-soft);
+  --rule: var(--mint-soft);
+  --control: var(--line);           /* the kept components use this name for input edges and underlines */
+  --text: var(--ink);
+  --faint: var(--muted);
+  --accent: var(--ink);
+  --primary: var(--button);
+  --primary-ink: var(--button-ink);
+  --positive: var(--doodle);
+  --negative: var(--danger);
+  --warning: var(--warning-ink);
+  --pill-positive-bg: var(--green);      --pill-positive-ink: var(--deep);
+  --pill-negative-bg: var(--blush);      --pill-negative-ink: var(--danger-light);
+  --pill-warning-bg: var(--butter);      --pill-warning-ink: var(--deep);
+  --pill-neutral-bg: var(--mint-soft);   --pill-neutral-ink: var(--deep);
+  --chart-1: var(--green); --chart-2: var(--peach); --chart-3: var(--butter); --chart-muted: var(--mint-soft);
+  --chart-mark: var(--deep); --chart-span: 0.16; --grid: var(--mint-soft); --axis-ink: var(--muted-light);
+  --fs-title: 1.75rem; --fs-section: 1.0625rem; --fs-kpi: 1.75rem; --fs-body: 1rem; --fs-small: 0.8125rem;
+  --pad: 1.5rem; --gap: 1rem; --card-pad: 1.25rem;
+  --radius-card: var(--radius-tile);
+  --control-height: 2.75rem; --row-height: 3rem;
+  --t-press: 140ms; --t-hover: 150ms; --t-ui: 200ms;
+  --chip: 0px; --brick-gap: 4px;
+}
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
-body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-text); font-size: var(--step-body); line-height: 1.5; font-kerning: normal; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; caret-color: var(--accent); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--cream); }
+body { margin: 0; background: var(--cream); color: var(--ink); font-family: var(--font-text); font-size: var(--step-body); line-height: var(--lead-text); font-kerning: normal; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; caret-color: var(--deep); overflow-x: clip; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, h4, p, figure, blockquote, ul, ol, dl, dd { margin: 0; }
 ul[class], ol[class] { padding: 0; list-style: none; }
 img, video, svg, canvas { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { background: none; border: 0; padding: 0; cursor: pointer; }
+button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 a { color: inherit; }
-:target { scroll-margin-top: calc(var(--header-h) + 1rem); }
-::selection { background: var(--accent); color: var(--accent-ink); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.on-accent :focus-visible, .on-paper :focus-visible { outline-color: var(--accent-ink); }
+::selection { background: var(--deep); color: var(--cream); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: var(--radius-control); }
+/* A page with a dialog open does not scroll behind it. */
+html:has(dialog[open]:modal) { overflow: hidden; }
 
-h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; hyphens: none; }
-.display { font-size: var(--step-display); line-height: 1; letter-spacing: -0.03em; }
-.head { font-size: var(--step-head); line-height: 1; letter-spacing: -0.03em; }
-.lead { font-size: var(--step-lead); line-height: 1.35; max-width: 40ch; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; text-wrap: balance; hyphens: none; }
+.display { font-family: var(--font-display); font-weight: 700; font-size: var(--step-display); line-height: var(--lead-display); letter-spacing: var(--track-display); }
+.head { font-family: var(--font-display); font-weight: 700; font-size: var(--step-head); line-height: 0.92; letter-spacing: var(--track-display); }
+.title { font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.05; letter-spacing: -0.02em; }
+.lead { font-size: var(--step-lead); line-height: 1.35; max-width: 36ch; }
 .small { font-size: var(--step-small); line-height: 1.45; }
 .muted { color: var(--muted); }
+/* Poomp's handwriting: his notes only. Never smaller than 18px; it takes the ink, so it passes wherever the ink does. */
+.hand { font-family: var(--font-hand); font-weight: 400; font-size: var(--step-hand); line-height: var(--lead-hand); letter-spacing: 0.005em; }
 p { max-width: 62ch; text-wrap: pretty; }
 li, dd, figcaption { text-wrap: pretty; }
+strong, b { font-weight: 600; }
 .nums { font-variant-numeric: tabular-nums; }
 
 .wrap { padding-inline: var(--margin); }
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); }
-.section { padding-block: calc(var(--section) / 2); }
-.on-accent { background: var(--accent); color: var(--accent-ink); }
-.on-paper { background: var(--field-1); color: var(--field-1-ink); }
-.on-paper .muted { color: var(--field-1-muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.skip { position: absolute; left: var(--margin); top: -4rem; z-index: 100; background: var(--accent); color: var(--accent-ink); padding: 0.75rem 1rem; }
-.skip:focus { top: 0.5rem; }
+.skip { position: fixed; left: var(--space-4); top: var(--space-2); z-index: 200; background: var(--deep); color: var(--cream); padding: var(--space-3) var(--space-5); border-radius: var(--radius-round); font-weight: 600; transform: translateY(-200%); }
+.skip:focus { transform: none; outline-color: var(--green); }
 
-/* The brick: the one motif. A filled rectangle with one chipped corner. */
-.brick { clip-path: polygon(0 0, calc(100% - var(--chip)) 0, 100% var(--chip), 100% 100%, 0 100%); }
-
-.button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 3rem; padding: 0 1.4rem; background: var(--accent); color: var(--accent-ink); font-weight: 500; text-decoration: none; white-space: nowrap; clip-path: polygon(0 0, calc(100% - var(--chip)) 0, 100% var(--chip), 100% 100%, 0 100%); transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) ease, color var(--t-hover) ease; position: relative; }
+/* Global classes the kept components still use. New work uses components/ui/Button and Field instead. */
+.button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 3rem; padding: 0 var(--space-5); border-radius: var(--radius-round); background: var(--button); color: var(--button-ink); font-weight: 600; text-decoration: none; white-space: nowrap; transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) ease, color var(--t-hover) ease; }
 @media (prefers-reduced-motion: no-preference) { .button:active { transform: scale(var(--press)); } }
-.button[data-tone="ink"] { background: var(--accent-ink); color: var(--accent); }
-.button[data-tone="quiet"] { background: var(--surface); color: var(--ink); }
-@media (hover: hover) and (pointer: fine) {
-  .button:hover { background: var(--ink); color: var(--bg); }
-  .button[data-tone="ink"]:hover { background: var(--field-1); color: var(--accent-ink); }
-  .button[data-tone="quiet"]:hover { background: var(--accent); color: var(--accent-ink); }
-}
-.link { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 0.2em; text-decoration-thickness: 0.07em; transition: text-decoration-color var(--t-hover) ease; }
-.link-plain { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); text-underline-offset: 0.18em; text-decoration-thickness: 0.07em; transition: text-decoration-color var(--t-hover) ease; }
-/* The page you are on keeps its underline; the button for it sits in the quiet tone. */
-.link[aria-current] { text-decoration-color: currentColor; }
-.button[aria-current="page"] { background: var(--surface); color: var(--ink); }
+.button[data-tone="quiet"], .button[data-tone="ink"] { background: var(--soft); color: var(--soft-ink); }
+@media (hover: hover) and (pointer: fine) { .button:hover { background: var(--button-hover); color: var(--button-hover-ink); } }
+.link, .link-plain { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.2em; text-decoration-thickness: 0.09em; transition: text-decoration-color var(--t-hover) ease; }
 @media (hover: hover) and (pointer: fine) { .link:hover, .link-plain:hover { text-decoration-color: currentColor; } }
-.field { width: 100%; min-height: 3rem; padding: 0.7rem 0.9rem; background: var(--surface); border: 0; border-radius: 0; font-size: max(1rem, var(--step-body)); }
+.field { width: 100%; min-height: 3rem; padding: 0.7rem 1.1rem; background: var(--paper); color: var(--deep); border: 2px solid var(--line-light); border-radius: var(--radius-control); font-size: max(1rem, var(--step-body)); }
 
-/* Reveals: hidden start states only when scripting works (the head script drops .js again if the app never starts).
-   The manner changes by what is entering: words rise, tiles are laid from above, found pictures come in from the side,
-   interface fragments settle, long text only fades. */
+/* ---- Reveals. The site is one screen of panels, so nothing "scrolls into view": a part arrives when its panel
+   (or dialog) is shown. These are keyframes, not hidden start states, so they need no script, always end fully
+   visible, and replay each time a hidden panel is displayed again. The manner changes by what enters: words rise,
+   tiles are laid from above, pictures come from the side, interface fragments settle, stickers pop, long text only
+   fades, doodles draw (components/decor/Doodle). Use components/ui/Reveal, or set data-reveal and --i by hand.
+   Never put one on a panel's title: the first thing painted stays whole. ---- */
+@keyframes reveal-rise { from { opacity: 0; transform: translateY(var(--rise)); } }
+@keyframes reveal-fade { from { opacity: 0; } }
+@keyframes reveal-lay { from { opacity: 0; transform: translateY(calc(var(--rise) * -0.75)); } }
+@keyframes reveal-side { from { opacity: 0; transform: translateX(calc(var(--rise) * -1)); } }
+@keyframes reveal-settle { from { opacity: 0; transform: scale(0.97); } }
+@keyframes reveal-pop { from { opacity: 0; transform: scale(0.9); } }
 @media (prefers-reduced-motion: no-preference) {
-  .js [data-reveal] { opacity: 0; transform: translateY(var(--rise)); transition: opacity var(--t-reveal-fade) var(--ease-out), transform var(--t-reveal) var(--ease-out); transition-delay: calc(var(--i, 0) * var(--stagger-item)); } /* marketing reveal, over 300ms on purpose */
-  .js [data-reveal="fade"] { transform: none; }
-  .js [data-reveal="lay"] { transform: translateY(calc(var(--rise) * -0.75)); }
-  .js [data-reveal="side"] { transform: translateX(calc(var(--rise) * -1)); }
-  .js [data-reveal="settle"] { transform: scale(0.97); }
-  .js [data-reveal].is-in { opacity: 1; transform: none; }
+  [data-reveal] { animation: reveal-rise var(--t-reveal) var(--ease-out) backwards; animation-delay: calc(var(--reveal-base, 0ms) + var(--i, 0) * var(--stagger-item)); }
+  [data-reveal="fade"] { animation-name: reveal-fade; animation-duration: var(--t-reveal-fade); }
+  [data-reveal="lay"] { animation-name: reveal-lay; }
+  [data-reveal="side"] { animation-name: reveal-side; }
+  [data-reveal="settle"] { animation-name: reveal-settle; animation-duration: var(--t-reveal-fade); }
+  /* A sticker lands with a small overshoot: the owner asked for bounce on small things. */
+  [data-reveal="pop"] { animation-name: reveal-pop; animation-duration: var(--t-spring); animation-timing-function: var(--ease-spring); }
 }
 
-/* Page to page (React <ViewTransition> in components/PageTransition.tsx). The root stays live, so the header never
-   animates and stays clickable; only the page fades out, then the next one fades in. 360ms in all: a page-to-page transition. */
-@keyframes page-fade { from { opacity: 0; } to { opacity: 1; } }
+/* ---- Page to page (the one page <-> the 404): the leaving page fades out, then the new one fades in. Opacity only.
+   Everything inside the one page (panels, dialogs, popovers) moves by its own CSS and is not a view transition. ---- */
+::view-transition-old(.page-out) { animation: reveal-fade var(--t-panel-out) var(--ease-out) reverse both; }
+::view-transition-new(.page-in) { animation: reveal-fade var(--t-swap) var(--ease-out) var(--t-panel-out) both; }
+/* No cross-fade of the whole document on top of that. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 ::view-transition { pointer-events: none; }
-::view-transition-old(root) { display: none; }
-::view-transition-new(root) { animation: none; }
-::view-transition-old(.page-out) { animation: var(--t-page-out) var(--ease-out) both page-fade reverse; }
-::view-transition-new(.page-in) { animation: var(--t-page-in) var(--ease-out) var(--t-page-out) both page-fade; }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  ::view-transition-group(*) {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
-  }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

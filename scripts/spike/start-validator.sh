@@ -52,6 +52,17 @@ else
   ARGS+=(--url "$MAINNET_RPC")
 fi
 
+# Optional: SPIKE_EXTRA_ACCOUNTS=<dir> loads every <address>.json in the
+# directory as an extra account (local fixtures such as the USDC mint with a
+# test mint authority, see patch-usdc-mint.ts). An address listed here must not
+# also be in the clone list / snapshot.
+if [ -n "${SPIKE_EXTRA_ACCOUNTS:-}" ]; then
+  for f in "$SPIKE_EXTRA_ACCOUNTS"/*.json; do
+    [ -f "$f" ] || continue
+    ARGS+=(--account "$(basename "$f" .json)" "$f")
+  done
+fi
+
 mkdir -p "$LEDGER"
 # pid file lives NEXT TO the ledger: --reset wipes the ledger directory
 echo $$ > "$LEDGER.pid"

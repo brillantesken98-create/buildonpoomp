@@ -1,4 +1,0 @@
-.lost { display: grid; justify-items: start; align-content: center; gap: var(--space-5); min-height: 70svh; padding-block: calc(var(--section) / 2); }
-.mark { transform: rotate(172deg); }
-.links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin: 0; }
-.links a:not(:global(.button)) { display: inline-flex; align-items: center; min-height: 2.75rem; }

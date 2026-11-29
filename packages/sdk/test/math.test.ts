@@ -6,8 +6,13 @@ import {
   curveRemainingCost,
   devReleasable,
   devVested,
+  buybackSpendBounds,
+  capCreatorShare,
+  devMilestoneAllocations,
   effectiveShares,
-  impactCapBps,
+  feeAwareness,
+  gradCapOf,
+  milestoneFloors,
   lamportsToSol,
   minOutFloor,
   poolBuybackPlan,
@@ -15,47 +20,75 @@ import {
   solToLamports,
   splitFees,
   validateDevLock,
+  validateLoyalty,
+  validateMilestones,
   validateRules,
+  validateTeam,
   type PumpFees,
 } from "../src/index.js";
 
-const RULES = { platformFeeBps: 100, buybackBps: 5000, holdersBps: 3000, creatorBps: 2000 };
+const SPLIT = { buybackBps: 5000, holdersBps: 3000, creatorBps: 2000, reserveBps: 0 };
+const RULES = { platformFeeBps: 100, split: SPLIT };
+const NO_RESERVE = { team: [198_000_000n], reserve: 0n, reserveToBuyback: 0n };
 
 test("splitFees: platform fee first, then the three shares, each rounded down", () => {
   const s = splitFees(1_000_000_000n, RULES);
-  assert.deepEqual(s, { platform: 10_000_000n, buyback: 495_000_000n, holders: 297_000_000n, creator: 198_000_000n, dust: 0n, booked: 1_000_000_000n });
+  assert.deepEqual(s, { platform: 10_000_000n, buyback: 495_000_000n, holders: 297_000_000n, creator: 198_000_000n, ...NO_RESERVE, dust: 0n, booked: 1_000_000_000n });
 });
 
 test("splitFees: rounding remainder is reported as dust and nothing is created or lost", () => {
   // 1_000_003 * 1% = 10_000.03 -> 10_000; rest 990_003; 50% = 495_001.5 -> 495_001; 30% = 297_000.9 -> 297_000; 20% = 198_000.6 -> 198_000
   const s = splitFees(1_000_003n, RULES);
-  assert.deepEqual(s, { platform: 10_000n, buyback: 495_001n, holders: 297_000n, creator: 198_000n, dust: 2n, booked: 1_000_001n });
+  assert.deepEqual(s, { platform: 10_000n, buyback: 495_001n, holders: 297_000n, creator: 198_000n, team: [198_000n], reserve: 0n, reserveToBuyback: 0n, dust: 2n, booked: 1_000_001n });
   let seed = 12345;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let i = 0; i < 2000; i++) {
     const a = Math.floor(rnd() * 10_001);
     const b = Math.floor(rnd() * (10_001 - a));
-    const r = { platformFeeBps: Math.floor(rnd() * 1001), buybackBps: a, holdersBps: b, creatorBps: 10_000 - a - b };
+    const c = Math.floor(rnd() * (10_001 - a - b));
+    // version 2: a fourth (reserve) share, a team of 1 to 8, and a cumulative reserve release
+    const n = 1 + Math.floor(rnd() * 8);
+    const cuts = Array.from({ length: n - 1 }, () => Math.floor(rnd() * 10_001)).sort((x, y) => x - y);
+    const teamBps = [...cuts, 10_000].map((v, j) => v - (j === 0 ? 0 : cuts[j - 1]!));
+    const r = { platformFeeBps: Math.floor(rnd() * 1001), split: { buybackBps: a, holdersBps: b, creatorBps: c, reserveBps: 10_000 - a - b - c }, teamBps, reserveCumBps: Math.floor(rnd() * 10_001) };
     const fresh = BigInt(Math.floor(rnd() * 1e15));
     const x = splitFees(fresh, r);
-    assert.equal(x.platform + x.buyback + x.holders + x.creator + x.dust, fresh);
+    assert.equal(x.platform + x.buyback + x.holders + x.creator + x.reserve + x.reserveToBuyback + x.dust, fresh);
     assert.equal(x.booked + x.dust, fresh);
-    assert.ok(x.dust >= 0n && x.dust < 4n, `dust ${x.dust}`);
-    for (const v of [x.platform, x.buyback, x.holders, x.creator]) assert.ok(v >= 0n);
+    assert.equal(x.team.reduce((p, q) => p + q, 0n), x.creator);
+    // one unit per rounded share at most: platform, three shares, the reserve share and each team credit
+    assert.ok(x.dust >= 0n && x.dust < BigInt(5 + n), `dust ${x.dust}`);
+    for (const v of [x.platform, x.buyback, x.holders, x.creator, x.reserve, x.reserveToBuyback, ...x.team]) assert.ok(v >= 0n);
   }
 });
 
 test("splitFees: edge cases", () => {
-  assert.deepEqual(splitFees(0n, RULES), { platform: 0n, buyback: 0n, holders: 0n, creator: 0n, dust: 0n, booked: 0n });
+  assert.deepEqual(splitFees(0n, RULES), { platform: 0n, buyback: 0n, holders: 0n, creator: 0n, team: [0n], reserve: 0n, reserveToBuyback: 0n, dust: 0n, booked: 0n });
   assert.equal(splitFees(1n, RULES).dust, 1n);
-  const all = splitFees(999n, { platformFeeBps: 0, buybackBps: 10_000, holdersBps: 0, creatorBps: 0 });
+  const all = splitFees(999n, { platformFeeBps: 0, split: { buybackBps: 10_000, holdersBps: 0, creatorBps: 0, reserveBps: 0 } });
   assert.equal(all.buyback, 999n);
-  assert.equal(splitFees(10_000n, { platformFeeBps: 1000, buybackBps: 0, holdersBps: 0, creatorBps: 10_000 }).creator, 9_000n);
+  assert.equal(splitFees(10_000n, { platformFeeBps: 1000, split: { buybackBps: 0, holdersBps: 0, creatorBps: 10_000, reserveBps: 0 } }).creator, 9_000n);
   assert.throws(() => splitFees(-1n, RULES));
 });
 
+test("splitFees v2: the team shares the creator share; fired milestones send their part of the reserve share straight to buybacks", () => {
+  const split = { buybackBps: 3000, holdersBps: 3000, creatorBps: 2000, reserveBps: 2000 };
+  const x = splitFees(1_000_000_000n, { platformFeeBps: 100, split, teamBps: [5000, 3000, 2000], reserveCumBps: 0 });
+  // 1% platform; of the 990,000,000 left: 30 / 30 / 20 / 20
+  assert.deepEqual([x.platform, x.buyback, x.holders, x.creator, x.reserve, x.reserveToBuyback, x.dust], [10_000_000n, 297_000_000n, 297_000_000n, 198_000_000n, 198_000_000n, 0n, 0n]);
+  assert.deepEqual(x.team, [99_000_000n, 59_400_000n, 39_600_000n]);
+  // milestones with a cumulative 40% have fired: 40% of the reserve share goes to buybacks at once
+  const y = splitFees(1_000_000_000n, { platformFeeBps: 100, split, teamBps: [5000, 3000, 2000], reserveCumBps: 4000 });
+  assert.deepEqual([y.reserve, y.reserveToBuyback, y.booked], [118_800_000n, 79_200_000n, 1_000_000_000n]);
+  // after the deadline or on a detached vault everything is released
+  assert.deepEqual([splitFees(1_000n, { platformFeeBps: 0, split, reserveCumBps: 10_000 }).reserve, splitFees(1_000n, { platformFeeBps: 0, split, reserveCumBps: 10_000 }).reserveToBuyback], [0n, 200n]);
+  // team credits are each rounded down: the remainder is dust, never someone else's
+  const z = splitFees(1_000n, { platformFeeBps: 0, split: { buybackBps: 0, holdersBps: 0, creatorBps: 10_000, reserveBps: 0 }, teamBps: [3333, 3333, 3334] });
+  assert.deepEqual([z.team, z.creator, z.dust], [[333n, 333n, 333n], 999n, 1n]);
+});
+
 test("effectiveShares and quoteVolumeSplit", () => {
-  assert.deepEqual(effectiveShares(RULES), { platformBps: 100, buybackBps: 4950, holdersBps: 2970, creatorBps: 1980 });
+  assert.deepEqual(effectiveShares(RULES), { platformBps: 100, buybackBps: 4950, holdersBps: 2970, creatorBps: 1980, reserveBps: 0 });
   const q = quoteVolumeSplit(100_000_000_000n, 95n, RULES); // 100 SOL of volume at a 0.95% creator fee
   assert.equal(q.creatorFees, 950_000_000n);
   assert.equal(q.platform, 9_500_000n);
@@ -65,20 +98,71 @@ test("effectiveShares and quoteVolumeSplit", () => {
 });
 
 test("validateRules mirrors the program's limits", () => {
-  const ok = { buybackBps: 5000, holdersBps: 3000, creatorBps: 2000, buybackMaxSpendLamports: 10_000_000n, buybackMinIntervalSecs: 10, buybackMaxSlippageBps: 50 };
+  const ok = { splits: [SPLIT, SPLIT] as [typeof SPLIT, typeof SPLIT], quoteKind: 0, buybackMaxSpend: 10_000_000n, buybackMinIntervalSecs: 10, buybackMaxSlippageBps: 50 };
+  const bad = (s: Partial<typeof SPLIT>) => ({ ...ok, splits: [{ ...SPLIT, ...s }, SPLIT] as [typeof SPLIT, typeof SPLIT] });
   assert.deepEqual(validateRules(ok), []);
   assert.deepEqual(validateRules({ ...ok, buybackMinIntervalSecs: 86_400, buybackMaxSlippageBps: 1000 }), []);
-  assert.equal(validateRules({ ...ok, creatorBps: 2001 }).length, 1);
-  assert.equal(validateRules({ ...ok, buybackBps: -1, creatorBps: 7001 }).length, 1);
-  assert.equal(validateRules({ ...ok, buybackBps: 5000.5, holdersBps: 2999.5 }).length, 1);
-  assert.equal(validateRules({ ...ok, buybackMaxSpendLamports: 9_999_999n }).length, 1);
+  assert.equal(validateRules(bad({ creatorBps: 2001 })).length, 1);
+  assert.equal(validateRules(bad({ buybackBps: -1, creatorBps: 7001 })).length, 1);
+  assert.equal(validateRules(bad({ buybackBps: 5000.5, holdersBps: 2999.5 })).length, 1);
+  assert.equal(validateRules({ ...ok, splits: [SPLIT, { ...SPLIT, holdersBps: 2999 }] }).length, 1, "the graduated split is checked too");
+  assert.equal(validateRules({ ...ok, buybackMaxSpend: 9_999_999n }).length, 1);
   assert.equal(validateRules({ ...ok, buybackMaxSlippageBps: 49 }).length, 1);
   assert.equal(validateRules({ ...ok, buybackMaxSlippageBps: 1001 }).length, 1);
   assert.equal(validateRules({ ...ok, buybackMinIntervalSecs: 9 }).length, 1);
   assert.equal(validateRules({ ...ok, buybackMinIntervalSecs: 86_401 }).length, 1);
+  // token quotes: any positive per-call maximum (the program floors it at seed / 3000 once the seed is known)
+  assert.deepEqual(validateRules({ ...ok, quoteKind: 1, buybackMaxSpend: 1n }), []);
+  assert.equal(validateRules({ ...ok, quoteKind: 1, buybackMaxSpend: 0n }).length, 1);
+  // no burn reserve on a custom pair
+  assert.equal(validateRules({ ...ok, quoteKind: 2, buybackMaxSpend: 1n, splits: [{ buybackBps: 5000, holdersBps: 3000, creatorBps: 1000, reserveBps: 1000 }, SPLIT] }).length, 1);
   assert.deepEqual(validateDevLock(0, 0), []);
   assert.equal(validateDevLock(-1, 0).length, 1);
   assert.equal(validateDevLock(0, 10 * 365 * 86_400 + 1).length, 1);
+});
+
+test("validateTeam, validateLoyalty, validateMilestones mirror init_vault", () => {
+  const w = (i: number) => `wallet${i}`;
+  assert.deepEqual(validateTeam([{ wallet: w(1), bps: 10_000 }]), []);
+  assert.deepEqual(validateTeam(Array.from({ length: 8 }, (_, i) => ({ wallet: w(i), bps: 1250 }))), []);
+  assert.equal(validateTeam([]).length, 1);
+  assert.equal(validateTeam(Array.from({ length: 9 }, (_, i) => ({ wallet: w(i), bps: 1000 }))).length, 1);
+  assert.equal(validateTeam([{ wallet: w(1), bps: 6000 }, { wallet: w(2), bps: 3999 }]).length, 1);
+  assert.equal(validateTeam([{ wallet: w(1), bps: 6000 }, { wallet: w(1), bps: 4000 }]).length, 1);
+  assert.equal(validateTeam([{ wallet: "11111111111111111111111111111111", bps: 10_000 }]).length, 1);
+
+  const loyal = { loyaltyMode: 1, loyaltyBoostBps: 5000, loyaltyLookbackSecs: 86_400, minEligibleBalance: 10_000_000_000n, devHasShares: false };
+  assert.deepEqual(validateLoyalty(loyal), []);
+  assert.deepEqual(validateLoyalty({ loyaltyMode: 0, loyaltyBoostBps: 0, loyaltyLookbackSecs: 0, minEligibleBalance: 0n, devHasShares: false }), [], "version 1 style rewards");
+  assert.equal(validateLoyalty({ ...loyal, loyaltyBoostBps: 10_001 }).length, 1);
+  assert.equal(validateLoyalty({ ...loyal, loyaltyLookbackSecs: 86_399 }).length, 1);
+  assert.equal(validateLoyalty({ ...loyal, loyaltyLookbackSecs: 2_592_001 }).length, 1);
+  assert.equal(validateLoyalty({ ...loyal, minEligibleBalance: 0n }).length, 1, "loyalty weighting needs a minimum balance");
+  assert.equal(validateLoyalty({ loyaltyMode: 0, loyaltyBoostBps: 0, loyaltyLookbackSecs: 0, minEligibleBalance: 0n, devHasShares: true }).length, 1, "so do dev-token milestones");
+  assert.equal(validateLoyalty({ ...loyal, minEligibleBalance: 9_999_999_999n }).length, 1);
+  assert.equal(validateLoyalty({ ...loyal, minEligibleBalance: 1_000_000_000_001n }).length, 1);
+
+  const reserve = { buybackBps: 5000, holdersBps: 3000, creatorBps: 1000, reserveBps: 1000 };
+  const t = { items: [{ threshold: 100n, reserveReleaseBps: 5000, devReleaseBps: 0 }, { threshold: 200n, reserveReleaseBps: 5000, devReleaseBps: 2500 }], confirmSecs: 21_600, quoteKind: 0, hasDevBuy: true, splits: [reserve, reserve] as [typeof reserve, typeof reserve] };
+  assert.deepEqual(validateMilestones(t), []);
+  assert.deepEqual(validateMilestones({ ...t, items: [], splits: [SPLIT, SPLIT] }), []);
+  assert.equal(validateMilestones({ ...t, items: [] }).length, 1, "a reserve share needs a milestone");
+  assert.equal(validateMilestones({ ...t, quoteKind: 2 }).length, 1, "no milestones on a custom pair");
+  assert.equal(validateMilestones({ ...t, items: [t.items[1]!, t.items[0]!] }).length, 1, "ascending thresholds");
+  assert.equal(validateMilestones({ ...t, items: [{ ...t.items[0]!, devReleaseBps: 2501 }] }).length, 1, "at most 25% of the dev tokens per milestone");
+  assert.equal(validateMilestones({ ...t, items: [t.items[0]!, { ...t.items[1]!, reserveReleaseBps: 5001 }] }).length, 1, "reserve shares sum to at most 100%");
+  assert.equal(validateMilestones({ ...t, hasDevBuy: false }).length, 1, "dev-token milestones need a dev buy");
+  assert.equal(validateMilestones({ ...t, confirmSecs: 3_600 }).length, 1, "six hours at least with dev tokens");
+  assert.deepEqual(validateMilestones({ ...t, items: [t.items[0]!], confirmSecs: 3_600 }), [], "one hour is enough for a burn milestone");
+  assert.equal(validateMilestones({ ...t, confirmSecs: 21_700 }).length, 1, "a multiple of 300 seconds");
+  assert.equal(validateMilestones({ ...t, confirmSecs: 604_800 + 300 }).length, 1);
+  assert.equal(validateMilestones({ ...t, items: Array.from({ length: 9 }, (_, i) => ({ threshold: BigInt(i + 1), reserveReleaseBps: 0, devReleaseBps: 0 })) }).length, 1);
+  // the two binding floors, from a fresh SOL curve
+  const fresh = { virtualToken: 1_073_000_000_000_000n, virtualQuote: 30_000_000_000n, realToken: 793_100_000_000_000n };
+  const grad = gradCapOf(fresh);
+  assert.equal(grad, 410_880_168_117n, "410.88 SOL, as the program measured it");
+  assert.deepEqual(milestoneFloors(30_000_000_000n, grad), { firstThresholdMin: 60_000_000_000n, devThresholdMin: 616_320_252_176n });
+  assert.deepEqual(devMilestoneAllocations(1_000_003n, [2500, 2500, 0]), [250_000n, 250_000n, 0n]);
 });
 
 const FEES: PumpFees = { lpBps: 0n, protocolBps: 95n, creatorBps: 30n }; // 125 bps total on the curve
@@ -113,16 +197,33 @@ test("minOutFloor is always reachable by the fee-adjusted constant-product trade
   }
 });
 
-test("impactCapBps: min(venue constant, half of the non-LP fee)", () => {
-  assert.equal(impactCapBps(FEES, "curve"), 50n); // 125 / 2 = 62 -> capped at 50
-  assert.equal(impactCapBps(FEES, "pool"), 25n);
-  assert.equal(impactCapBps({ lpBps: 20n, protocolBps: 5n, creatorBps: 30n }, "pool"), 17n); // LP fee is left out
-  assert.equal(impactCapBps({ lpBps: 20n, protocolBps: 5n, creatorBps: 5n }, "curve"), 5n);
-  assert.equal(impactCapBps({ lpBps: 100n, protocolBps: 0n, creatorBps: 0n }, "curve"), 0n);
+const LOCKED = { locked: true, graduated: false, splits: [{ ...SPLIT, creatorBps: 0, buybackBps: 7000 }, { ...SPLIT, creatorBps: 0, buybackBps: 7000 }] as [typeof SPLIT, typeof SPLIT], quote: { kind: 0 }, seed: 30_000_000_000n };
+
+test("feeAwareness: the impact cap counts only the creator fee the vault's own team cannot get back", () => {
+  // a 0% creator share reproduces version 1: min(venue constant, half of the non-LP fee), now kept in hundredths of a bp
+  assert.equal(feeAwareness(FEES, 0n, 0n, "curve").capCentiBps, 5000n); // 125 / 2 = 62.5 -> capped at 50
+  assert.equal(feeAwareness(FEES, 0n, 0n, "pool").capCentiBps, 2500n);
+  assert.equal(feeAwareness({ lpBps: 20n, protocolBps: 5n, creatorBps: 30n }, 0n, 0n, "pool").capCentiBps, 1750n); // 17.5 bps; version 1 rounded this down to 17
+  assert.equal(feeAwareness({ lpBps: 20n, protocolBps: 5n, creatorBps: 5n }, 0n, 0n, "curve").capCentiBps, 500n);
+  assert.equal(feeAwareness({ lpBps: 100n, protocolBps: 0n, creatorBps: 0n }, 0n, 0n, "curve").capCentiBps, 0n);
+  // the table of V2 spec 5.3
+  const pool = { lpBps: 20n, protocolBps: 5n, creatorBps: 95n };
+  assert.deepEqual([0n, 5000n, 10_000n].map((c) => feeAwareness(FEES, 0n, c, "curve").capCentiBps), [5000n, 5000n, 4750n]);
+  assert.deepEqual([0n, 5000n, 10_000n].map((c) => feeAwareness(pool, 0n, c, "pool").capCentiBps), [2500n, 2500n, 250n]);
+  // a custom pair: the floor assumes the higher creator rate (always reachable), the cap the lower (holds when pump.fun switches per-coin rates off)
+  const flat = { lpBps: 20n, protocolBps: 5n, creatorBps: 5n };
+  assert.deepEqual(feeAwareness(flat, 100n, 0n, "pool"), { feeForFloorBps: 125n, capCentiBps: 500n });
+  assert.deepEqual(feeAwareness(FEES, 100n, 0n, "curve"), { feeForFloorBps: 195n, capCentiBps: 5000n });
+  // which creator share the cap assumes
+  const splits = [{ ...SPLIT, creatorBps: 2000 }, { ...SPLIT, creatorBps: 6000, buybackBps: 1000 }] as [typeof SPLIT, typeof SPLIT];
+  assert.equal(capCreatorShare({ locked: false, graduated: false, splits }), 10_000n, "unlocked rules can still change: treated as 100%");
+  assert.equal(capCreatorShare({ locked: true, graduated: false, splits }), 6000n, "locked, before the latch: the larger of the two");
+  assert.equal(capCreatorShare({ locked: true, graduated: true, splits }), 6000n);
+  assert.equal(capCreatorShare({ locked: true, graduated: true, splits: [splits[1], splits[0]] }), 2000n, "locked and graduated: the graduated split");
 });
 
 test("curveBuybackPlan: allowed = min(bucket, per-call max, impact cap, what the curve has left - 1)", () => {
-  const vault = { buybackLamports: 5_000_000_000n, buybackMaxSpendLamports: 1_000_000_000n, buybackMaxSlippageBps: 500 };
+  const vault = { ...LOCKED, buybackAmount: 5_000_000_000n, buybackMaxSpend: 1_000_000_000n, buybackMaxSlippageBps: 500 };
   const p = curveBuybackPlan(CURVE, FEES, vault);
   assert.equal(p.impactCap, 150_000_000n); // 0.5% of 30 SOL
   assert.equal(p.allowed, 150_000_000n);
@@ -131,10 +232,10 @@ test("curveBuybackPlan: allowed = min(bucket, per-call max, impact cap, what the
   assert.equal(p.toComplete, curveRemainingCost(CURVE));
   assert.equal(p.floor(150_000_000n), minOutFloor(CURVE.virtualToken, CURVE.virtualQuote, 150_000_000n, 125n, 500n));
   // per-call max binds
-  assert.equal(curveBuybackPlan(CURVE, FEES, { ...vault, buybackMaxSpendLamports: 20_000_000n }).allowed, 20_000_000n);
+  assert.equal(curveBuybackPlan(CURVE, FEES, { ...vault, buybackMaxSpend: 20_000_000n }).allowed, 20_000_000n);
   // bucket binds; below 0.001 SOL nothing is available
-  assert.equal(curveBuybackPlan(CURVE, FEES, { ...vault, buybackLamports: 40_000_000n }).allowed, 40_000_000n);
-  assert.equal(curveBuybackPlan(CURVE, FEES, { ...vault, buybackLamports: 999_999n }).available, false);
+  assert.equal(curveBuybackPlan(CURVE, FEES, { ...vault, buybackAmount: 40_000_000n }).allowed, 40_000_000n);
+  assert.equal(curveBuybackPlan(CURVE, FEES, { ...vault, buybackAmount: 999_999n }).available, false);
   // a curve one step from completion: the vault never makes the completing buy
   const nearEnd = { virtualToken: 280_000_000_000_000n, virtualQuote: 114_900_000_000n, realToken: 100_000_000_000n };
   const pe = curveBuybackPlan(nearEnd, FEES, vault);
@@ -142,21 +243,37 @@ test("curveBuybackPlan: allowed = min(bucket, per-call max, impact cap, what the
   assert.equal(pe.allowed, pe.toComplete! - 1n);
   // zero non-LP fee: cap is zero, buybacks stop
   assert.equal(curveBuybackPlan(CURVE, { lpBps: 0n, protocolBps: 0n, creatorBps: 0n }, vault).available, false);
+  // version 2: an unlocked vault is capped at 47.5 bps of the reserves instead of 50
+  const open = curveBuybackPlan(CURVE, FEES, { ...vault, locked: false });
+  assert.deepEqual([open.capCentiBps, open.impactCap], [4750n, 142_500_000n]);
+  // a token quote: the per-call maximum is never below seed / 3000, the minimum spend is seed / 30000
+  const usdc = { ...vault, quote: { kind: 1 }, seed: 4_292_000_000n, buybackMaxSpend: 1n, buybackAmount: 10_000_000n };
+  assert.deepEqual(buybackSpendBounds(usdc), { min: 143_066n, max: 1_430_666n });
+  assert.deepEqual(buybackSpendBounds(vault), { min: 1_000_000n, max: 1_000_000_000n });
+  const pu = curveBuybackPlan({ virtualToken: 1_073_000_000_000_000n, virtualQuote: 4_292_000_000n, realToken: 793_100_000_000_000n }, FEES, usdc);
+  assert.deepEqual([pu.allowed, pu.minCallSpend, pu.available], [1_430_666n, 143_066n, true]);
+  assert.equal(curveBuybackPlan({ virtualToken: 1_073_000_000_000_000n, virtualQuote: 4_292_000_000n, realToken: 793_100_000_000_000n }, FEES, { ...usdc, buybackAmount: 143_065n }).available, false);
 });
 
 test("poolBuybackPlan: 25 bps venue cap, no completion bound", () => {
-  const vault = { buybackLamports: 5_000_000_000n, buybackMaxSpendLamports: 1_000_000_000n, buybackMaxSlippageBps: 300 };
+  const vault = { ...LOCKED, graduated: true, buybackAmount: 5_000_000_000n, buybackMaxSpend: 1_000_000_000n, buybackMaxSlippageBps: 300 };
   const fees = { lpBps: 20n, protocolBps: 5n, creatorBps: 95n };
   const p = poolBuybackPlan(200_000_000_000_000n, 400_000_000_000n, fees, vault);
-  assert.equal(p.capBps, 25n);
+  assert.equal(p.capCentiBps, 2500n);
   assert.equal(p.impactCap, 1_000_000_000n);
   assert.equal(p.toComplete, null);
   assert.equal(p.floor(1_000_000_000n), minOutFloor(200_000_000_000_000n, 400_000_000_000n, 1_000_000_000n, 120n, 300n));
   assert.throws(() => poolBuybackPlan(0n, 1n, fees, vault));
+  // a graduated split that pays everything to the team: 2.5 bps of the reserves per call
+  const allTeam = { ...vault, splits: [SPLIT, { buybackBps: 0, holdersBps: 0, creatorBps: 10_000, reserveBps: 0 }] as [typeof SPLIT, typeof SPLIT] };
+  assert.deepEqual([poolBuybackPlan(200_000_000_000_000n, 400_000_000_000n, fees, allTeam).capCentiBps, poolBuybackPlan(200_000_000_000_000n, 400_000_000_000n, fees, allTeam).impactCap], [250n, 100_000_000n]);
+  // the pool's own creator rate (custom pair) raises the floor's fee, not the cap
+  const custom = poolBuybackPlan(200_000_000_000_000n, 400_000_000_000n, { lpBps: 20n, protocolBps: 5n, creatorBps: 5n }, vault, 100n);
+  assert.deepEqual([custom.feeForFloorBps, custom.capCentiBps], [125n, 500n]);
 });
 
 test("slippage bound: the keeper's min_tokens_out is never below the program's floor and never looser than the vault allows", () => {
-  const vault = { buybackLamports: 5_000_000_000n, buybackMaxSpendLamports: 1_000_000_000n, buybackMaxSlippageBps: 300 };
+  const vault = { ...LOCKED, buybackAmount: 5_000_000_000n, buybackMaxSpend: 1_000_000_000n, buybackMaxSlippageBps: 300 };
   const p = curveBuybackPlan(CURVE, FEES, vault);
   const spend = p.allowed;
   const floor = p.floor(spend);
@@ -172,7 +289,7 @@ test("slippage bound: the keeper's min_tokens_out is never below the program's f
 });
 
 test("chooseBuybackSpend: always inside the band the program accepts", () => {
-  const p = curveBuybackPlan(CURVE, FEES, { buybackLamports: 5_000_000_000n, buybackMaxSpendLamports: 1_000_000_000n, buybackMaxSlippageBps: 300 });
+  const p = curveBuybackPlan(CURVE, FEES, { ...LOCKED, buybackAmount: 5_000_000_000n, buybackMaxSpend: 1_000_000_000n, buybackMaxSlippageBps: 300 });
   assert.equal(chooseBuybackSpend(p, () => 0), p.minSpend);
   assert.ok(chooseBuybackSpend(p, () => 0.9999999999)! <= p.allowed);
   assert.equal(chooseBuybackSpend(p, () => 5), chooseBuybackSpend(p, () => 0.999999999));
@@ -198,6 +315,9 @@ test("devVested: nothing before the cliff ends, linear after it", () => {
   assert.equal(devVested({ ...v, devBuyDone: false }, 5000n), 0n);
   assert.equal(devReleasable({ ...v, devReleasedTokens: 200_000n }, 1350n), 50_000n);
   assert.equal(devReleasable({ ...v, devReleasedTokens: 300_000n }, 1350n), 0n);
+  // F5: the holder allocation is carved out and never vests to the creator
+  const h = { ...v, devHolderAllocTokens: 400_000n };
+  assert.deepEqual([devVested(h, 1350n), devVested(h, 99_999n), devVested({ ...h, devHolderAllocTokens: 1_000_000n }, 99_999n)], [150_000n, 600_000n, 0n]);
 });
 
 test("solToLamports / lamportsToSol", () => {

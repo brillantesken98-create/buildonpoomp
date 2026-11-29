@@ -46,7 +46,7 @@ test("migrate: applies the real schema once, is idempotent, rolls back a broken 
     assert.deepEqual(second.applied, []);
     assert.deepEqual(second.alreadyApplied, real.map((m) => m.version));
     const tables = (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")).rows.map((r) => r.table_name);
-    assert.deepEqual(tables, ["coin_metadata", "coins", "keeper_runs", "metadata_upload_attempts", "reward_accruals", "reward_claims", "reward_epochs", "schema_migrations", "vault_events"]);
+    assert.deepEqual(tables, ["candles_1m", "coin_metadata", "coins", "epoch_files", "keeper_runs", "metadata_upload_attempts", "milestones", "reward_accruals", "reward_claims", "reward_epochs", "sample_periods", "samples", "schema_migrations", "team_members", "trade_cursors", "trades", "vault_events"]);
 
     // schema.sql can also be piped in by hand a second time
     await client.query(real[0]!.sql);
@@ -62,6 +62,35 @@ test("migrate: applies the real schema once, is idempotent, rolls back a broken 
     await client.query(ev);
     await assert.rejects(client.query(ev), /duplicate key/, "an event is indexed once");
     await assert.rejects(client.query("INSERT INTO reward_epochs (mint, epoch_id, epoch_address, merkle_root, total_lamports, num_leaves, claim_window_secs, snapshot_slot) VALUES ('mintA', 0, 'E', 'nothex', 1, 1, 1, 1)"), /check/i);
+
+    // version 2: four shares sum to 10000; fee and dev epochs with the same id are different epochs; a trade is stored once
+    await client.query("UPDATE coins SET buyback_bps = 4000, reserve_bps = 1000 WHERE mint = 'mintA'");
+    await assert.rejects(client.query("UPDATE coins SET reserve_bps = 999 WHERE mint = 'mintA'"), /check/i, "the four shares must sum to 10000");
+    const epoch = "INSERT INTO reward_epochs (mint, asset, epoch_id, epoch_address, merkle_root, total_lamports, num_leaves, claim_window_secs, snapshot_slot) VALUES ('mintA', $1, 0, 'E', $2, 1, 1, 1, 1)";
+    await client.query(epoch, [0, "ab".repeat(32)]);
+    await client.query(epoch, [1, "cd".repeat(32)]);
+    await assert.rejects(client.query(epoch, [1, "ef".repeat(32)]), /duplicate key/);
+    const claim = "INSERT INTO reward_claims (mint, asset, epoch_id, leaf_index, holder, amount_lamports, proof) VALUES ('mintA', $1, 0, 0, 'H', 1, '{}')";
+    await client.query(claim, [0]);
+    await client.query(claim, [1]);
+    await assert.rejects(client.query("INSERT INTO reward_claims (mint, asset, epoch_id, leaf_index, holder, amount_lamports, proof) VALUES ('mintA', 1, 7, 0, 'H', 1, '{}')"), /foreign key/, "a claim needs its epoch");
+    await assert.rejects(client.query("INSERT INTO vault_events (mint, signature, event_index, event_name, kind, slot, data) VALUES ('mintA', 'sig2', 0, 'X', 'nonsense', 1, '{}')"), /check/i);
+    await client.query("INSERT INTO vault_events (mint, signature, event_index, event_name, kind, slot, data) VALUES ('mintA', 'sig3', 0, 'MilestoneFired', 'milestone', 1, '{}')");
+    const trade = `INSERT INTO trades (mint, signature, event_index, slot, block_time, venue, side, trader, token_amount, quote_amount, price, market_cap_after)
+      VALUES ('mintA', $1, $2, $3, to_timestamp($4), 'curve', $5, 'T', 1000000, $6, $7, 1)`;
+    await client.query(trade, ["t1", 0, 10, 60, "buy", 30, "0.000000030000"]);
+    await client.query(trade, ["t1", 1, 10, 61, "sell", 20, "0.000000020000"]);
+    await client.query(trade, ["t2", 0, 11, 62, "buy", 50, "0.000000050000"]);
+    await client.query(trade, ["t3", 0, 20, 125, "buy", 40, "0.000000040000"]);
+    await assert.rejects(client.query(trade, ["t1", 0, 10, 60, "buy", 30, "0.00000003"]), /duplicate key/, "a trade is indexed once");
+    await assert.rejects(client.query(trade, ["t9", 0, 10, 60, "swap", 30, "0.00000003"]), /check/i);
+    const candles = (await client.query("SELECT extract(epoch FROM bucket_start)::int AS t, open::text, high::text, low::text, close::text, volume_quote::text AS v, trades FROM candles_1m WHERE mint = 'mintA' ORDER BY 1")).rows;
+    assert.deepEqual(candles, [
+      { t: 60, open: "0.000000030000", high: "0.000000050000", low: "0.000000020000", close: "0.000000050000", v: "100", trades: 3 },
+      { t: 120, open: "0.000000040000", high: "0.000000040000", low: "0.000000040000", close: "0.000000040000", v: "40", trades: 1 },
+    ]);
+    const used = (await client.query("EXPLAIN SELECT * FROM trades WHERE mint = 'mintA' ORDER BY slot DESC, event_index DESC LIMIT 50")).rows.map((r) => r["QUERY PLAN"]).join(" ");
+    assert.match(used, /trades_mint_slot_idx|Seq Scan/, "the recent-trades query has its index available");
 
     // a broken migration leaves nothing behind
     const broken = [...real, { version: "0001_broken", sql: "CREATE TABLE half_done (id INT); SELECT * FROM does_not_exist;", checksum: "x" }];

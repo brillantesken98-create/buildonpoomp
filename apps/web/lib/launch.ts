@@ -22,10 +22,11 @@ export type LaunchInput = {
   devBuy: { sol: number; cliffDays: number; vestDays: number } | null;
 };
 export type LaunchResult =
-  | { ok: true; mint: string; signature: string; devBuySignature?: string | null }
+  /** `signature` is the transaction that created the coin; `vaultSignature` is the vault's own transaction when the launch took two. */
+  | { ok: true; mint: string; signature: string; vaultSignature?: string | null }
   | {
       ok: false; reason: string; kind?: FailureKind; detail?: string;
-      /** Set when a two-transaction launch created the coin and its vault, and the dev buy after it failed. */
+      /** Set when the first of a launch's two transactions made the vault and the second, which creates the coin, did not land. `signature` is the vault's. */
       partial?: { mint: string; signature: string };
       /** Set when the launch transaction left this page and its fate is not known. See Failure in chain/errors.ts. */
       sent?: Failure["sent"];
@@ -66,7 +67,11 @@ export function lockSchedule(cliffDays: number, vestDays: number): string {
   return `Nothing unlocks for the first ${days(cliffDays)} after the buy. Then the tokens unlock evenly from day ${cliffDays.toLocaleString("en-US")} to day ${vestDays.toLocaleString("en-US")}.`;
 }
 
-/** Name and ticker lengths are pump.fun's. The description, image and day limits are this form's own. */
+/**
+ * Name and ticker lengths are pump.fun's, and pump.fun counts them in UTF-8 bytes, not characters: a plain letter or
+ * digit is 1 byte, an accented letter 2, most emoji 4. The form counts the same way (`bytes`), so a name it accepts is
+ * one pump.fun accepts. The description, image and day limits are this form's own.
+ */
 export const LIMITS = {
   name: 32,
   symbol: 13,
@@ -125,6 +130,10 @@ export const EMPTY_VALUES: FormValues = {
 };
 
 export const length = (text: string) => Array.from(text).length;
+/** UTF-8 bytes, the unit pump.fun's name and ticker limits are in. */
+export const bytes = (text: string) => new TextEncoder().encode(text).length;
+/** Said after an over-limit count only when it explains something: the text has characters that take more than one byte. */
+const bytesNote = (text: string) => (bytes(text) > length(text) ? " Accented letters and emoji take 2 to 4 bytes each." : "");
 export const percent = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
 export const megabytes = (bytes: number) => `${(bytes / (1024 * 1024)).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
 export const solAmount = (sol: number) => sol.toLocaleString("en-US", { maximumFractionDigits: 9 });
@@ -190,11 +199,11 @@ export function validate(input: LaunchInput, opts: { forLaunch?: boolean } = {})
   };
 
   if (!name) errors.name = "Give the coin a name.";
-  else if (length(name) > LIMITS.name) errors.name = `pump.fun names stop at ${LIMITS.name} characters. This one is ${length(name)}.`;
+  else if (bytes(name) > LIMITS.name) errors.name = `pump.fun names stop at ${LIMITS.name} bytes. This one is ${bytes(name)}.${bytesNote(name)}`;
   else errors.name = characters("name", name);
 
   if (!symbol) errors.symbol = "Give the coin a ticker.";
-  else if (length(symbol) > LIMITS.symbol) errors.symbol = `pump.fun tickers stop at ${LIMITS.symbol} characters. This one is ${length(symbol)}.`;
+  else if (bytes(symbol) > LIMITS.symbol) errors.symbol = `pump.fun tickers stop at ${LIMITS.symbol} bytes. This one is ${bytes(symbol)}.${bytesNote(symbol)}`;
   else errors.symbol = characters("ticker", symbol);
 
   if (length(description) > LIMITS.description) errors.description = `Keep the description to ${LIMITS.description} characters. This one is ${length(description)}.`;
@@ -247,8 +256,8 @@ export function unlockDates(startIso: string, cliffDays: number, vestDays: numbe
 export function validatedFacts(input: LaunchInput): string[] {
   const { split, devBuy, image } = input;
   return [
-    `Name is ${length(input.name)} of ${LIMITS.name} characters.`,
-    `Ticker is ${length(input.symbol)} of ${LIMITS.symbol} characters.`,
+    `Name is ${bytes(input.name)} of ${LIMITS.name} bytes.`,
+    `Ticker is ${bytes(input.symbol)} of ${LIMITS.symbol} bytes.`,
     input.description ? `Description is ${length(input.description)} of ${LIMITS.description} characters.` : "No description, which is allowed.",
     image ? `Image is ${megabytes(image.size)}, under the ${megabytes(LIMITS.imageBytes)} limit, and a type this form takes.` : "No image attached.",
     `The split adds up to 100%: ${percent(split.buybackBurnBps)} buyback and burn, ${percent(split.holderRewardsBps)} holder rewards, ${percent(split.creatorPayoutBps)} creator payout.`,

@@ -29,6 +29,22 @@ test("loadConfig: defaults, required values, validation", () => {
   assert.ok(c.rewardsKey.publicKey.equals(c.keeper.publicKey), "rewards key defaults to the keeper key");
   assert.equal(c.intervals.buyback, 20);
   assert.equal(c.rewardsClaimDelaySecs, 86_400);
+  // version 2 defaults: production values of the program's own clocks, sampling every six hours or so, readings 40 to 80 s apart
+  assert.deepEqual([c.intervals.trades, c.intervals.sampling, c.intervals.milestones], [10, 20, 15]);
+  assert.deepEqual([c.latchFallbackSecs, c.rearmCooldownSecs, c.samplePeriodSlots, c.minWindowSamples, c.sampleLateSlots, c.observeMinDelaySecs, c.observeMaxDelaySecs, c.confirmPollMs, c.tokenQuoteThresholdDivisor], [3600, 900, 54_000, 8, 150, 40, 80, 400, 3000n]);
+  assert.throws(() => loadConfig({ ...base, SAMPLE_PERIOD_SLOTS: "432001" }), /SAMPLE_PERIOD_SLOTS/);
+  assert.throws(() => loadConfig({ ...base, SAMPLE_PERIOD_SLOTS: "7" }), /SAMPLE_PERIOD_SLOTS/);
+  assert.throws(() => loadConfig({ ...base, OBSERVE_MIN_DELAY_SECS: "90" }), /OBSERVE_MAX_DELAY_SECS/);
+  assert.throws(() => loadConfig({ ...base, TOKEN_QUOTE_THRESHOLD_DIVISOR: "0" }), /TOKEN_QUOTE_THRESHOLD_DIVISOR/);
+  assert.throws(() => loadConfig({ ...base, SAMPLE_MASTER_SECRET: "short" }), /SAMPLE_MASTER_SECRET/);
+  // the sampling secret: derived from the rewards key unless one is configured; stable; never the key itself
+  assert.equal(c.sampleMasterSecret.length, 32);
+  assert.deepEqual(loadConfig(base).sampleMasterSecret, c.sampleMasterSecret, "the same rewards key always gives the same secret");
+  assert.notDeepEqual(loadConfig({ ...base, REWARDS_KEYPAIR: bs58.encode(Keypair.generate().secretKey) }).sampleMasterSecret, c.sampleMasterSecret);
+  const own = loadConfig({ ...base, SAMPLE_MASTER_SECRET: "x".repeat(40) }).sampleMasterSecret;
+  assert.notDeepEqual(own, c.sampleMasterSecret);
+  assert.deepEqual(loadConfig({ ...base, SAMPLE_MASTER_SECRET: "x".repeat(40), REWARDS_KEYPAIR: bs58.encode(Keypair.generate().secretKey) }).sampleMasterSecret, own, "a configured secret does not depend on the rewards key");
+  assert.ok(!Buffer.from(kp.secretKey).includes(Buffer.from(c.sampleMasterSecret)));
   assert.equal(c.port, 8080);
   assert.equal(c.databaseSsl, false);
   assert.deepEqual(loadConfig({ ...base, DATABASE_SSL: "true" }).databaseSsl, { rejectUnauthorized: true }, "TLS verifies the certificate unless told otherwise");
@@ -56,7 +72,7 @@ test("loadConfig: pump.fun's program ids can be stated but not changed", () => {
 });
 
 test("describeConfig and the logger never print secrets", () => {
-  const c = loadConfig({ ...base, RPC_URL: "https://rpc.example.invalid/v1/SECRET-API-KEY?token=abc", DATABASE_URL: "postgres://user:hunter2@db/x" });
+  const c = loadConfig({ ...base, RPC_URL: "https://rpc.example.invalid/v1/SECRET-API-KEY?token=abc", DATABASE_URL: "postgres://user:hunter2@db/x", SAMPLE_MASTER_SECRET: "sampling-secret-sampling-secret-123" });
   const lines: string[] = [];
   const log = createLogger("debug", { service: "t" }, (l) => lines.push(l));
   log.info("starting", describeConfig(c));
@@ -64,6 +80,7 @@ test("describeConfig and the logger never print secrets", () => {
   log.debug("d");
   const text = lines.join("\n");
   assert.ok(!text.includes("SECRET-API-KEY") && !text.includes("hunter2") && !text.includes(bs58.encode(kp.secretKey)) && !text.includes(secretJson));
+  assert.ok(!text.includes("sampling-secret") && !text.includes(Buffer.from(c.sampleMasterSecret).toString("hex")) && !/sampleMasterSecret/.test(text), "the sampling secret is never described");
   assert.ok(text.includes("rpc.example.invalid") && text.includes(kp.publicKey.toBase58()));
   const rec = JSON.parse(lines[1]!);
   assert.deepEqual([rec.level, rec.service, rec.lamports, rec.err.message, rec.mint], ["warn", "t", "12", "boom", new PublicKey(1).toBase58()]);
@@ -74,12 +91,23 @@ test("describeConfig and the logger never print secrets", () => {
 
 test("eventToRow: kinds and amounts for the indexed tables", () => {
   const mint = Keypair.generate().publicKey;
-  const b = eventToRow({ name: "BuybackBurned", index: 2, data: { mint, lamportsSpent: 150_000_000n, tokensBought: 5n, tokensBurned: 5n, onAmm: false } }, "sig", 10, 1700000000);
-  assert.deepEqual([b.kind, b.lamports, b.tokensBought, b.tokensBurned, b.eventIndex, b.data.lamportsSpent, b.data.mint], ["buyback_burn", 150_000_000n, 5n, 5n, 2, "150000000", mint.toBase58()]);
+  const b = eventToRow({ name: "BuybackBurned", index: 2, data: { mint, quoteSpent: 150_000_000n, tokensBought: 5n, tokensBurned: 5n, onAmm: false } }, "sig", 10, 1700000000);
+  assert.deepEqual([b.kind, b.lamports, b.tokensBought, b.tokensBurned, b.eventIndex, b.data.quoteSpent, b.data.mint], ["buyback_burn", 150_000_000n, 5n, 5n, 2, "150000000", mint.toBase58()]);
   assert.deepEqual([eventToRow({ name: "FeesCollected", index: 0, data: { amount: 7n } }, "s", 1, null).kind, eventToRow({ name: "FeesCollected", index: 0, data: { amount: 7n } }, "s", 1, null).lamports], ["collect", 7n]);
-  assert.equal(eventToRow({ name: "CreatorPaid", index: 0, data: { amount: 1n } }, "s", 1, null).kind, "pay_creator");
+  // version 2: a team payout is the old creator payout, per member
+  const t = eventToRow({ name: "TeamMemberPaid", index: 0, data: { index: 2, wallet: mint, amount: 9n } }, "s", 1, null);
+  assert.deepEqual([t.kind, t.lamports, t.data.index, t.data.wallet], ["pay_creator", 9n, 2, mint.toBase58()]);
   assert.equal(eventToRow({ name: "PlatformPaid", index: 0, data: { amount: 1n } }, "s", 1, null).kind, "pay_platform");
   assert.equal(eventToRow({ name: "RewardClaimed", index: 0, data: { amount: 1n } }, "s", 1, null).kind, "reward_claim");
+  // dev tokens are coins, not quote: no amount in the quote column
+  assert.deepEqual([eventToRow({ name: "DevTokensClaimed", index: 0, data: { amount: 5n } }, "s", 1, null).kind, eventToRow({ name: "DevTokensClaimed", index: 0, data: { amount: 5n } }, "s", 1, null).lamports], ["dev_claim", null]);
+  assert.deepEqual([eventToRow({ name: "DevEpochExpired", index: 0, data: { burned: 4n } }, "s", 1, null).kind, eventToRow({ name: "DevEpochExpired", index: 0, data: { burned: 4n } }, "s", 1, null).tokensBurned], ["other", 4n]);
+  assert.equal(eventToRow({ name: "Graduated", index: 0, data: { via: 0 } }, "s", 1, null).kind, "graduated");
+  for (const n of ["MilestoneArmed", "MilestoneConfirmed", "MilestoneDisarmed", "MilestoneFired"]) assert.equal(eventToRow({ name: n, index: 0, data: {} }, "s", 1, null).kind, "milestone");
+  assert.deepEqual([eventToRow({ name: "ReserveReleased", index: 0, data: { amount: 3n } }, "s", 1, null).kind, eventToRow({ name: "ReserveReleased", index: 0, data: { amount: 3n } }, "s", 1, null).lamports], ["reserve_release", 3n]);
+  assert.equal(eventToRow({ name: "VaultDetached", index: 0, data: {} }, "s", 1, null).kind, "detached");
+  const nested = eventToRow({ name: "RulesUpdated", index: 0, data: { splits: [{ buybackBps: 1, reserveBps: 2 }], team: [{ wallet: mint, bps: 10_000 }] } }, "s", 1, null);
+  assert.deepEqual(nested.data, { splits: [{ buybackBps: 1, reserveBps: 2 }], team: [{ wallet: mint.toBase58(), bps: 10_000 }] });
   const o = eventToRow({ name: "RewardsEpochPosted", index: 0, data: { merkleRoot: Uint8Array.from([1, 255]) } }, "s", 1, null);
   assert.deepEqual([o.kind, o.lamports, o.data.merkleRoot], ["other", null, "01ff"]);
   assert.equal(anchorErrorCode(["Program log: AnchorError occurred. Error Code: BuybackTooSoon. Error Number: 6020."]), "BuybackTooSoon");
@@ -103,6 +131,41 @@ test("/healthz: 200 when healthy, 503 when not, 404 elsewhere", async () => {
     ok = false;
     assert.deepEqual(await get("/healthz?x=1"), { code: 503, body: '{"status":"stalled"}' });
     assert.equal((await get("/admin")).code, 404);
+    assert.equal((await get("/epoch-files/x/0/0.json")).code, 404, "no published files unless a lookup is given");
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("published files: epoch files and samples are served read-only from the lookup; anything else is 404", async () => {
+  const asked: string[] = [];
+  const server = await startHealthServer(0, () => ({ ok: true, body: {} }), async (path) => {
+    asked.push(path);
+    if (path === "/epoch-files/M/0/3.json") return { contentType: "application/json", body: '{"a":1}' };
+    if (path === "/samples/M/p1-0.bin") return { contentType: "application/octet-stream", body: Uint8Array.from([1, 2, 3, 255]) };
+    if (path === "/samples/M/boom.bin") throw new Error("database down");
+    return null;
+  });
+  const port = (server.address() as { port: number }).port;
+  const get = (path: string, method = "GET") =>
+    new Promise<{ code: number; body: Buffer; type: string | undefined; cache: string | undefined }>((resolve, reject) => {
+      http.request({ host: "127.0.0.1", port, path, method }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (d) => chunks.push(d));
+        res.on("end", () => resolve({ code: res.statusCode ?? 0, body: Buffer.concat(chunks), type: res.headers["content-type"], cache: res.headers["cache-control"] }));
+      }).on("error", reject).end();
+    });
+  try {
+    const f = await get("/epoch-files/M/0/3.json");
+    assert.deepEqual([f.code, f.body.toString(), f.type], [200, '{"a":1}', "application/json"]);
+    assert.match(f.cache ?? "", /immutable/, "a published file never changes");
+    const s = await get("/samples/M/p1-0.bin");
+    assert.deepEqual([s.code, [...s.body], s.type], [200, [1, 2, 3, 255], "application/octet-stream"]);
+    assert.equal((await get("/samples/M/none.bin")).code, 404);
+    assert.equal((await get("/samples/M/boom.bin")).code, 503);
+    assert.equal((await get("/epoch-files/M/0/3.json", "POST")).code, 404, "read-only");
+    assert.equal((await get("/coins")).code, 404);
+    assert.ok(!asked.includes("/coins") && !asked.includes("/healthz"));
   } finally {
     await new Promise((r) => server.close(r));
   }

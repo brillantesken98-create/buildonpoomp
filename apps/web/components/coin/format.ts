@@ -19,12 +19,17 @@ export const compact = (n: number) => {
   return cut(n);
 };
 
-/** The three parts of a coin's fee rules, in the order the brick bar draws them. */
-export type RulePart = { key: "burn" | "holders" | "creator"; label: string; does: string; bps: number };
-export const ruleParts = (rules: Rules): RulePart[] => [
+/**
+ * The parts of a coin's fee rules, in the order the brick bar draws them. `unit` is what the coin is priced in, and so what
+ * its vault pays out (SOL on every coin launched here). The fourth part, a burn reserve, exists only on a vault that
+ * set one aside for burn milestones, and is listed only then.
+ */
+export type RulePart = { key: "burn" | "holders" | "creator" | "reserve"; label: string; does: string; bps: number };
+export const ruleParts = (rules: Rules, unit = "SOL"): RulePart[] => [
   { key: "burn", label: "Buyback and burn", does: "The vault buys the coin on pump.fun and burns what it bought.", bps: rules.buybackBurnBps },
-  { key: "holders", label: "Holder rewards", does: "Paid in SOL to holders, pro rata to what they hold.", bps: rules.holderRewardsBps },
-  { key: "creator", label: "Creator payout", does: "Paid in SOL to the creator's wallet.", bps: rules.creatorPayoutBps },
+  { key: "holders", label: "Holder rewards", does: `Paid in ${unit} to holders, pro rata to what they hold.`, bps: rules.holderRewardsBps },
+  { key: "creator", label: "Creator payout", does: `Paid in ${unit} to the creator's wallet.`, bps: rules.creatorPayoutBps },
+  ...((rules.burnReserveBps ?? 0) > 0 ? [{ key: "reserve" as const, label: "Burn reserve", does: "Set aside in the vault. It goes to buybacks when the coin's milestones release it.", bps: rules.burnReserveBps ?? 0 }] : []),
 ];
 /** "60 / 25 / 15" */
 export const splitText = (rules: Rules) => ruleParts(rules).map((p) => (p.bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })).join(" / ");

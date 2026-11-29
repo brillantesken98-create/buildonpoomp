@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair } from "@solana/web3.js";
 import { BURN_ADDRESSES, bondingCurvePda, canonicalPoolPda, devLockPda, inboxPda, tokenAta, vaultPda } from "@bop/sdk";
-import { eligibleBalances, planEpoch, type TokenAccountRow } from "../src/rewards-plan.js";
+import { applyMinimumBalance, eligibleBalances, planEpoch, type TokenAccountRow } from "../src/rewards-plan.js";
 import { exclusionsFor } from "../src/snapshot.js";
 
 const MIN_LEAF = 890_880n;
@@ -45,9 +45,34 @@ test("snapshot exclusion: curve, pool, vault, inbox, dev lock and burn addresses
   assert.ok(!noPool.has(pool.toBase58()) && !noPool.has(curve.toBase58()) && noPool.has(locker));
 });
 
+test("version 2 exclusions: the pool of a non-SOL coin, every inbox of the program, and wallets under the minimum balance", () => {
+  const programId = k();
+  const mint = k();
+  const usdc = k();
+  const other = k(); // another coin of the platform whose inbox holds this coin (this coin is that coin's quote)
+  const otherInbox = inboxPda(programId, other).toBase58();
+  const usdcPool = canonicalPoolPda(mint, usdc);
+  const [alice, dust] = [k().toBase58(), k().toBase58()];
+  const rows: TokenAccountRow[] = [
+    { address: k().toBase58(), owner: usdcPool.toBase58(), amount: 900n },
+    { address: k().toBase58(), owner: otherInbox, amount: 800n },
+    { address: k().toBase58(), owner: alice, amount: 20_000_000_000n },
+    { address: k().toBase58(), owner: dust, amount: 9_999_999_999n },
+  ];
+  // the SOL pool address is not this coin's pool: without the quote mint the real pool would count as a holder
+  assert.ok(eligibleBalances(rows, exclusionsFor(programId, mint, null)).has(usdcPool.toBase58()));
+  const ex = exclusionsFor(programId, mint, { pool: null, quoteMint: usdc }, [otherInbox]);
+  const got = eligibleBalances(rows, ex);
+  assert.deepEqual([...got.keys()].sort(), [alice, dust].sort(), "the coin's own pool and another coin's inbox are not holders");
+  // F2: a wallet under the vault's minimum is not in the sample at all
+  assert.deepEqual([...applyMinimumBalance(got, 10_000_000_000n).keys()], [alice]);
+  assert.deepEqual([...applyMinimumBalance(got, 0n).keys()].sort(), [alice, dust].sort(), "no minimum, nobody dropped");
+  assert.equal(applyMinimumBalance(new Map([[alice, 0n]]), 0n).size, 0);
+});
+
 test("planEpoch: pro-rata by balance, capped at half the bucket, leaves sorted and indexed", () => {
   const balances = new Map([["A", 600n], ["B", 300n], ["C", 100n]]);
-  const p = planEpoch({ bucket: 100_000_000n, balances, accruals: new Map(), minLeafLamports: MIN_LEAF });
+  const p = planEpoch({ bucket: 100_000_000n, balances, accruals: new Map(), minLeaf: MIN_LEAF });
   // owed: A 60M, B 30M, C 10M = 100M; cap 50M -> everyone is paid the same half of what they are owed
   assert.deepEqual(p.leaves, [
     { index: 0, holder: "A", amount: 30_000_000n },
@@ -58,14 +83,14 @@ test("planEpoch: pro-rata by balance, capped at half the bucket, leaves sorted a
   assert.deepEqual([...p.accrualsAfter.entries()].sort(), [["A", 30_000_000n], ["B", 15_000_000n], ["C", 5_000_000n]]);
   assert.equal(p.distributed, 100_000_000n);
   // next epoch with no new fees: the bucket is 50M, all of it already owed -> accruals are paid down by half again
-  const q = planEpoch({ bucket: 50_000_000n, balances, accruals: p.accrualsAfter, minLeafLamports: MIN_LEAF });
+  const q = planEpoch({ bucket: 50_000_000n, balances, accruals: p.accrualsAfter, minLeaf: MIN_LEAF });
   assert.equal(q.distributed, 0n);
   assert.deepEqual(q.leaves.map((l) => l.amount), [15_000_000n, 7_500_000n, 2_500_000n]);
   assert.equal(q.total + sum(q.accrualsAfter.values()), 50_000_000n);
   // when everything fits under the cap, everyone is paid in full
-  const full = planEpoch({ bucket: 100_000_000n, balances, accruals: new Map(), minLeafLamports: MIN_LEAF, maxEpochBps: 5000n });
+  const full = planEpoch({ bucket: 100_000_000n, balances, accruals: new Map(), minLeaf: MIN_LEAF, maxEpochBps: 5000n });
   assert.equal(full.total, 50_000_000n);
-  const fits = planEpoch({ bucket: 200_000_000n, balances: new Map([["A", 1n]]), accruals: new Map([["A", 90_000_000n]]), minLeafLamports: MIN_LEAF });
+  const fits = planEpoch({ bucket: 200_000_000n, balances: new Map([["A", 1n]]), accruals: new Map([["A", 90_000_000n]]), minLeaf: MIN_LEAF });
   assert.equal(fits.total, 100_000_000n, "A is owed 90M + 110M fresh = 200M, the cap lets half out");
 });
 
@@ -76,7 +101,7 @@ test("planEpoch: amounts below the rent minimum accrue instead of becoming uncla
   let paidSmall = 0n;
   let epochs = 0;
   for (; epochs < 40 && paidSmall === 0n; epochs++) {
-    const p = planEpoch({ bucket, balances, accruals, minLeafLamports: MIN_LEAF });
+    const p = planEpoch({ bucket, balances, accruals, minLeaf: MIN_LEAF });
     for (const l of p.leaves) {
       assert.ok(l.amount >= MIN_LEAF, "no leaf below the minimum");
       if (l.holder === "small") paidSmall += l.amount;
@@ -90,7 +115,7 @@ test("planEpoch: amounts below the rent minimum accrue instead of becoming uncla
 });
 
 test("planEpoch: a holder who sold everything forfeits an unpaid accrual, which is shared out again", () => {
-  const p = planEpoch({ bucket: 10_000_000n, balances: new Map([["stays", 1n]]), accruals: new Map([["left", 400_000n], ["stays", 100_000n]]), minLeafLamports: MIN_LEAF });
+  const p = planEpoch({ bucket: 10_000_000n, balances: new Map([["stays", 1n]]), accruals: new Map([["left", 400_000n], ["stays", 100_000n]]), minLeaf: MIN_LEAF });
   assert.equal(p.forfeited, 400_000n);
   assert.ok(!p.accrualsAfter.has("left"));
   // stays is owed 100_000 + all of the 9_900_000 fresh lamports; the cap lets 5_000_000 out
@@ -99,19 +124,19 @@ test("planEpoch: a holder who sold everything forfeits an unpaid accrual, which 
 });
 
 test("planEpoch: accruals that exceed the bucket (database from another cluster) are discarded, not paid", () => {
-  const p = planEpoch({ bucket: 4_000_000n, balances: new Map([["A", 1n]]), accruals: new Map([["A", 9_000_000n]]), minLeafLamports: MIN_LEAF });
+  const p = planEpoch({ bucket: 4_000_000n, balances: new Map([["A", 1n]]), accruals: new Map([["A", 9_000_000n]]), minLeaf: MIN_LEAF });
   assert.equal(p.accrualsReset, true);
   assert.equal(p.total, 2_000_000n);
   assert.equal(p.total + sum(p.accrualsAfter.values()), 4_000_000n);
 });
 
 test("planEpoch: nothing to do", () => {
-  assert.equal(planEpoch({ bucket: 0n, balances: new Map([["A", 1n]]), accruals: new Map(), minLeafLamports: MIN_LEAF }).leaves.length, 0);
-  assert.equal(planEpoch({ bucket: 10n ** 9n, balances: new Map(), accruals: new Map(), minLeafLamports: MIN_LEAF }).leaves.length, 0);
+  assert.equal(planEpoch({ bucket: 0n, balances: new Map([["A", 1n]]), accruals: new Map(), minLeaf: MIN_LEAF }).leaves.length, 0);
+  assert.equal(planEpoch({ bucket: 10n ** 9n, balances: new Map(), accruals: new Map(), minLeaf: MIN_LEAF }).leaves.length, 0);
   // half the bucket is below one minimum leaf
-  assert.equal(planEpoch({ bucket: 1_000_000n, balances: new Map([["A", 1n]]), accruals: new Map(), minLeafLamports: MIN_LEAF }).leaves.length, 0);
-  assert.throws(() => planEpoch({ bucket: 1n, balances: new Map(), accruals: new Map(), minLeafLamports: 0n }));
-  assert.throws(() => planEpoch({ bucket: 1n, balances: new Map(), accruals: new Map(), minLeafLamports: 1n, maxEpochBps: 5001n }));
+  assert.equal(planEpoch({ bucket: 1_000_000n, balances: new Map([["A", 1n]]), accruals: new Map(), minLeaf: MIN_LEAF }).leaves.length, 0);
+  assert.throws(() => planEpoch({ bucket: 1n, balances: new Map(), accruals: new Map(), minLeaf: 0n }));
+  assert.throws(() => planEpoch({ bucket: 1n, balances: new Map(), accruals: new Map(), minLeaf: 1n, maxEpochBps: 5001n }));
 });
 
 test("planEpoch invariants over random inputs: never above the cap or the bucket, nothing created, deterministic", () => {
@@ -125,7 +150,7 @@ test("planEpoch invariants over random inputs: never above the cap or the bucket
     for (let i = 0; i < n + 5; i++) if (rnd() < 0.3) accruals.set(`h${i.toString().padStart(3, "0")}`, BigInt(Math.floor(rnd() * 2_000_000)));
     const bucket = sum(accruals.values()) + BigInt(Math.floor(rnd() * 5e9));
     const maxLeaves = rnd() < 0.2 ? 3 : undefined;
-    const input = { bucket, balances, accruals, minLeafLamports: MIN_LEAF, maxLeaves };
+    const input = { bucket, balances, accruals, minLeaf: MIN_LEAF, maxLeaves };
     const p = planEpoch(input);
     assert.ok(p.total <= bucket / 2n, "the program rejects an epoch above 50% of the bucket");
     assert.equal(p.total, sum(p.leaves.map((l) => l.amount)));

@@ -4,37 +4,27 @@ import { PublicKey } from "@solana/web3.js";
 import { bopVaultIdl } from "./program.js";
 import { BOP_VAULT_IDL_JSON } from "./generated/idl.js";
 
-export type VaultEventName =
-  | "BuybackBurned"
-  | "CreatorPaid"
-  | "DevBuyCancelled"
-  | "DevBuyExecuted"
-  | "DevTokensReleased"
-  | "FeesCollected"
-  | "PlatformInitialized"
-  | "PlatformPaid"
-  | "PlatformUpdated"
-  | "RewardClaimed"
-  | "RewardsEpochCancelled"
-  | "RewardsEpochExpired"
-  | "RewardsEpochPosted"
-  | "RulesUpdated"
-  | "VaultActivated"
-  | "VaultClosed"
-  | "VaultInitialized";
+/** One of the program's 35 event names (see `VAULT_EVENT_NAMES`), PascalCase as in the IDL. */
+export type VaultEventName = string;
 
-export type VaultEventValue = bigint | number | boolean | string | PublicKey | Uint8Array | null;
+/** A decoded field: u64/i64 as bigint, keys as PublicKey, byte arrays as Uint8Array, nested structs and lists as objects and arrays. */
+export type VaultEventValue = bigint | number | boolean | string | PublicKey | Uint8Array | null | VaultEventValue[] | { [k: string]: VaultEventValue };
 export interface VaultEvent {
   name: VaultEventName;
   /** Position among the program's events in the transaction. */
   index: number;
-  /** Fields in camelCase; u64/i64 as bigint, keys as PublicKey, byte arrays as Uint8Array. */
+  /** Fields in camelCase. */
   data: Record<string, VaultEventValue>;
 }
+
+/** Every event the program emits. */
+export const VAULT_EVENT_NAMES: readonly string[] = ((BOP_VAULT_IDL_JSON as { events?: { name: string }[] }).events ?? []).map((e) => e.name);
 
 const NAMES = new Map<string, VaultEventName>(
   ((BOP_VAULT_IDL_JSON as { events?: { name: string }[] }).events ?? []).map((e) => [e.name.toLowerCase(), e.name as VaultEventName]),
 );
+
+const camel = (k: string) => k.replace(/_+([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
 
 function normalise(v: unknown): VaultEventValue {
   if (v === null || v === undefined) return null;
@@ -42,12 +32,11 @@ function normalise(v: unknown): VaultEventValue {
   if (v instanceof PublicKey) return v;
   if (typeof v === "bigint" || typeof v === "number" || typeof v === "boolean" || typeof v === "string") return v;
   if (v instanceof Uint8Array) return Uint8Array.from(v);
-  if (Array.isArray(v) && v.every((x) => typeof x === "number")) return Uint8Array.from(v as number[]);
-  if (typeof v === "object" && v !== null && "toBase58" in v) return new PublicKey((v as { toBase58(): string }).toBase58());
+  if (Array.isArray(v)) return v.length > 0 && v.every((x) => typeof x === "number") ? Uint8Array.from(v as number[]) : v.map(normalise);
+  if (typeof v === "object" && "toBase58" in v) return new PublicKey((v as { toBase58(): string }).toBase58());
+  if (typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [camel(k), normalise(x)]));
   return String(v);
 }
-
-const camel = (k: string) => k.replace(/_+([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
 
 const parsers = new Map<string, EventParser>();
 function parserFor(programId: PublicKey): EventParser {
@@ -75,14 +64,16 @@ export function parseVaultEvents(programId: PublicKey, logs: readonly string[]):
   return out;
 }
 
-/** JSON-safe copy of an event's data: bigint as decimal string, keys as base58, bytes as hex. */
-export function eventDataToJson(data: Record<string, VaultEventValue>): Record<string, string | number | boolean | null> {
-  const out: Record<string, string | number | boolean | null> = {};
-  for (const [k, v] of Object.entries(data)) {
-    if (typeof v === "bigint") out[k] = v.toString();
-    else if (v instanceof PublicKey) out[k] = v.toBase58();
-    else if (v instanceof Uint8Array) out[k] = Array.from(v, (x) => x.toString(16).padStart(2, "0")).join("");
-    else out[k] = v;
-  }
-  return out;
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [k: string]: JsonValue };
+const toJson = (v: VaultEventValue): JsonValue => {
+  if (typeof v === "bigint") return v.toString();
+  if (v instanceof PublicKey) return v.toBase58();
+  if (v instanceof Uint8Array) return Array.from(v, (x) => x.toString(16).padStart(2, "0")).join("");
+  if (Array.isArray(v)) return v.map(toJson);
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toJson(x)]));
+  return v;
+};
+/** JSON-safe copy of an event's data: bigint as decimal string, keys as base58, bytes as hex, nested values likewise. */
+export function eventDataToJson(data: Record<string, VaultEventValue>): Record<string, JsonValue> {
+  return Object.fromEntries(Object.entries(data).map(([k, v]) => [k, toJson(v)]));
 }

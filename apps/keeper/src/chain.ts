@@ -34,6 +34,8 @@ export interface ChainOptions {
   log: Logger;
   /** How long to keep re-broadcasting one signed transaction before giving up on it (ms). */
   confirmTimeoutMs?: number;
+  /** How often the status of a sent transaction is polled (ms). Default 400. */
+  confirmPollMs?: number;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -82,9 +84,9 @@ export class Chain {
   }
 
   /** Runs the instructions in simulation only. Never sends. */
-  async simulate(ixs: TransactionInstruction[], cu = 400_000): Promise<TxResult> {
+  async simulate(ixs: TransactionInstruction[], cu = 400_000, signers: Keypair[] = []): Promise<TxResult> {
     try {
-      const tx = await this.build(ixs, [], cu, this.payer.publicKey.toBase58());
+      const tx = await this.build(ixs, signers, cu, this.payer.publicKey.toBase58());
       const r = await this.connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" });
       const logs = r.value.logs ?? [];
       return { ok: !r.value.err, simulated: true, signature: null, slot: r.context.slot, logs, events: parseVaultEvents(this.programId, logs), error: r.value.err ? JSON.stringify(r.value.err) : null, errorCode: anchorErrorCode(logs) };
@@ -102,7 +104,7 @@ export class Chain {
    */
   async send(label: string, ixs: TransactionInstruction[], signers: Keypair[] = [], cu = 400_000): Promise<TxResult> {
     if (this.dryRun) {
-      const r = await this.simulate(ixs, cu);
+      const r = await this.simulate(ixs, cu, signers);
       this.opts.log.info("dry run: transaction simulated, not sent", { label, ok: r.ok, error: r.error, errorCode: r.errorCode, events: r.events.map((e) => e.name) });
       return r;
     }
@@ -160,7 +162,7 @@ export class Chain {
         this.opts.log.debug("status check failed, retrying", { label, error: errorMessage(e) });
       }
       if (Date.now() > deadline) return fail("timed out waiting for confirmation (the transaction may still land until its blockhash expires)", [], signature);
-      await sleep(400);
+      await sleep(this.opts.confirmPollMs ?? 400);
     }
   }
 

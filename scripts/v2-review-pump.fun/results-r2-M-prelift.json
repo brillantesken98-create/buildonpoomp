@@ -1,0 +1,171 @@
+{
+ "restore": {
+  "addUsdc": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump/src/lib.rs:2066. Error Code: QuoteMintAlreadyWhitelisted. Error Number: 6067. Error Message: Quote mint is already whitelisted.",
+    "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17b3"
+   ]
+  },
+  "ammCreatorFeeOn": {
+   "ok": true
+  }
+ },
+ "M": {
+  "prelift": {
+   "spend": "4000000000",
+   "creatorFeeOnA": "11851852",
+   "protocolFeeOnA": "18370371",
+   "marketCapAfter": "451180630770"
+  },
+  "poolA_before": {
+   "base": "197420287530637",
+   "quoteVault": "71517926785",
+   "virtualQuote": "17554283070",
+   "effective": "89072209855",
+   "creatorFees": "11851852",
+   "protocolFees": "18370371",
+   "supply": "1000000000000000",
+   "marketCap": "451180630770"
+  },
+  "solPoolBoostVault": {
+   "account": {
+    "exists": true,
+    "lamports": 17586544573,
+    "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "dataLen": 165,
+    "executable": false
+   },
+   "balance": "17584505293"
+  },
+  "setupCostLamports": 13928040,
+  "curveB": {
+   "dataLen": 206,
+   "lamports": 2324640,
+   "vToken": "1073000000000000",
+   "vQuote": "34022813294749",
+   "realToken": "793100000000000",
+   "realQuote": "0",
+   "complete": false,
+   "creator": "FW4ssbU3WvTdvjGhBcvA6ZP18hdNtGQECZMQ82gkq3Kt",
+   "quoteMint": "2shRanjBSV8BkNVc6tqmmRmS1hipxcB6eeZNnnyRsmwm",
+   "creatorFeeBps": "30",
+   "canEditCreatorFee": false,
+   "creatorFeeUnswept": "0",
+   "protocolFeesUnswept": "0",
+   "depth": 1,
+   "initialVQuote": "34022813294749",
+   "marketCap": "31708120498368"
+  },
+  "spike_1_25x": {
+   "buyHops": [
+    "pool:2shR/So11",
+    "curve:8jAX/2shR"
+   ],
+   "buy": {
+    "ok": true
+   },
+   "poolA_atPeak": {
+    "base": "176371995427120",
+    "quoteVault": "82150491164",
+    "virtualQuote": "17551625593",
+    "effective": "99702116757",
+    "creatorFees": "11851852",
+    "protocolFees": "21027848",
+    "supply": "1000000000000000",
+    "marketCap": "565294487458"
+   },
+   "lift": 1.2529,
+   "creatorFeeAccruedOnA_buyLeg": "0",
+   "protocolFeeAccruedOnA_buyLeg": "2657477",
+   "curveB_atPeak": {
+    "complete": false
+   },
+   "sell": {
+    "ok": true
+   },
+   "poolA_after": {
+    "base": "197294375514064",
+    "quoteVault": "71580072848",
+    "virtualQuote": "17548982327",
+    "effective": "89129055175",
+    "creatorFees": "11851852",
+    "protocolFees": "23671114",
+    "supply": "1000000000000000",
+    "marketCap": "451756695763"
+   },
+   "creatorFeeAccruedOnA_total": "0",
+   "wsolLeft": "0",
+   "capitalLamports": "10635221856",
+   "lossLamports": "67261925",
+   "lossPctOfCapital": 0.6324,
+   "lossPctOfDepth": 0.0755,
+   "attackerOwnCreatorFeeOnB": {
+    "inA": "125912016572",
+    "atPoolPriceLamports": "56881596"
+   },
+   "lossNetOfOwnFeePctOfDepth": 0.0116,
+   "lossNetOfOwnFeePctOfCapital": 0.0976
+  },
+  "spike_2x": {
+   "buyHops": [
+    "pool:2shR/So11",
+    "curve:8jAX/2shR"
+   ],
+   "buy": {
+    "ok": true
+   },
+   "poolA_atPeak": {
+    "base": "139045154992984",
+    "quoteVault": "108927623107",
+    "virtualQuote": "17539647773",
+    "effective": "126467270880",
+    "creatorFees": "11851852",
+    "protocolFees": "33005668",
+    "supply": "1000000000000000",
+    "marketCap": "909541011237"
+   },
+   "lift": 2.0133,
+   "creatorFeeAccruedOnA_buyLeg": "0",
+   "protocolFeeAccruedOnA_buyLeg": "9334554",
+   "curveB_atPeak": {
+    "complete": false
+   },
+   "sell": {
+    "ok": true
+   },
+   "poolA_after": {
+    "base": "196945925540855",
+    "quoteVault": "71756395651",
+    "virtualQuote": "17530352642",
+    "effective": "89286748293",
+    "creatorFees": "11851852",
+    "protocolFees": "42300799",
+    "supply": "1000000000000000",
+    "marketCap": "453356666545"
+   },
+   "creatorFeeAccruedOnA_total": "0",
+   "wsolLeft": "0",
+   "capitalLamports": "37356884813",
+   "lossLamports": "194962488",
+   "lossPctOfCapital": 0.5218,
+   "lossPctOfDepth": 0.2187,
+   "attackerOwnCreatorFeeOnB": {
+    "inA": "348449973208",
+    "atPoolPriceLamports": "157972118"
+   },
+   "lossNetOfOwnFeePctOfDepth": 0.0415,
+   "lossNetOfOwnFeePctOfCapital": 0.099
+  },
+  "specBaseline": {
+   "direct_1_25x": {
+    "lossPctOfDepth": 0.28
+   },
+   "direct_2x": {
+    "lossPctOfDepth": 0.97,
+    "lossPctOfCapital": 2.31
+   }
+  }
+ }
+}

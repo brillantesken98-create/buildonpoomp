@@ -1,7 +1,35 @@
 // The site's view of a coin: its types, the labelled example coin, and formatting. No database and no
 // chain library, so client components may import it. The reads live in lib/platform.ts (server only).
-export type Rules = { buybackBurnBps: number; holderRewardsBps: number; creatorPayoutBps: number; locked: boolean };
-export type DevLock = { tokens: number; cliffSeconds: number; vestSeconds: number; startedAt: string };
+/**
+ * The split in force: the vault keeps one for the bonding curve and one for after graduation, and the keeper stores
+ * the one that applies now. `burnReserveBps` is the fourth share a version 2 vault may set aside for burn milestones
+ * (0 on every coin launched from this site); the four add up to 10000.
+ */
+export type Rules = {
+  buybackBurnBps: number; holderRewardsBps: number; creatorPayoutBps: number; burnReserveBps?: number; locked: boolean;
+  /**
+   * Both of the vault's splits, when the keeper stored them: the one for fees earned on the bonding curve and the one
+   * for fees earned after graduation. Equal on every coin launched from this site. `graduatedInForce` is the vault's
+   * own latch: which of the two the four figures above are.
+   */
+  phases?: { bonding: Split4; graduated: Split4; graduatedInForce: boolean };
+};
+export type Split4 = { buybackBurnBps: number; holderRewardsBps: number; creatorPayoutBps: number; burnReserveBps: number };
+export const sameSplit = (a: Split4, b: Split4) => a.buybackBurnBps === b.buybackBurnBps && a.holderRewardsBps === b.holderRewardsBps && a.creatorPayoutBps === b.creatorPayoutBps && a.burnReserveBps === b.burnReserveBps;
+/** True when the vault keeps two different splits, so "the split" is two columns and not one. */
+export const twoSplits = (rules: Rules) => Boolean(rules.phases && !sameSplit(rules.phases.bonding, rules.phases.graduated));
+/** `tokens` is everything in the lock. `holderTokens` is the part a version 2 vault set aside for holders at milestones: the cliff and vesting apply to the rest. */
+export type DevLock = { tokens: number; holderTokens?: number; cliffSeconds: number; vestSeconds: number; startedAt: string };
+/**
+ * What a coin is priced in on pump.fun, and so what its vault collects, spends and pays out. Every amount named
+ * "...Lamports" in this file is in this token's smallest units: lamports for a SOL coin (9 decimals), and for any
+ * other coin that token's own units. Print them with `quoteAmount` and `unit`, never as SOL by habit.
+ */
+export type QuoteUnit = { kind: 0 | 1 | 2 | 3; mint: string; decimals: number; unit: string };
+export const SOL_MINT = "So11111111111111111111111111111111111111112";
+export const SOL_UNIT: QuoteUnit = { kind: 0, mint: SOL_MINT, decimals: 9, unit: "SOL" };
+/** The name printed beside an amount: SOL, USDC, or the short address of a custom pair's token (its ticker is not stored anywhere this site reads). */
+export const quoteSymbol = (kind: number, mint: string) => (kind === 0 ? "SOL" : kind === 1 ? "USDC" : `${mint.slice(0, 4)}…${mint.slice(-4)}`);
 export type VaultTotals = { collectedLamports: number; boughtBackLamports: number; burnedTokens: number; toHoldersLamports: number; toCreatorLamports: number };
 export type Coin = {
   mint: string; name: string; symbol: string; description: string;
@@ -10,7 +38,26 @@ export type Coin = {
   /** The 96 px still of that picture, for lists and titles (the full picture when an old upload has none). */
   thumbUrl?: string | null;
   launcher: string; createdAt: string; rules: Rules; platformFeeBps: number | null;
+  /**
+   * True once the vault program has checked the coin on pump.fun and bound itself to it. Until then the vault
+   * enforces nothing, so `rules` are what the launcher set and must not be shown as in force, whatever `locked` says.
+   */
+  active: boolean;
+  quote: QuoteUnit;
   graduated: boolean; devLock: DevLock | null; isExample?: boolean;
+  /**
+   * True for a vault that is not bound and has no coin behind it: the first half of a launch whose second half never
+   * landed. Nothing was created on pump.fun, so nothing about a coin (supply, stage, launch date) may be printed for it.
+   */
+  noCoin?: boolean;
+  /** A dev buy deposit sitting in the vault, not yet spent, in the quote token's smallest units. 0 or absent when there is none. */
+  devBuyPending?: number;
+  /** When pump.fun redirected this coin's creator fees away from the vault (ISO), or null. From then on the vault earns nothing. */
+  detachedAt?: string | null;
+  /** True when holder rewards are weighted by balance over time (a version 2 vault's loyalty mode), not paid pro rata to one snapshot. */
+  loyalty?: boolean;
+  /** How many wallets share the creator payout. 1 on every coin launched from this site. */
+  teamSize?: number;
   /** Lifetime counters read from the vault. Absent on the example coin, whose totals are summed from its events. */
   totals?: VaultTotals & { boughtTokens: number };
 };
@@ -29,7 +76,7 @@ export const EXAMPLE_COIN: Coin = {
   imageUrl: null, launcher: "ExampLeLauncher11111111111111111111111111111",
   createdAt: "2026-11-28T09:00:00Z",
   rules: { buybackBurnBps: 6000, holderRewardsBps: 2500, creatorPayoutBps: 1500, locked: true },
-  platformFeeBps: null, graduated: false,
+  platformFeeBps: null, active: true, quote: SOL_UNIT, graduated: false,
   devLock: { tokens: 20_000_000, cliffSeconds: 30 * 86400, vestSeconds: 180 * 86400, startedAt: "2026-11-28T09:00:00Z" },
   isExample: true,
 };

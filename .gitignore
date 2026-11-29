@@ -19,5 +19,7 @@ dist/
 .env*
 !.env.example
 scripts/spike/fixtures/
-apps/web-next/
 tools/logo/banner-work/*/r*.png
+**/.taste-skill/block0/
+.lighthouse/
+.impeccable/

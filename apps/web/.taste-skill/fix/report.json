@@ -1,0 +1,1117 @@
+{
+ "url": "http://localhost:3347/",
+ "at": "2026-11-28T19:16:48.973Z",
+ "allow": [
+  "few-pictures",
+  "off-centre",
+  "still-page"
+ ],
+ "viewports": [
+  {
+   "width": 1440,
+   "height": 900,
+   "load": "load",
+   "screens": 1,
+   "filled": [
+    0.61
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "page": {
+     "height": 900,
+     "screens": 1,
+     "words": 120,
+     "img": 0,
+     "video": 0,
+     "canvas": 0,
+     "svg": 120,
+     "sections": 12,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 0,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "pump.fun coins, with fee rules you lock",
+     "words": 7,
+     "chars": 39,
+     "lines": 1,
+     "size": 65.8,
+     "vw": 4.6,
+     "font": "League Spartan",
+     "weight": 700,
+     "tracking": -0.04,
+     "leading": 0.92,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.85,
+     "top": 58,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "pump.fun coins, with fee rules you lock",
+     "words": 7,
+     "lines": 1,
+     "size": 65.8,
+     "font": "League Spartan"
+    },
+    "headings": [
+     {
+      "text": "pump.fun coins, with fee rules you lock",
+      "words": 7,
+      "chars": 39,
+      "lines": 1,
+      "size": 65.8,
+      "vw": 4.6,
+      "font": "League Spartan",
+      "weight": 700,
+      "tracking": -0.04,
+      "leading": 0.92,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.85,
+      "top": 58,
+      "tag": "h1",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 1,
+     "maxLines": 1,
+     "over2Lines": 0,
+     "statements": 0,
+     "centered": 0,
+     "medianWords": null,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Patrick Hand",
+       "share": 0.47,
+       "mono": false
+      },
+      {
+       "family": "Figtree",
+       "share": 0.39,
+       "mono": false
+      },
+      {
+       "family": "League Spartan",
+       "share": 0.14,
+       "mono": false
+      }
+     ],
+     "familyCount": 3,
+     "sizes": [
+      14,
+      19,
+      24,
+      26,
+      27,
+      66
+     ],
+     "sizeCount": 6,
+     "notLoaded": [],
+     "body": null,
+     "measureChars": null,
+     "max": {
+      "size": 65.8,
+      "vw": 4.6,
+      "font": "League Spartan",
+      "text": "pump.fun coins, with fee rules you lock"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.01,
+     "centerShare": 0.21,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f1faf3",
+     "bodyBgHsl": {
+      "h": 133,
+      "s": 0.47,
+      "l": 0.96
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f1faf3",
+       "top": 0,
+       "hsl": {
+        "h": 133,
+        "s": 0.47,
+        "l": 0.96
+       }
+      },
+      {
+       "color": "#4ed391",
+       "top": 14,
+       "hsl": {
+        "h": 150,
+        "s": 0.6,
+        "l": 0.57
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#1f3329",
+       "share": 0.86
+      },
+      {
+       "color": "#3b5546",
+       "share": 0.08
+      },
+      {
+       "color": "#f1faf3",
+       "share": 0.06
+      }
+     ],
+     "button": {
+      "bg": "#1f3329",
+      "hsl": {
+       "h": 150,
+       "s": 0.24,
+       "l": 0.16
+      },
+      "fg": "#f1faf3"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 3,
+     "inHero": 3,
+     "radius": "pill",
+     "height": 53,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Skip to content",
+      "launch a coin",
+      "be the first brick"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 0,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 21,
+     "blurred": 0,
+     "roundedBoxes": 2,
+     "boxRadius": 55,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 1,
+     "fixed": false,
+     "height": 872,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "league spartan",
+     "figtree",
+     "patrick hand"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "pageH": 900,
+    "margins": {
+     "left": 32,
+     "right": 196
+    },
+    "sections": [
+     {
+      "sel": "div._5GqhW_panelDecor",
+      "tag": "div",
+      "top": 14,
+      "height": 830,
+      "words": 0,
+      "media": 0,
+      "middle": 387,
+      "heading": null,
+      "left": 956,
+      "right": 0,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div._5GqhW_panelScroll",
+      "tag": "div",
+      "top": 14,
+      "height": 830,
+      "words": 101,
+      "media": 2,
+      "middle": 0,
+      "heading": {
+       "text": "pump.fun coins, with fee rules you lock",
+       "size": 66,
+       "tag": "h1"
+      },
+      "left": 147,
+      "right": 196,
+      "textLeft": 164,
+      "textRight": 196,
+      "fullBleed": false,
+      "footer": true,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "pump.fun coins, with fee rules you lock",
+      "size": 66,
+      "top": 58,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 186,
+      "n": 2
+     },
+     {
+      "x": 164,
+      "n": 1
+     },
+     {
+      "x": 670,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 4,
+    "bodySize": 27,
+    "stage": false,
+    "explains": true,
+    "slivers": [],
+    "voidShare": 0.09,
+    "voidBox": {
+     "x": 1260,
+     "y": 240,
+     "w": 180,
+     "h": 660
+    }
+   },
+   "app": null,
+   "consoleErrors": []
+  },
+  {
+   "width": 768,
+   "height": 1024,
+   "load": "load",
+   "screens": 1,
+   "filled": [
+    0.64
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 768,
+     "h": 1024
+    },
+    "page": {
+     "height": 1024,
+     "screens": 1,
+     "words": 118,
+     "img": 0,
+     "video": 0,
+     "canvas": 0,
+     "svg": 119,
+     "sections": 12,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 0,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "pump.fun coins, with fee rules you lock",
+     "words": 7,
+     "chars": 39,
+     "lines": 2,
+     "size": 45.4,
+     "vw": 5.9,
+     "font": "League Spartan",
+     "weight": 700,
+     "tracking": -0.04,
+     "leading": 0.92,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.91,
+     "top": 36,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "pump.fun coins, with fee rules you lock",
+     "words": 7,
+     "lines": 2,
+     "size": 45.4,
+     "font": "League Spartan"
+    },
+    "headings": [
+     {
+      "text": "pump.fun coins, with fee rules you lock",
+      "words": 7,
+      "chars": 39,
+      "lines": 2,
+      "size": 45.4,
+      "vw": 5.9,
+      "font": "League Spartan",
+      "weight": 700,
+      "tracking": -0.04,
+      "leading": 0.92,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.91,
+      "top": 36,
+      "tag": "h1",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 1,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 0,
+     "centered": 0,
+     "medianWords": null,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Patrick Hand",
+       "share": 0.46,
+       "mono": false
+      },
+      {
+       "family": "Figtree",
+       "share": 0.4,
+       "mono": false
+      },
+      {
+       "family": "League Spartan",
+       "share": 0.14,
+       "mono": false
+      }
+     ],
+     "familyCount": 3,
+     "sizes": [
+      13,
+      18,
+      21,
+      23,
+      45
+     ],
+     "sizeCount": 5,
+     "notLoaded": [],
+     "body": {
+      "font": "Patrick Hand",
+      "size": 21.4,
+      "leading": 1.25,
+      "weight": 400,
+      "tracking": 0.005,
+      "contrast": 13.3
+     },
+     "measureChars": 30,
+     "max": {
+      "size": 45.4,
+      "vw": 5.9,
+      "font": "League Spartan",
+      "text": "pump.fun coins, with fee rules you lock"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.01,
+     "centerShare": 0.18,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f1faf3",
+     "bodyBgHsl": {
+      "h": 133,
+      "s": 0.47,
+      "l": 0.96
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f1faf3",
+       "top": 0,
+       "hsl": {
+        "h": 133,
+        "s": 0.47,
+        "l": 0.96
+       }
+      },
+      {
+       "color": "#4ed391",
+       "top": 8,
+       "hsl": {
+        "h": 150,
+        "s": 0.6,
+        "l": 0.57
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#1f3329",
+       "share": 0.86
+      },
+      {
+       "color": "#3b5546",
+       "share": 0.08
+      },
+      {
+       "color": "#f1faf3",
+       "share": 0.06
+      }
+     ],
+     "button": {
+      "bg": "#1f3329",
+      "hsl": {
+       "h": 150,
+       "s": 0.24,
+       "l": 0.16
+      },
+      "fg": "#f1faf3"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 3,
+     "inHero": 3,
+     "radius": "pill",
+     "height": 51,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Skip to content",
+      "launch a coin",
+      "be the first brick"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 0,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 9,
+     "blurred": 0,
+     "roundedBoxes": 2,
+     "boxRadius": 39,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 0,
+     "fixed": false,
+     "height": 64,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "league spartan",
+     "figtree",
+     "patrick hand"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 768,
+     "h": 1024
+    },
+    "pageH": 1024,
+    "margins": {
+     "left": 36,
+     "right": 34
+    },
+    "sections": [
+     {
+      "sel": "div._5GqhW_panelDecor",
+      "tag": "div",
+      "top": 8,
+      "height": 900,
+      "words": 0,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 729,
+      "right": 0,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div._5GqhW_panelScroll",
+      "tag": "div",
+      "top": 8,
+      "height": 900,
+      "words": 102,
+      "media": 1,
+      "middle": 0,
+      "heading": {
+       "text": "pump.fun coins, with fee rules you lock",
+       "size": 45,
+       "tag": "h1"
+      },
+      "left": 19,
+      "right": 34,
+      "textLeft": 36,
+      "textRight": 48,
+      "fullBleed": false,
+      "footer": true,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "pump.fun coins, with fee rules you lock",
+      "size": 45,
+      "top": 36,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 36,
+      "n": 2
+     },
+     {
+      "x": 58,
+      "n": 2
+     }
+    ],
+    "leftBlocks": 4,
+    "bodySize": 21,
+    "stage": false,
+    "explains": true,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": null,
+   "consoleErrors": []
+  },
+  {
+   "width": 390,
+   "height": 844,
+   "load": "load",
+   "screens": 1,
+   "filled": [
+    0.9
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "page": {
+     "height": 844,
+     "screens": 1,
+     "words": 103,
+     "img": 0,
+     "video": 0,
+     "canvas": 0,
+     "svg": 117,
+     "sections": 12,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 0,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "pump.fun coins, with fee rules you lock",
+     "words": 7,
+     "chars": 39,
+     "lines": 2,
+     "size": 31.6,
+     "vw": 8.1,
+     "font": "League Spartan",
+     "weight": 700,
+     "tracking": -0.04,
+     "leading": 0.92,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.86,
+     "top": 27,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "pump.fun coins, with fee rules you lock",
+     "words": 7,
+     "lines": 2,
+     "size": 31.6,
+     "font": "League Spartan"
+    },
+    "headings": [
+     {
+      "text": "pump.fun coins, with fee rules you lock",
+      "words": 7,
+      "chars": 39,
+      "lines": 2,
+      "size": 31.6,
+      "vw": 8.1,
+      "font": "League Spartan",
+      "weight": 700,
+      "tracking": -0.04,
+      "leading": 0.92,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.86,
+      "top": 27,
+      "tag": "h1",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 1,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 0,
+     "centered": 0,
+     "medianWords": null,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Patrick Hand",
+       "share": 0.5,
+       "mono": false
+      },
+      {
+       "family": "Figtree",
+       "share": 0.35,
+       "mono": false
+      },
+      {
+       "family": "League Spartan",
+       "share": 0.14,
+       "mono": false
+      }
+     ],
+     "familyCount": 3,
+     "sizes": [
+      13,
+      17,
+      19,
+      20,
+      32
+     ],
+     "sizeCount": 5,
+     "notLoaded": [],
+     "body": {
+      "font": "Patrick Hand",
+      "size": 19.1,
+      "leading": 1.25,
+      "weight": 400,
+      "tracking": 0.005,
+      "contrast": 13.3
+     },
+     "measureChars": 31,
+     "max": {
+      "size": 31.6,
+      "vw": 8.1,
+      "font": "League Spartan",
+      "text": "pump.fun coins, with fee rules you lock"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0,
+     "centerShare": 0.21,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f1faf3",
+     "bodyBgHsl": {
+      "h": 133,
+      "s": 0.47,
+      "l": 0.96
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f1faf3",
+       "top": 0,
+       "hsl": {
+        "h": 133,
+        "s": 0.47,
+        "l": 0.96
+       }
+      },
+      {
+       "color": "#4ed391",
+       "top": 8,
+       "hsl": {
+        "h": 150,
+        "s": 0.6,
+        "l": 0.57
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#1f3329",
+       "share": 0.83
+      },
+      {
+       "color": "#3b5546",
+       "share": 0.09
+      },
+      {
+       "color": "#f1faf3",
+       "share": 0.08
+      }
+     ],
+     "button": {
+      "bg": "#1f3329",
+      "hsl": {
+       "h": 150,
+       "s": 0.24,
+       "l": 0.16
+      },
+      "fg": "#f1faf3"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 3,
+     "inHero": 3,
+     "radius": "pill",
+     "height": 50,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Skip to content",
+      "wat is this",
+      "launch a coin"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 0,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 2,
+     "boxRadius": 32,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 0,
+     "fixed": false,
+     "height": 64,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "league spartan",
+     "figtree",
+     "patrick hand"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "pageH": 844,
+    "margins": {
+     "left": 24,
+     "right": 25
+    },
+    "sections": [
+     {
+      "sel": "div._5GqhW_panelDecor",
+      "tag": "div",
+      "top": 8,
+      "height": 720,
+      "words": 0,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": null,
+      "right": null,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div._5GqhW_panelScroll",
+      "tag": "div",
+      "top": 8,
+      "height": 720,
+      "words": 87,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "pump.fun coins, with fee rules you lock",
+       "size": 32,
+       "tag": "h1"
+      },
+      "left": 9,
+      "right": 25,
+      "textLeft": 27,
+      "textRight": 32,
+      "fullBleed": false,
+      "footer": true,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "pump.fun coins, with fee rules you lock",
+      "size": 32,
+      "top": 27,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 49,
+      "n": 2
+     },
+     {
+      "x": 27,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 3,
+    "bodySize": 19,
+    "stage": false,
+    "explains": true,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": null,
+   "consoleErrors": []
+  }
+ ],
+ "findings": [
+  {
+   "level": "WARN",
+   "id": "dashed",
+   "width": 1440,
+   "message": "21 dashed/dotted border(s).",
+   "fix": "Remove unless it is a real drop zone.",
+   "alsoAt": [
+    768
+   ]
+  },
+  {
+   "level": "WARN",
+   "id": "font-count",
+   "width": 1440,
+   "message": "3 typefaces in use (Patrick Hand, Figtree, League Spartan).",
+   "fix": "Two at most.",
+   "alsoAt": [
+    768,
+    390
+   ]
+  },
+  {
+   "level": "WARN",
+   "id": "no-footage",
+   "width": 1440,
+   "message": "No video anywhere on the page.",
+   "fix": "Look for one honest clip with scripts/assets.mjs --video (the place, the material, the process) and use it as a muted loop with a poster frame. Defend its absence only if no clip fits the subject."
+  }
+ ],
+ "images": [
+  {
+   "viewport": "desktop",
+   "width": 1440,
+   "fold": "/Users/michaelkennethbrillantes/Library/Application Support/Claude/scratch-workspaces/af20e67c-2498-43dd-bf11-a3ce29d0a545/63519989-906e-495d-832a-64b552b3d287/scratch-2026-11-28-85d44f/apps/web-next/.taste-skill/fix/desktop-fold.jpg",
+   "pages": [
+    "/Users/michaelkennethbrillantes/Library/Application Support/Claude/scratch-workspaces/af20e67c-2498-43dd-bf11-a3ce29d0a545/63519989-906e-495d-832a-64b552b3d287/scratch-2026-11-28-85d44f/apps/web-next/.taste-skill/fix/desktop-page-01.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "tablet",
+   "width": 768,
+   "fold": "/Users/michaelkennethbrillantes/Library/Application Support/Claude/scratch-workspaces/af20e67c-2498-43dd-bf11-a3ce29d0a545/63519989-906e-495d-832a-64b552b3d287/scratch-2026-11-28-85d44f/apps/web-next/.taste-skill/fix/tablet-fold.jpg",
+   "pages": [
+    "/Users/michaelkennethbrillantes/Library/Application Support/Claude/scratch-workspaces/af20e67c-2498-43dd-bf11-a3ce29d0a545/63519989-906e-495d-832a-64b552b3d287/scratch-2026-11-28-85d44f/apps/web-next/.taste-skill/fix/tablet-page-01.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "mobile",
+   "width": 390,
+   "fold": "/Users/michaelkennethbrillantes/Library/Application Support/Claude/scratch-workspaces/af20e67c-2498-43dd-bf11-a3ce29d0a545/63519989-906e-495d-832a-64b552b3d287/scratch-2026-11-28-85d44f/apps/web-next/.taste-skill/fix/mobile-fold.jpg",
+   "pages": [
+    "/Users/michaelkennethbrillantes/Library/Application Support/Claude/scratch-workspaces/af20e67c-2498-43dd-bf11-a3ce29d0a545/63519989-906e-495d-832a-64b552b3d287/scratch-2026-11-28-85d44f/apps/web-next/.taste-skill/fix/mobile-page-01.jpg"
+   ],
+   "film": []
+  }
+ ]
+}

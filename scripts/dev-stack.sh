@@ -63,6 +63,9 @@ case "${1:-start}" in
     cd "$ROOT"
     testbed_preflight
     testbed_use_snapshot
+    # version 2: USDC and one quote-control mint with a local mint authority, so USDC and custom-pair
+    # launches can be tried (mint test tokens with the key .keys/spike-payer.json). Local validator only.
+    [ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
     testbed_require_free "$URL"
     mkdir -p "$STATE"
     trap 'echo "start failed: stopping what was started" >&2; stop_all' ERR
@@ -85,6 +88,9 @@ case "${1:-start}" in
       PAYOUT_INTERVAL_SECS=20 REWARDS_INTERVAL_SECS=25 CLAIMS_INTERVAL_SECS=30 CRANK_CLAIMS="${DEV_CRANK_CLAIMS:-false}" \
       MIN_COLLECT_LAMPORTS=1000000 MIN_PAYOUT_LAMPORTS=1000000 MIN_REWARDS_EPOCH_LAMPORTS=5000000 \
       REWARDS_CLAIM_DELAY_SECS=6 REWARDS_CLAIM_WINDOW_SECS="${DEV_CLAIM_WINDOW_SECS:-1800}" BUYBACK_JITTER_SECS=0 \
+      TRADES_INTERVAL_SECS=3 SAMPLING_INTERVAL_SECS=3 MILESTONES_INTERVAL_SECS=1 TOKEN_QUOTE_THRESHOLD_DIVISOR=300000 \
+      LATCH_FALLBACK_SECS=4 REARM_COOLDOWN_SECS=2 OBSERVE_MIN_DELAY_SECS=0 OBSERVE_MAX_DELAY_SECS=0 CONFIRM_POLL_MS=100 \
+      SAMPLE_PERIOD_SLOTS="${DEV_SAMPLE_PERIOD_SLOTS:-150}" MIN_WINDOW_SAMPLES=4 \
       nohup node "$ROOT/apps/keeper/dist/main.js" > "$STATE/keeper.log" 2>&1 &
     echo $! > "$STATE/keeper.pid"
     for i in $(seq 1 30); do

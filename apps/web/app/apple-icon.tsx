@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { OG, OgMark } from "@/components/landing/og";
+import { OG, OgMark } from "@/components/og";
 
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
@@ -7,8 +7,8 @@ export const contentType = "image/png";
 export default function AppleIcon() {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: OG.bg }}>
-        <OgMark width={150} />
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: OG.cream }}>
+        <OgMark width={164} />
       </div>
     ),
     { ...size },

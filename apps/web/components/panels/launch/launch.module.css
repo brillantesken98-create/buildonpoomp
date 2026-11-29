@@ -1,0 +1,325 @@
+/* The launch panel. Every colour, radius, space and duration is a token from app/globals.css; the few sizes that
+   belong to this panel alone (poomp, the draft coin card, the padlock) are named once here.
+   Layout: on a wide screen the title, poomp and the draft coin stand on the left 5 of 12 columns and the action tile
+   takes the right 7; below 64rem it is one column with poomp beside the title. One question shows at a time, so the
+   panel never grows past its card. */
+.body { --poomp-w: 5.5rem; --card-w: 9.5rem; --lock-w: 4.5rem; align-items: stretch; }
+.layout { display: grid; grid-template: "intro scene" auto "flow flow" auto / minmax(0, 1fr) auto; align-content: start; gap: var(--space-4) var(--gutter); min-width: 0; }
+.intro { grid-area: intro; display: grid; align-content: start; gap: var(--space-2); min-width: 0; }
+.lede { color: var(--muted); max-width: 34ch; }
+
+/* ---- The scene: poomp behind his little wall, the coin as typed so far, one scribbled note. Decoration only. ---- */
+.scene { grid-area: scene; position: relative; display: grid; align-items: end; justify-items: end; min-width: 0; pointer-events: none; }
+.poompBox { position: relative; width: var(--poomp-w); padding-top: var(--space-2); }
+.poomp { display: block; width: 100%; height: auto; transform-origin: 50% 100%; transition: transform var(--t-ui) var(--ease-out), opacity var(--t-fade) ease; }
+.wall { position: relative; display: block; width: 100%; height: auto; margin-top: -14%; }
+/* He stays where he is while a pop-up is open: the scrim dims him with the rest of the page. (He used to duck
+   behind the wall, which left three bricks and a sliver of brick and read as a glitch.) */
+@keyframes poomp-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-9%); } 100% { transform: translateY(0); } }
+@keyframes poomp-wince { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-4deg); } 65% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* One-off feedback, 320ms: a finished step, a miss. */
+  .poompBox[data-pose="happy"] .poomp { animation: poomp-hop var(--t-spring) var(--ease-out); }
+  .poompBox[data-pose="oops"] .poomp { animation: poomp-wince var(--t-spring) var(--ease-out); }
+}
+@media (prefers-reduced-motion: reduce) { .poomp { transition: none; } }
+
+/* The draft coin: a card like the ones on the coin board. */
+.card { position: relative; display: grid; gap: var(--space-1); width: var(--card-w); padding: var(--space-3); border-radius: var(--radius-tile); background: var(--tile); color: var(--tile-ink); rotate: -3deg; }
+/* A strip of tape, as if poomp stuck the card up himself. */
+.card::before { content: ""; position: absolute; top: calc(var(--space-3) * -1); left: 50%; width: 3.5rem; height: 1.25rem; margin-left: -1.75rem; border-radius: var(--radius-inner); background: var(--peach); border: var(--stroke) solid var(--outline); rotate: 5deg; }
+.cardPic { display: grid; place-items: center; aspect-ratio: 1; margin-bottom: var(--space-1); border-radius: var(--radius-inner); background: var(--soft); overflow: hidden; }
+.cardPic[data-empty] { border: var(--stroke) dashed color-mix(in srgb, var(--ink) 38%, transparent); background: transparent; }
+.cardPic img { width: 100%; height: 100%; object-fit: cover; }
+.cardName { font-family: var(--font-display); font-weight: 700; font-size: var(--step-body); line-height: 1.05; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardTicker { font-size: var(--step-small); font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cardName[data-empty], .cardTicker[data-empty] { color: var(--tile-muted); }
+.cardBar { margin-top: var(--space-1); }
+.cardBarEmpty { display: block; height: 0.5rem; margin-top: var(--space-1); border-radius: var(--radius-round); background: var(--soft); }
+@keyframes part-in { from { opacity: 0; transform: scale(0.9); } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* A part of the card arrives when its step gives it a value. */
+  .cardBar, .cardPic img { animation: part-in var(--t-spring) var(--ease-spring) backwards; }
+  .note { animation: fade-in var(--t-fade) ease backwards; }
+}
+
+/* ---- The action tile: chips for finished steps, one open question. ---- */
+.flow { grid-area: flow; display: grid; align-content: start; min-width: 0; }
+.steps { min-width: 0; }
+/* The open step: its buttons keep to the bottom edge, so a message arriving under a field does not move them. */
+.steps > section { grid-template-rows: auto minmax(0, 1fr) auto; }
+.stepBody { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.stepBody:focus-visible { outline: none; }
+.steps h3 { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+/* Room for a hint or a message is kept under a lone field, so neither moves the buttons. */
+.field > div:last-child { min-height: calc(var(--step-small) * 1.45); }
+.devFields .field > div:last-child { min-height: 0; }
+.optional { color: var(--tile-muted); font-size: var(--step-small); }
+.pictureRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.pictureButton { justify-self: start; }
+.thumb { width: 1.75rem; height: 1.75rem; margin-inline-start: calc(var(--space-1) * -1); border-radius: var(--radius-round); object-fit: cover; }
+.error { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--danger); font-size: var(--step-small); font-weight: 600; line-height: 1.45; max-width: none; }
+.error svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.1em; }
+.hint { color: var(--muted); font-size: var(--step-small); line-height: 1.45; max-width: none; }
+
+.pretendRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.pretendNote { color: var(--tile-muted); font-size: var(--step-small); line-height: 1.45; max-width: none; }
+/* The quiet line about pump.fun's first-block fee, with its own "?", under the dev buy fields. */
+.firstBlock { color: var(--muted); font-size: var(--step-small); line-height: 1.4; max-width: none; }
+.firstBlock button { margin-inline-start: var(--space-1); }
+.switchLine { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.lockRow { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-4); }
+.lock { display: block; width: var(--lock-w); height: auto; overflow: visible; }
+.lockBody { fill: var(--fee-creator); stroke: var(--outline); stroke-width: 5; transition: fill var(--t-fade) ease; }
+.lockShackle { fill: none; stroke: var(--outline); stroke-width: 9; stroke-linecap: round; transform: translateY(-14px) rotate(-18deg); transform-origin: 68px 58px; transition: transform var(--t-ui) var(--ease-out); }
+.lockEye { fill: var(--outline); stroke: var(--outline); stroke-width: 5; stroke-linecap: round; }
+.lock[data-locked] .lockBody { fill: var(--fee-burn); }
+.lock[data-locked] .lockShackle { transform: none; }
+@media (prefers-reduced-motion: reduce) { .lockShackle { transition: none; } }
+
+.devFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-2) var(--space-3); }
+.devAmount { grid-column: 1 / -1; }
+@media (prefers-reduced-motion: no-preference) { .devFields { animation: fade-in var(--t-fade) ease backwards; } }
+@media (min-width: 40rem) {
+  .devFields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .devAmount { grid-column: auto; }
+}
+
+.reviewLine { color: var(--tile-muted); font-size: var(--step-small); line-height: 1.45; max-width: 52ch; }
+.outcome { padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--mint-soft); color: var(--deep); font-size: var(--step-small); font-weight: 600; line-height: 1.4; max-width: none; }
+.outcome[data-tone="warning"] { background: var(--butter); }
+.found { margin-top: var(--space-3); padding-block: var(--space-1); }
+.outcome[data-tone="negative"] { background: var(--blush); color: var(--danger-light); }
+.outcome[data-tone="positive"] { background: var(--green); }
+
+/* Loading: the tile with soft bars where the question will be. */
+.skeleton { display: grid; gap: var(--space-4); padding: var(--space-5); border-radius: var(--radius-tile); background: var(--tile); }
+.skeleton span { height: var(--target); border-radius: var(--radius-round); background: var(--soft); }
+.skeleton span[data-size="short"] { width: 45%; }
+
+/* ---- The picture and description, behind "add a picture". ---- */
+.pictureForm { display: grid; gap: var(--space-4); }
+.pictureForm .field, .pictureForm > .field { display: grid; gap: var(--space-2); min-width: 0; }
+.pictureForm .field > div:last-child { min-height: 0; }
+.fileLabel { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.imageRow { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.imageSlot { flex: none; display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: var(--radius-tile); overflow: hidden; background: var(--tile); color: var(--muted); font-size: var(--step-small); }
+.imageSlot[data-empty] { background: transparent; border: var(--stroke) dashed color-mix(in srgb, var(--ink) 38%, transparent); }
+.imageSlot img { width: 100%; height: 100%; object-fit: cover; }
+.imageSide { display: grid; gap: var(--space-1); min-width: 0; }
+/* The browser's own file control is kept for the keyboard and screen readers but not drawn: the dashed tile and the
+   pill beside it are its labels, so a press on either opens the picker. Its focus ring is drawn on the pill. */
+.file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.imageSlot { cursor: pointer; }
+.filePill { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-4) 0 var(--space-3); border-radius: var(--radius-round); background: var(--soft); color: var(--soft-ink); font-size: var(--step-small); font-weight: 600; cursor: pointer; -webkit-user-select: none; user-select: none; transition: background-color var(--t-hover) ease, color var(--t-hover) ease, transform var(--t-spring) var(--ease-spring); }
+.filePill svg { width: 1.125rem; height: 1.125rem; }
+.filePill:has(+ .file:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .filePill:hover, .imageSlot:hover + .imageSide .filePill { background: var(--button); color: var(--button-ink); } }
+@media (prefers-reduced-motion: no-preference) { .filePill:active { transform: scale(var(--press)); } }
+@media (prefers-reduced-motion: reduce) { .filePill { transition: background-color var(--t-hover) ease, color var(--t-hover) ease; } }
+.fileName { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.fileLine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); font-size: var(--step-small); color: var(--muted); }
+.act { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); font-weight: 600; cursor: pointer; }
+.act[aria-disabled="true"] { color: var(--muted); cursor: progress; }
+
+/* ---- The review: exactly what will be signed, in a dialog. ---- */
+.reviewDialog { --dialog-w: 36rem; }
+.review { display: grid; gap: var(--space-4); }
+/* Wide: the coin and its split on the left, the answers on the right, so the whole review is one screen even on a
+   short laptop. */
+@media (min-width: 64rem) {
+  .reviewDialog { --dialog-w: 50rem; }
+  .review:has(> .sumCoin) { grid-template-columns: minmax(0, 7fr) minmax(0, 17fr); grid-template-areas: "coin kv" "bricks kv" "groups groups" "wallet wallet" "result result"; grid-template-rows: auto 1fr; column-gap: var(--space-6); }
+  .review > .sumCoin { grid-area: coin; }
+  .review > .bricks { grid-area: bricks; align-content: start; }
+  .review > .kv { grid-area: kv; }
+  .review > .groups { grid-area: groups; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .review > .walletRow { grid-area: wallet; }
+  .review > .resultSlot { grid-area: result; }
+  .reviewDialog .legend { display: grid; }
+  .review > .kv > .kvRow { grid-template-columns: 5.75rem minmax(0, 1fr); }
+}
+.bricks { display: grid; gap: var(--space-2); }
+/* The coin, then the split as a picture with its three figures. */
+.sumCoin { display: grid; gap: 0; }
+.sumName { max-width: none; font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.sumTicker { font-family: var(--font-text); font-weight: 600; font-size: var(--step-body); letter-spacing: 0; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; font-size: var(--step-small); line-height: 1.3; }
+.legend > div { display: inline-flex; align-items: center; gap: var(--space-2); }
+.legend > div::before { content: ""; flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-round); border: 1.5px solid var(--outline); background: var(--fee-burn); }
+.legend > div[data-part="holders"]::before { background: var(--fee-holders); }
+.legend > div[data-part="creator"]::before { background: var(--fee-creator); }
+.legend dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Rows: a quiet label, the answer beside it. No stripes: space tells the rows apart. */
+.kv { display: grid; gap: var(--space-3); margin: 0; }
+.kvRow { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: var(--space-3); align-items: baseline; }
+.kvRow dt { color: var(--muted); font-size: var(--step-small); }
+.kvRow dd { min-width: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Groups of numbers nobody typed: one tap opens each. */
+/* Closed, the groups sit side by side; an opened one takes the whole row under them. */
+.groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-2); }
+.group[open] { grid-column: 1 / -1; }
+.group { border-radius: var(--radius-inner); background: var(--tile); color: var(--tile-ink); }
+.groupHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--target); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); border-radius: var(--radius-inner); font-size: var(--step-small); font-weight: 600; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.groupHead::-webkit-details-marker { display: none; }
+.groupHead:focus-visible { border-radius: var(--radius-inner); outline-offset: -3px; }
+.groupMark { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-round); background: var(--soft); color: var(--soft-ink); transition: transform var(--t-disclose) var(--ease-out); }
+.groupMark svg { width: 1rem; height: 1rem; }
+.group[open] .groupMark { transform: rotate(45deg); }
+.groupBody { display: grid; gap: var(--space-3); padding: var(--space-1) var(--space-4) var(--space-4); }
+.fact dd { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--step-small); font-weight: 400; line-height: 1.45; }
+.fact svg { flex: none; width: 1.125rem; height: 1.125rem; margin-top: 0.1em; color: var(--doodle); }
+@media (prefers-reduced-motion: reduce) { .groupMark { transition: none; } }
+
+/* The preview's happy end: poomp, the coin as typed, one plain line. */
+.checked { display: grid; justify-items: center; gap: var(--space-3); text-align: center; }
+.checkedArt { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: var(--space-4); padding-top: var(--space-4); --card-w: 8.5rem; }
+.checkedBurst { position: absolute; left: 50%; top: 45%; }
+.checkedPoomp { width: clamp(6.5rem, 22vh, 10rem); height: auto; rotate: -4deg; transform-origin: 50% 100%; }
+.checkedCard { text-align: start; rotate: 4deg; }
+.checkedTitle { max-width: none; font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+.checkedTitle svg { display: inline-block; vertical-align: -0.2em; margin-inline-end: var(--space-2); width: 1.5rem; height: 1.5rem; padding: 0.1875rem; border-radius: var(--radius-round); background: var(--green); border: 2px solid var(--outline); stroke-width: 3; }
+.checkedLine { max-width: 46ch; color: var(--muted); font-size: var(--step-small); line-height: 1.45; }
+.checkedHand { max-width: none; color: var(--doodle); rotate: -2deg; }
+.checked .group { width: 100%; text-align: start; }
+@keyframes checked-hop { 0% { transform: translateY(18%) scale(0.92); opacity: 0; } 55% { transform: translateY(-10%); opacity: 1; } 100% { transform: none; } }
+@keyframes checked-card { from { opacity: 0; transform: translateY(var(--rise)) rotate(-8deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* One-off feedback for the end of the flow (480ms, the 500ms cap): he hops up, the card lands beside him. */
+  .checkedPoomp { animation: checked-hop var(--t-burst) var(--ease-out) backwards; }
+  .checkedCard { animation: checked-card var(--t-burst) var(--ease-out) var(--stagger-item) backwards; }
+  .checkedTitle, .checkedLine, .checkedHand { animation: fade-in var(--t-fade) ease calc(var(--stagger-item) * 2) backwards; }
+}
+.sub { display: block; color: var(--muted); font-size: var(--step-small); font-weight: 400; line-height: 1.4; max-width: none; }
+.unit { color: var(--muted); font-weight: 400; }
+.blank { color: var(--muted); font-weight: 400; }
+.address { font-size: var(--step-small); letter-spacing: -0.01em; }
+.warn { color: var(--warning-ink); font-weight: 600; }
+.walletRow { display: grid; gap: var(--space-2); }
+.walletLabel { font-weight: 600; }
+.footHint { flex: 1 1 14rem; align-self: center; color: var(--muted); font-size: var(--step-small); line-height: 1.4; max-width: none; }
+.footHint + * { flex: none; }
+.go[data-busy] { background: var(--soft); color: var(--muted); cursor: progress; }
+.resultSlot { display: grid; scroll-margin: var(--space-4); }
+
+/* Each result arrives by opacity alone. */
+.result { display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-radius: var(--radius-tile); background: var(--mint-soft); color: var(--deep); font-size: var(--step-small); line-height: 1.5; overflow-wrap: anywhere; transition: opacity var(--t-fade) var(--ease-out); }
+@starting-style { .result { opacity: 0; } }
+.result p { max-width: none; }
+.result[data-tone="warning"] { background: var(--butter); }
+.result[data-tone="negative"] { background: var(--blush); }
+.result[data-tone="positive"] { background: var(--green); }
+.resultTitle { font-size: var(--step-body); font-weight: 600; line-height: 1.3; }
+.result[data-tone="negative"] .resultTitle { color: var(--danger-light); }
+.result .resultList { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-5); list-style: disc; }
+.result ol.resultList { list-style: decimal; }
+.resultList li:has(.act) { display: grid; justify-items: start; }
+.receipt { display: grid; gap: var(--space-1); margin: 0; }
+.receipt dt { font-weight: 600; }
+.receipt dd { margin-bottom: var(--space-2); font-variant-numeric: tabular-nums; }
+.cost { display: grid; margin: 0; }
+.cost > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-1); }
+.cost dd { flex: none; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cost .costTotal { margin-top: var(--space-1); padding-top: var(--space-2); border-top: 2px solid var(--deep); font-weight: 600; }
+.resultActions { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
+
+/* ---- The draft coin as one slim row, under the question, where there is no room for the card (below 64rem). ---- */
+.strip { display: none; }
+.stripCard { align-items: center; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border-radius: var(--radius-round); background: color-mix(in srgb, var(--tile) 60%, transparent); color: var(--tile-ink); min-width: 0; }
+.stripPic { flex: none; display: grid; place-items: center; width: var(--target); height: var(--target); border-radius: var(--radius-round); background: var(--soft); overflow: hidden; }
+.stripPic img { width: 100%; height: 100%; object-fit: cover; }
+.stripWords { display: grid; min-width: 0; flex: 0 1 auto; }
+.stripWords p { max-width: none; }
+.stripBar { flex: 1 1 5rem; min-width: 4rem; }
+.stripBarEmpty { flex: 1 1 5rem; min-width: 4rem; height: 0.5rem; border-radius: var(--radius-round); background: var(--soft); }
+.wideOnly { display: none; }
+
+/* Two stickers in the far corner of a wide, tall screen, well clear of the form. */
+.sticker { display: none; position: absolute; }
+.stickerA { inset-inline-end: 4%; bottom: 7%; }
+.stickerB { inset-inline-end: 17%; bottom: 3%; }
+
+/* Confetti keeps to wide screens here: on a phone the card's margins are too thin and it landed on the sentence. */
+.confetti.confetti { display: none; }
+@media (min-width: 64rem) { .confetti.confetti { display: block; } }
+
+/* ---- Phones: every pixel of height is the question's. ---- */
+@media (max-width: 63.999rem) {
+  /* Below the two-column layout the scene is poomp alone, whole, in the same spot at every step; the draft coin
+     becomes the slim strip under the question. */
+  .scene .note, .scene .arrow, .scene .preview { display: none; }
+  .strip { display: flex; }
+  /* The dev buy's three fields need the room on a short phone. */
+  .layout:has(.devFields) .strip { display: none; }
+  /* Back on the left, the one action on the right, always on one row. */
+  .steps > section > div:last-child { flex-wrap: nowrap; }
+}
+@media (max-width: 39.999rem) {
+  .layout { gap: var(--space-3) var(--gutter); }
+  /* Once the first question is answered the sentence under the title has done its job. */
+  .layout:has([data-step]:not([hidden]):not([data-step="name"])) .lede { display: none; }
+  .body { --poomp-w: 4.5rem; }
+  .devFields { row-gap: var(--space-1); }
+  /* On a phone the line gives its place to the hint of the field being typed in, so the step is never taller than it was. */
+  .stepBody:has(.devFields :is(input, textarea):focus) .firstBlock { display: none; }
+  .steps { gap: var(--space-3); }
+  /* Chips keep their 44px height and lose their label to the eye (it is still read aloud), so more fit on a row. */
+  .steps > ul button { padding-inline: var(--space-3) var(--space-2); gap: var(--space-1); max-width: 9.5rem; }
+  .steps > ul button > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .steps > section { padding: var(--space-4); gap: var(--space-3); }
+  .stepBody { gap: var(--space-2); }
+  .kvRow { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .review { gap: var(--space-2); }
+  .kv { gap: var(--space-2); }
+  /* Three small tiles on one row; the opened one drops under them at full width. */
+  .groups { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
+  .group:not([open]) .groupHead { justify-content: center; padding-inline: var(--space-2); text-align: center; line-height: 1.2; text-wrap: balance; }
+  .group:not([open]) .groupMark { display: none; }
+  .reviewDialog .sub { line-height: 1.3; }
+  /* pump.fun's first-block fee is one line here: label, reading, note. Two lines would push the review into an inner scroll at 360 by 740. */
+  .firstBlockRow { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); }
+  .firstBlockRow dd { line-height: 1.2; }
+  .firstBlockRow .sub { display: inline; margin-inline-start: var(--space-2); }
+  .firstBlockMore { display: none; }
+  .checked .groups, .checked .group { grid-column: 1 / -1; }
+}
+
+/* ---- Tablets, upright: one centred column with room for the note. ---- */
+@media (min-width: 40rem) and (max-width: 63.999rem) {
+  .body { --poomp-w: 8rem; }
+  .layout { width: 100%; max-width: 44rem; margin-inline: auto; }
+}
+
+/* ---- Wide: two columns. The scene fills the left one under the title; the tile sits in the middle of the right one. ---- */
+@media (min-width: 64rem) {
+  .body { --poomp-w: clamp(8.5rem, min(19vw, 34vh), 18rem); --card-w: clamp(8.5rem, min(14vw, 27vh), 13.5rem); --lock-w: 5.5rem; }
+  .layout { grid-template: "intro flow" auto "scene flow" minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 7fr); column-gap: calc(var(--gutter) * 2); align-content: stretch; min-height: 100%; }
+  .intro { gap: var(--space-3); }
+  /* The scene fills the column under the title: it sits in the middle of it, level with the question. */
+  .scene { grid-template: "note arrow" auto "poomp card" auto / auto minmax(0, 1fr); align-content: center; justify-items: start; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-6); }
+  .note { grid-area: note; display: block; max-width: 15ch; padding-inline-start: var(--space-2); rotate: -2deg; color: var(--ink); }
+  .arrow { grid-area: arrow; display: block; width: 4.5rem; align-self: end; margin-bottom: var(--space-5); color: var(--doodle); }
+  .poompBox { grid-area: poomp; }
+  .preview { grid-area: card; display: grid; margin-bottom: var(--space-3); }
+  /* The tile is anchored: its top edge stays put at every step and only its bottom edge moves. Two rows are kept
+     for the chips from the start, and the chips sit on the tile, so nothing above the question ever shifts. */
+  .flow { align-self: start; margin-top: clamp(0rem, 10vh - 2.5rem, 5rem); }
+  .steps > ul, .steps > ul[data-empty] { display: flex; align-content: flex-end; min-height: calc(var(--target) * 2 + var(--space-2)); }
+  .wideOnly { display: inline; }
+  .sticker { display: inline-grid; }
+}
+/* A wide but short screen (1280x720): the scene keeps to what fits, nothing is stuck in the corner, and the tile
+   starts at the top with one row kept for the chips (the split, the tallest question, has two chips above it). */
+@media (min-width: 64rem) and (max-height: 47.999rem) {
+  .sticker { display: none; }
+  .flow { margin-top: 0; }
+  .steps > ul, .steps > ul[data-empty] { min-height: var(--target); }
+}
+/* A short phone has no room under the question for the draft strip. */
+@media (max-width: 63.999rem) and (max-height: 49.999rem) {
+  .strip { display: none; }
+  .steps { gap: var(--space-2); }
+  .steps > section { padding: var(--space-3); }
+}
+

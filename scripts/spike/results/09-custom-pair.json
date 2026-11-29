@@ -1,0 +1,540 @@
+{
+  "ammGlobalConfig": {
+    "creatorFeeConfigurable": true,
+    "maxConfigurableCreatorFeeBps": "300",
+    "coinCreatorFeeBasisPoints": "5"
+  },
+  "pumpGlobal": {
+    "creatorFeeConfigurable": true,
+    "max": "100",
+    "maxCurveDepth": 5
+  },
+  "quoteControl": {
+    "bounds": {
+      "0": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 167073,
+        "accounts": 20
+      },
+      "1": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 20
+      },
+      "29": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 20
+      },
+      "30": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 138571,
+        "accounts": 20
+      },
+      "100": {
+        "ok": true,
+        "storedCreatorFeeBps": "100",
+        "cu": 144571,
+        "accounts": 20
+      },
+      "101": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 20
+      },
+      "null": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 150573,
+        "accounts": 20
+      }
+    },
+    "create": {
+      "cu": 147580,
+      "accounts": 20,
+      "curve": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "1073000000000000",
+        "vQuote": "5799282620112",
+        "realToken": "793100000000000",
+        "realQuote": "0",
+        "complete": false,
+        "creator": "BZTS5r6V9pt7ambaxWvzjgAjT2yeuamnrhDmBrqWvUra",
+        "quoteMint": "DoGEV7LASBkQbibMc5k5vKnTZoMg423GpJ5QtJEGfm7R",
+        "creatorFeeBps": "100",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "0",
+        "protocolFeesUnswept": "0",
+        "depth": 0,
+        "initialVQuote": "5799282620112",
+        "marketCap": "5404736831418"
+      }
+    },
+    "buybackRecipientAtaExisted": false,
+    "buy": {
+      "cu": 111452,
+      "spent": "600000000000",
+      "intoCurve": "588523786169",
+      "creatorFee": "5885237862",
+      "protocolFeeLeftOnCurve": "2795487985",
+      "creatorFeeBpsOfNet": 100,
+      "totalFeeBpsOfNet": 195,
+      "feeView": {
+        "lp": 0,
+        "protocol": 95,
+        "creator": 30,
+        "cu": 3555
+      },
+      "curveLamportsUnchanged": true
+    },
+    "collect": {
+      "ok": true,
+      "cu": 128993,
+      "inboxQuote": "5885237862",
+      "inboxAccount": {
+        "exists": false,
+        "lamports": 0
+      }
+    },
+    "pdaBuy": {
+      "ok": true,
+      "cu": 102526,
+      "inboxLamportsChange": -1844400,
+      "inboxCoin": "879538793386",
+      "inboxQuoteLeft": "0"
+    },
+    "beforeGraduation": {
+      "marketCap": "6569224228864",
+      "vQuote": "6393579077062",
+      "realQuote": "594296456950"
+    },
+    "curveComplete": {
+      "dataLen": 206,
+      "lamports": 2324640,
+      "vToken": "279900000000000",
+      "vQuote": "22231619333273",
+      "realToken": "0",
+      "realQuote": "16432336713161",
+      "complete": true,
+      "creator": "BZTS5r6V9pt7ambaxWvzjgAjT2yeuamnrhDmBrqWvUra",
+      "quoteMint": "DoGEV7LASBkQbibMc5k5vKnTZoMg423GpJ5QtJEGfm7R",
+      "creatorFeeBps": "100",
+      "canEditCreatorFee": false,
+      "creatorFeeUnswept": "176614862560",
+      "protocolFeesUnswept": "86687547704",
+      "depth": 0,
+      "initialVQuote": "5799282620112",
+      "marketCap": "79427007264283"
+    },
+    "migrate": {
+      "ok": true,
+      "cu": 370668,
+      "crankerLamportsChange": -25271001,
+      "pool": "G3zi1fmP91nfk6fwXPxx6Ws1BpFW5cs8MJMvVkmF6VPc"
+    },
+    "pool": {
+      "base": "186293073709111",
+      "quoteVault": "14850159576084",
+      "virtualQuote": "3399850465953",
+      "effectiveQuote": "18250010042037",
+      "creatorFees": "0",
+      "protocolFees": "0",
+      "creatorFeeBps": "100",
+      "coinCreatorIsInbox": true,
+      "marketCap": "97963975142380"
+    },
+    "ammBuy": {
+      "ok": true,
+      "spent": "600000000000",
+      "creatorFeeAccrued": "5925925926",
+      "creatorFeeBpsOfSpend": 98.76,
+      "feeView": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 5,
+        "cu": 5953
+      },
+      "poolAfter": {
+        "base": "180434228321799",
+        "quoteVault": "15450011427936",
+        "virtualQuote": "3393776391878",
+        "effectiveQuote": "18843787819814",
+        "creatorFees": "5925925926",
+        "protocolFees": "148148149",
+        "creatorFeeBps": "100",
+        "coinCreatorIsInbox": true,
+        "marketCap": "104435771389265"
+      }
+    },
+    "ammFeeRoute": {
+      "ok": true,
+      "cu": 116281,
+      "inboxQuoteGain": "5925925926",
+      "poolCreatorFeesAfter": "0"
+    },
+    "pdaAmmBuy": {
+      "ok": true,
+      "cu": 80298,
+      "inboxCoin": "935563170827"
+    },
+    "addresses": {
+      "mint": "Ha5jkzWihbxKkG9iyWtHYJ1BSjUy7MLhoEd3BSrvDfFD",
+      "inbox": "BZTS5r6V9pt7ambaxWvzjgAjT2yeuamnrhDmBrqWvUra",
+      "pool": "G3zi1fmP91nfk6fwXPxx6Ws1BpFW5cs8MJMvVkmF6VPc"
+    }
+  },
+  "pumpCoinQuote_onCurve": {
+    "bounds": {
+      "0": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 141650,
+        "accounts": 21
+      },
+      "1": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 21
+      },
+      "29": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 21
+      },
+      "30": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 146148,
+        "accounts": 21
+      },
+      "100": {
+        "ok": true,
+        "storedCreatorFeeBps": "100",
+        "cu": 155148,
+        "accounts": 21
+      },
+      "101": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 21
+      },
+      "null": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 143150,
+        "accounts": 21
+      }
+    },
+    "create": {
+      "cu": 147648,
+      "accounts": 21,
+      "curve": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "1073000000000000",
+        "vQuote": "193710752652295",
+        "realToken": "793100000000000",
+        "realQuote": "0",
+        "complete": false,
+        "creator": "3z36zSjLDojzxsGBKUJJ4SuqCa66kX3RyJLKSk8kgFPX",
+        "quoteMint": "5dZfr8uVd91g98GFiCi3gNASXiUFSyoYaaGSTv6stMq9",
+        "creatorFeeBps": "100",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "0",
+        "protocolFeesUnswept": "0",
+        "depth": 1,
+        "initialVQuote": "193710752652295",
+        "marketCap": "180531922322735"
+      }
+    },
+    "buybackRecipientAtaExisted": false,
+    "buy": {
+      "cu": 98048,
+      "spent": "2657585138939",
+      "intoCurve": "2606753446727",
+      "creatorFee": "26067534468",
+      "protocolFeeLeftOnCurve": "12382078872",
+      "creatorFeeBpsOfNet": 100,
+      "totalFeeBpsOfNet": 195,
+      "feeView": {
+        "lp": 0,
+        "protocol": 95,
+        "creator": 30,
+        "cu": 3555
+      },
+      "curveLamportsUnchanged": true
+    },
+    "collect": {
+      "ok": true,
+      "cu": 100525,
+      "inboxQuote": "26067534468",
+      "inboxAccount": {
+        "exists": false,
+        "lamports": 0
+      }
+    },
+    "pdaBuy": {
+      "ok": true,
+      "cu": 93497,
+      "inboxLamportsChange": -1844400,
+      "inboxCoin": "137876915792",
+      "inboxQuoteLeft": "0"
+    },
+    "beforeGraduation": {
+      "marketCap": "185471731479826",
+      "vQuote": "196343075039156",
+      "realQuote": "2632322386861"
+    },
+    "curveComplete": {
+      "dataLen": 206,
+      "lamports": 2324640,
+      "vToken": "457408233605119",
+      "vQuote": "454411666265198",
+      "realToken": "177508233605119",
+      "realQuote": "260700913612903",
+      "complete": false,
+      "creator": "3z36zSjLDojzxsGBKUJJ4SuqCa66kX3RyJLKSk8kgFPX",
+      "quoteMint": "5dZfr8uVd91g98GFiCi3gNASXiUFSyoYaaGSTv6stMq9",
+      "creatorFeeBps": "100",
+      "canEditCreatorFee": false,
+      "creatorFeeUnswept": "2580941601665",
+      "protocolFeesUnswept": "1238329339666",
+      "depth": 1,
+      "initialVQuote": "193710752652295",
+      "marketCap": "993448811980704"
+    },
+    "quoteCoinA": {
+      "marketCapLamports": "49398530545",
+      "vQuote": "39876543209",
+      "vToken": "807241486106100"
+    }
+  },
+  "quoteCoinA_migrated": {
+    "traderHoldsA": "536382412855811",
+    "poolBase": "197859073250289",
+    "poolQuoteLamports": "71289383593",
+    "poolVirtualQuote": "17584505290"
+  },
+  "pumpCoinQuote_migrated": {
+    "bounds": {
+      "0": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 152290,
+        "accounts": 24
+      },
+      "1": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 24
+      },
+      "29": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 24
+      },
+      "30": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 156788,
+        "accounts": 24
+      },
+      "100": {
+        "ok": true,
+        "storedCreatorFeeBps": "100",
+        "cu": 153788,
+        "accounts": 24
+      },
+      "101": {
+        "ok": false,
+        "err": [
+          "Program log: AnchorError thrown in programs/pump/src/create_v2.rs:785. Error Code: CreatorFeeBpsOutOfRange. Error Number: 6078. Error Message: Creator fee basis points must be between the configured minimum (at least 1) and the configured maximum.",
+          "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x17be"
+        ],
+        "accounts": 24
+      },
+      "null": {
+        "ok": true,
+        "storedCreatorFeeBps": "30",
+        "cu": 149290,
+        "accounts": 24
+      }
+    },
+    "create": {
+      "cu": 146288,
+      "accounts": 24,
+      "curve": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "1073000000000000",
+        "vQuote": "34137323848644",
+        "realToken": "793100000000000",
+        "realQuote": "0",
+        "complete": false,
+        "creator": "7QRVv7VSw57mZExkuaqwNhRBEkow6UXXEdAoKPbwHiMe",
+        "quoteMint": "5dZfr8uVd91g98GFiCi3gNASXiUFSyoYaaGSTv6stMq9",
+        "creatorFeeBps": "100",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "0",
+        "protocolFeesUnswept": "0",
+        "depth": 1,
+        "initialVQuote": "34137323848644",
+        "marketCap": "31814840492678"
+      }
+    },
+    "buybackRecipientAtaExisted": true,
+    "buy": {
+      "cu": 83892,
+      "spent": "5363824128558",
+      "intoCurve": "5261230140811",
+      "creatorFee": "52612301409",
+      "protocolFeeLeftOnCurve": "24990843169",
+      "creatorFeeBpsOfNet": 100,
+      "totalFeeBpsOfNet": 195,
+      "feeView": {
+        "lp": 0,
+        "protocol": 95,
+        "creator": 30,
+        "cu": 3555
+      },
+      "curveLamportsUnchanged": true
+    },
+    "collect": {
+      "ok": true,
+      "cu": 132025,
+      "inboxQuote": "52612301409",
+      "inboxAccount": {
+        "exists": false,
+        "lamports": 0
+      }
+    },
+    "pdaBuy": {
+      "ok": true,
+      "cu": 93398,
+      "inboxLamportsChange": -1844400,
+      "inboxCoin": "1216186594926",
+      "inboxQuoteLeft": "0"
+    },
+    "beforeGraduation": {
+      "marketCap": "42488201023529",
+      "vQuote": "39450159974161",
+      "realQuote": "5312836125517"
+    },
+    "curveComplete": {
+      "dataLen": 206,
+      "lamports": 2324640,
+      "vToken": "279900000000000",
+      "vQuote": "130865839548401",
+      "realToken": "0",
+      "realQuote": "96728515699757",
+      "complete": true,
+      "creator": "7QRVv7VSw57mZExkuaqwNhRBEkow6UXXEdAoKPbwHiMe",
+      "quoteMint": "5dZfr8uVd91g98GFiCi3gNASXiUFSyoYaaGSTv6stMq9",
+      "creatorFeeBps": "100",
+      "canEditCreatorFee": false,
+      "creatorFeeUnswept": "1052762088012",
+      "protocolFeesUnswept": "525052834976",
+      "depth": 1,
+      "initialVQuote": "34137323848644",
+      "marketCap": "467544978736695"
+    },
+    "migrate": {
+      "ok": true,
+      "cu": 359201,
+      "crankerLamportsChange": -25375401,
+      "pool": "GuQknD8eQa8NxNkhuh8vW8WXt9CkYjq1pVRQmY3xp1Qu"
+    },
+    "pool": {
+      "base": "181052954454871",
+      "quoteVault": "90524309043477",
+      "virtualQuote": "20013129898280",
+      "effectiveQuote": "110537438941757",
+      "creatorFees": "0",
+      "protocolFees": "0",
+      "creatorFeeBps": "100",
+      "coinCreatorIsInbox": true,
+      "marketCap": "610525463528458"
+    },
+    "ammBuy": {
+      "ok": true,
+      "spent": "5363824128558",
+      "creatorFeeAccrued": "52976040776",
+      "creatorFeeBpsOfSpend": 98.76,
+      "feeView": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 5,
+        "cu": 5953
+      },
+      "poolAfter": {
+        "base": "172772672039653",
+        "quoteVault": "95886808771016",
+        "virtualQuote": "19958829456484",
+        "effectiveQuote": "115845638227500",
+        "creatorFees": "52976040776",
+        "protocolFees": "1324401020",
+        "creatorFeeBps": "100",
+        "coinCreatorIsInbox": true,
+        "marketCap": "670509038610645"
+      }
+    },
+    "ammFeeRoute": {
+      "ok": true,
+      "cu": 104092,
+      "inboxQuoteGain": "52976040776",
+      "poolCreatorFeesAfter": "0"
+    },
+    "pdaAmmBuy": {
+      "ok": true,
+      "cu": 69812,
+      "inboxCoin": "1294184640958"
+    },
+    "addresses": {
+      "mint": "8FbayNqQZ8JVWiS4DwSkhUJPZGzv4L2Qo7uFQGaYHknQ",
+      "inbox": "7QRVv7VSw57mZExkuaqwNhRBEkow6UXXEdAoKPbwHiMe",
+      "pool": "GuQknD8eQa8NxNkhuh8vW8WXt9CkYjq1pVRQmY3xp1Qu"
+    }
+  },
+  "exoticFeeViews": {
+    "curve": {
+      "lp": 0,
+      "protocol": 95,
+      "creator": 30,
+      "cu": 3555
+    },
+    "pool": {
+      "lp": 20,
+      "protocol": 5,
+      "creator": 5,
+      "cu": 5953
+    }
+  },
+  "WSOL": "So11111111111111111111111111111111111111112"
+}

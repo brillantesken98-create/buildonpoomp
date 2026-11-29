@@ -1,29 +1,39 @@
-.splitter { --thumb: 2.75rem; --bar: 3rem; display: grid; gap: var(--space-6); }
-.rows { display: grid; gap: var(--space-4); }
-.row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: var(--space-2) var(--space-4); }
-.label { font-weight: 500; }
-.value { min-width: 4ch; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
-.track { position: relative; grid-column: 1 / -1; height: var(--bar); background: var(--surface); overflow: hidden; }
-/* The brick is as long as the track and slides, so its length changes by transform alone. Its grip is drawn on its own
+/* The fee splitter: three fully round bricks in the three fee colours. Every value is a token from globals.css.
+   A brick is as long as its track and slides, so its length changes by transform alone; its grip is drawn on its own
    end (the native thumb is see-through), so brick and grip always move as one piece. */
-.fill { position: absolute; inset: 0; background: var(--accent); pointer-events: none; transform: translateX(calc((var(--p) - 1) * (100% - var(--thumb)))); }
-.fill::after { content: ""; position: absolute; right: var(--space-3); top: var(--space-3); bottom: var(--space-3); width: calc(var(--thumb) - var(--space-3) * 2); background: var(--accent-ink); }
+/* The track's 2px edge sits outside the control, so the bar is 4px taller than a target: the part a finger can
+   press is then the full 44px. */
+.splitter { --thumb: var(--target); --bar: calc(var(--target) + 4px); display: grid; gap: var(--space-3); min-width: 0; }
+.rows { display: grid; gap: var(--space-3); }
+.row { display: grid; gap: var(--space-1); min-width: 0; }
+.head { display: flex; align-items: center; gap: var(--space-2); min-height: 1.5rem; }
+.label { font-weight: 600; white-space: nowrap; }
+.figures { display: inline-flex; align-items: baseline; gap: var(--space-3); margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sol { color: var(--tile-muted, var(--muted)); font-size: var(--step-small); }
+.value { min-width: 4ch; text-align: right; font-weight: 600; }
+
+.track { position: relative; height: var(--bar); border-radius: var(--radius-round); background: var(--soft); border: 2px solid var(--line); overflow: hidden; }
+.track:has(.range:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.fill { position: absolute; inset: -2px; display: block; border-radius: var(--radius-round); background: var(--fee-burn); border: var(--stroke) solid var(--outline); pointer-events: none; transform: translateX(calc((var(--p) - 1) * (100% - var(--thumb)))); }
+.row[data-part="holders"] .fill { background: var(--fee-holders); }
+.row[data-part="creator"] .fill { background: var(--fee-creator); }
+/* The grip: a small round stud at the brick's end, where the thumb is. */
+.grip { position: absolute; top: 50%; right: calc((var(--thumb) - 0.875rem) / 2 - var(--stroke)); width: 0.875rem; height: 0.875rem; margin-top: -0.4375rem; border-radius: var(--radius-round); background: var(--paper); border: var(--stroke) solid var(--outline); }
 /* The brick being dragged follows the thumb with no easing; the two that shuffle over ease to their new lengths. */
 .row:not([data-live]) .fill { transition: transform var(--t-ui) var(--ease-out); }
-/* One hue on the share that burns, ink on holder rewards, the hue's dimmer step on the creator's share: the same on every screen. */
-.row[data-part="holders"] .fill { background: var(--ink); }
-.row[data-part="creator"] .fill { background: var(--accent-dim); }
 
 /* The real control sits on top of the brick; its thumb is the grip at the brick's end. */
-.range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: ew-resize; touch-action: pan-y; }
+.range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: ew-resize; touch-action: pan-y; border-radius: var(--radius-round); }
+.range:focus-visible { outline: none; }
 .range::-webkit-slider-runnable-track { height: var(--bar); background: transparent; }
 .range::-moz-range-track { height: var(--bar); background: transparent; }
-.range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: var(--thumb); height: var(--bar); border: 0; border-radius: 0; background: transparent; }
-.range::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--bar); border: 0; border-radius: 0; background: transparent; }
+.range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: var(--thumb); height: var(--bar); border: 0; border-radius: var(--radius-round); background: transparent; }
+.range::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--bar); border: 0; border-radius: var(--radius-round); background: transparent; }
 
-.outcome { display: grid; gap: var(--space-3); }
-.lede { font-weight: 500; }
-.list { display: grid; gap: var(--space-1); margin: 0; }
-.amount { display: inline-block; min-width: 5.5em; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* A brick let go wobbles once: the owner asked for it. One-off feedback, 320ms, pointer drops only (never per key press). */
+@keyframes brick-drop { 0% { transform: scale(1); } 35% { transform: scale(1.015, 0.86); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: no-preference) { .track[data-dropped] { animation: brick-drop var(--t-spring) var(--ease-spring); } }
+
+.note { color: var(--tile-muted, var(--muted)); font-size: var(--step-small); line-height: 1.45; max-width: none; }
 .go { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .row:not([data-live]) .fill, .row .fill { transition: none; } }

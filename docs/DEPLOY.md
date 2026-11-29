@@ -306,7 +306,7 @@ CONFIRM=yes npx tsx scripts/platform-init.ts table    # prints NEXT_PUBLIC_LOOKU
 
 Read the output of the plain `init` line by line before the `CONFIRM=yes` one. A wrong admin or guardian cannot be fixed by sending it again: the admin can only be changed by the admin, the guardian only by the guardian.
 
-About the lookup table: a launch with a dev buy fits in one transaction only with this table. Without it the site still works, but such a launch is two transactions and its price is shown as "at least". The table is made once per cluster and per program id. The deployer is its authority, which lets the deployer add addresses later but never change or remove one; on mainnet, freeze it. On the local validator the two steps together cost about 0.008 SOL.
+About the lookup table: with version 2 of the vault a launch fits in one transaction only with this table. Without it a launch with no dev buy is two transactions (the vault first, then the coin), and a launch with a dev buy does not fit at all: the site refuses it when it is priced, before any wallet opens. So the table is required for dev buys. The script above puts in the addresses every SOL launch uses, which is all this site launches; the site also accepts a table that holds the addresses a USDC launch uses as well (the union, which is what `scripts/dev-stack.sh` makes locally), and refuses a table that holds anything else. The table is made once per cluster and per program id. The deployer is its authority, which lets the deployer add addresses later but never change or remove one; on mainnet, freeze it. On the local validator the two steps together cost about 0.008 SOL.
 
 Write down three values for the next section: the **program id**, the **lookup table address**, and the **keeper's address**. Then give the keeper fee money: 2 devnet SOL is plenty (it warns below 0.05).
 
@@ -326,7 +326,7 @@ Render asks for every `sync: false` value **once**, on the screen where the blue
 |---|---|---|---|
 | `bop-web` | `NEXT_PUBLIC_RPC_URL` | no, it is public | A devnet RPC URL. It is compiled into the page and anyone can read it, so if it carries an API key, lock that key to `buildonpoomp.fun` at the provider. `https://api.devnet.solana.com` works for a first try and is rate limited. The site refuses a URL whose host name contains "mainnet" while the cluster is devnet. |
 | `bop-web` | `NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID` | no | The program id from 4.4. |
-| `bop-web` | `NEXT_PUBLIC_LOOKUP_TABLE` | no | The table address from 4.5. |
+| `bop-web` | `NEXT_PUBLIC_LOOKUP_TABLE` | no | The table address from 4.5. Required for launches with a dev buy: without it the site refuses them at pricing, and every other launch takes two transactions. |
 | `bop-web` | `NEXT_PUBLIC_LAUNCH_ENABLED` | no | `false` for now. Section 7 turns it on. |
 | `bop-web` | `METADATA_TRUSTED_PROXY_HOPS` | no | `0` for now. See 8.4. |
 | `bop-keeper` | `RPC_URL` | **yes** | A devnet RPC URL for the keeper. A separate key from the site's, never the public one from the page. |

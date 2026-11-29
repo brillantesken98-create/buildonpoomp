@@ -1,15 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { SiteHeader } from "@/components/SiteHeader";
-import { SiteFooter } from "@/components/SiteFooter";
-import { RevealScript } from "@/components/RevealScript";
-
-// Chillax 400, 500 and 600: the same files the @font-face rules in globals.css name, fetched early so text swaps once and soon.
-const FONT_FILES = [
-  "https://cdn.fontshare.com/wf/WSPWZKQM26GGKSLVGSP2CFUHUMS5BCYQ/UE3YJANJM3SE3IWT4TOMYQVMLCQ6GZGG/XESIRBQU62YFBC7YQZI6D2NT5CNZ4PPU.woff2",
-  "https://cdn.fontshare.com/wf/XASL35KKT35X3ACCBCOQKKABSR6AT3FX/6MU5BWUUPHCFUHM2F3E3QPQGKXCVBUOO/WZY5PMNTII6NKOB2TTIAX7QVAWMSY2DQ.woff2",
-  "https://cdn.fontshare.com/wf/2T24MWUOKZU65SZJ33GPRGNOKE4KPOBX/T6LIXZJIPB23UDPMTIKURYWSZLXZBJ3A/THF5L6EHVL4N4NNE3GYDZNZSHABL5CH5.woff2",
-];
+import { fontVariables } from "./fonts";
+import { HEAD_SCRIPT } from "@/components/shell/panels";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://buildonpoomp.fun"),
@@ -19,20 +11,20 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+// viewport-fit=cover lets the frame pad itself around a notch; the cream ground is also the browser's own colour.
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f1fbf2" };
+
+// The root: fonts, the before-paint script and the skip link. The one-page shell is app/(site)/layout.tsx;
+// /kit and the 404 are ordinary scrolling pages outside it.
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: "(function(d){d.classList.add('js');setTimeout(function(){if(!d.hasAttribute('data-app'))d.classList.remove('js')},5000)})(document.documentElement)" }} />
-        <link rel="preconnect" href="https://cdn.fontshare.com" crossOrigin="anonymous" />
-        {FONT_FILES.map((href) => <link key={href} rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href={href} />)}
+        <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
       <body>
         <a className="skip" href="#main">Skip to content</a>
-        <SiteHeader />
-        <main id="main">{children}</main>
-        <SiteFooter />
-        <RevealScript />
+        {children}
       </body>
     </html>
   );

@@ -47,6 +47,12 @@ if [ -n "${SPIKE_FIXTURES:-}" ]; then
 else
   echo "test bed: live clone from mainnet"
 fi
+# shellcheck source=lib/testbed.sh
+source "$HERE/lib/testbed.sh"
+# pump.fun's admin keys are replaced by a local test key and USDC / one
+# quote-control mint get a local mint authority: version 2's tests run
+# pump.fun's admin instructions and mint test quote tokens. Local validator only.
+[ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
 if solana cluster-version --url "$URL" >/dev/null 2>&1; then
   echo "something already answers on $URL: stop it first (this script resets its own ledger)" >&2
   exit 1
@@ -59,24 +65,36 @@ stop() {
   fi
 }
 trap stop EXIT
-nohup bash "$HERE/spike/start-validator.sh" > "$ROOT/.spike-validator.log" 2>&1 &
-for i in $(seq 1 120); do
-  if solana cluster-version --url "$URL" >/dev/null 2>&1; then break; fi
-  sleep 1
-  [ "$i" = 120 ] && { echo "validator did not start; see .spike-validator.log" >&2; exit 1; }
+
+# One fresh validator per group: tests/vault.test.ts (version 1's suite, which
+# initialises the platform itself and hands its roles away at the end) and the
+# version 2 files (which share a platform set up by tests/v2-helpers.ts).
+#   TEST_GROUPS="v1 v2"   which groups to run (default both)
+#   V2_FILES="a.test.ts b.test.ts"   limit the version 2 group
+run_group() {
+  local name="$1"; shift
+  echo "=== test group $name: $* ==="
+  nohup bash "$HERE/spike/start-validator.sh" > "$ROOT/.spike-validator.log" 2>&1 &
+  local i
+  for i in $(seq 1 120); do
+    if solana cluster-version --url "$URL" >/dev/null 2>&1; then break; fi
+    sleep 1
+    [ "$i" = 120 ] && { echo "validator did not start; see .spike-validator.log" >&2; exit 1; }
+  done
+  testbed_deploy_vault "$URL"
+  local rc=0
+  (cd "$ROOT/tests" && SPIKE_RPC="$URL" npx tsx --test --test-concurrency=1 "$@") || rc=$?
+  bash "$HERE/spike/stop-validator.sh" || true
+  sleep 3
+  rm -rf "${SPIKE_LEDGER:-$ROOT/.spike-ledger}"
+  return $rc
+}
+FAILED=0
+for g in ${TEST_GROUPS:-v1 v2}; do
+  case "$g" in
+    v1) run_group v1 vault.test.ts || FAILED=1 ;;
+    v2) # shellcheck disable=SC2086
+        run_group v2 ${V2_FILES:-$(cd "$ROOT/tests" && ls *.test.ts | grep -v '^vault.test.ts$' | tr '\n' ' ')} || FAILED=1 ;;
+  esac
 done
-
-# The solana CLI rejects keypair paths with spaces: run from .keys/ with bare names.
-cd "$ROOT/.keys"
-ADMIN="$(solana-keygen pubkey bop-admin.json)"
-solana airdrop 100 "$ADMIN" --url "$URL" --keypair bop-admin.json >/dev/null
-solana program deploy \
-  --url "$URL" \
-  --keypair bop-admin.json \
-  --fee-payer bop-admin.json \
-  --upgrade-authority bop-admin.json \
-  --program-id bop_vault-keypair.json \
-  "$ROOT/target/deploy/bop_vault.test.so"
-
-cd "$ROOT/tests"
-SPIKE_RPC="$URL" npm test
+exit $FAILED

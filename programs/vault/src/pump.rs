@@ -33,6 +33,28 @@ pub struct Curve {
     pub is_holder_reward: bool,
     /// None on layouts that predate the field.
     pub quote_mint: Option<Pubkey>,
+    /// Quote the curve has actually received (0 = nobody has traded yet).
+    pub real_quote_reserves: u64,
+    /// The coin's own creator rate (0 = fee schedule). 0 on older layouts.
+    pub creator_fee_bps: u64,
+    /// How many pump.fun coins deep the quote is (0 = SOL, USDC or a listed mint).
+    pub depth: u8,
+    /// The seed. 0 on layouts that predate the field.
+    pub initial_virtual_quote_reserves: u64,
+}
+
+impl Curve {
+    /// The creator-fee route still pays this inbox.
+    pub fn attached(&self, inbox: &Pubkey) -> bool {
+        self.creator == *inbox && !self.is_holder_reward
+    }
+}
+
+fn u64_or_zero(d: &[u8], o: usize) -> u64 {
+    d.get(o..o + 8)
+        .and_then(|s| <[u8; 8]>::try_from(s).ok())
+        .map(u64::from_le_bytes)
+        .unwrap_or(0)
 }
 
 fn u64_at(d: &[u8], o: usize) -> Result<u64> {
@@ -68,6 +90,10 @@ pub fn read_curve(ai: &AccountInfo) -> Result<Curve> {
         is_cashback_coin: d.get(82).is_some_and(|b| *b != 0),
         is_holder_reward: d.get(124).is_some_and(|b| *b != 0),
         quote_mint: pubkey_at(&d, 83),
+        real_quote_reserves: u64_at(&d, 32)?,
+        creator_fee_bps: u64_or_zero(&d, 115),
+        depth: d.get(141).copied().unwrap_or(0),
+        initial_virtual_quote_reserves: u64_or_zero(&d, 142),
     })
 }
 
@@ -302,6 +328,12 @@ pub struct Pool {
     pub pool_quote_token_account: Pubkey,
     /// Signed; 0 on layouts that predate the field.
     pub virtual_quote_reserves: i128,
+    /// Who PumpSwap pays the coin's creator fees to.
+    pub coin_creator: Pubkey,
+    /// The pool's own creator rate (0 = fee schedule).
+    pub creator_fee_bps: u64,
+    /// Creator fees waiting inside the pool.
+    pub creator_fees: u64,
 }
 
 /// Layout: 8 discriminator, pool_bump u8 @8, index u16 @9, creator @11,
@@ -324,6 +356,9 @@ pub fn read_pool(ai: &AccountInfo) -> Result<Pool> {
         pool_base_token_account: key(139)?,
         pool_quote_token_account: key(171)?,
         virtual_quote_reserves,
+        coin_creator: pubkey_at(&d, 211).unwrap_or_default(),
+        creator_fee_bps: u64_or_zero(&d, 261),
+        creator_fees: u64_or_zero(&d, 279),
     })
 }
 

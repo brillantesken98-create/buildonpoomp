@@ -1,0 +1,482 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { CLUSTER_NAME, PUMP_SITE_HAS_COIN, explorerName, explorerTx, pumpCoinUrl } from "@/components/coin/format";
+import { Poomp } from "@/components/Logo";
+import { Burst } from "@/components/decor/Burst";
+import { Button } from "@/components/ui/Button";
+import { Dialog, type DialogHandle } from "@/components/ui/Dialog";
+import { SplitBar } from "@/components/ui/SplitBar";
+import { Tag } from "@/components/ui/Tag";
+import { CheckIcon, LockIcon, PlusIcon } from "@/components/ui/icons";
+import { WalletControl } from "@/components/wallet/WalletControl";
+import {
+  BUYBACK_LIMITS, FIELD_LABEL, FIELD_ORDER, NOT_ENABLED_MESSAGE,
+  lockSchedule, megabytes, parseAmount, parseDays, percent, solAmount, solExact, unlockDates,
+  type Errors, type FieldKey, type FormValues, type Quote, type Stage,
+} from "@/lib/launch";
+import { isBusy, submitAction, type Status } from "@/lib/launch-status";
+import { readingShort, type FirstBlockView } from "@/lib/block0";
+import { short } from "@/lib/platform-shared";
+import { CoinPreview } from "./art";
+import { FIRST_BLOCK, PRETEND_WALLET } from "./copy";
+import s from "./launch.module.css";
+
+const STAGE_TEXT: Record<Stage, string> = {
+  message: "Waiting for your wallet. First it asks you to sign a message, not a transaction: it proves the picture and description come from this wallet. It costs nothing.",
+  upload: "Saving the picture and description.",
+  build: "Building the launch.",
+  sign: "Waiting for your wallet. This is the launch transaction: check it and approve it.",
+  send: "Sending the launch.",
+  confirm: "Sent. Waiting for the network to confirm it. Do not close this page.",
+  "vault-sign": "Waiting for your wallet. This is the first of two transactions: it makes the vault. Nothing is sent until both are signed.",
+  "create-sign": "Waiting for your wallet. This is the second transaction: it creates the coin and binds the vault to it. A wallet cannot preview it before the first one has landed.",
+  "vault-send": "Both signed. Sending the first transaction: the vault.",
+  "vault-confirm": "The vault's transaction is sent. Waiting for the network to confirm it. Do not close this page.",
+  "create-send": "The vault exists. Sending the second transaction: the coin.",
+  "create-confirm": "The coin's transaction is sent. Waiting for the network to confirm it. Do not close this page.",
+};
+const TX_NAME = { launch: "The launch transaction", "init-vault": "First transaction, the vault", create: "Second transaction, the coin" } as const;
+
+const Receipt = ({ rows }: { rows: [string, string][] }) => (
+  <dl className={s.receipt}>
+    {rows.map(([label, value]) => (
+      <div key={label}>
+        <dt>{label}</dt>
+        <dd>{value}</dd>
+      </div>
+    ))}
+  </dl>
+);
+const TxLink = ({ signature, children }: { signature: string; children: ReactNode }) => (
+  <a className={`link ${s.act}`} href={explorerTx(signature)} target="_blank" rel="noopener noreferrer">{children}<span className="sr-only"> (opens {explorerName} in a new tab)</span></a>
+);
+
+/** The price of a launch and exactly what the wallet will be asked to sign, shown before the wallet opens. */
+function QuoteBlock({ quote }: { quote: Quote }) {
+  const shortfall = quote.totalLamports - quote.balanceLamports;
+  const two = quote.transactions.length > 1;
+  return (
+    <div className={s.result} data-tone={quote.enough ? undefined : "negative"}>
+      <p className={s.resultTitle}>{quote.exact ? "What this launch takes from your wallet" : "This wallet cannot pay for this launch"}</p>
+      <dl className={s.cost}>
+        {quote.lines.map((line) => (
+          <div key={line.label}>
+            <dt>{line.label}{line.note ? <span className={s.sub}>{line.note}</span> : null}</dt>
+            <dd>{solExact(line.lamports)} <span className={s.unit}>SOL</span></dd>
+          </div>
+        ))}
+        <div className={s.costTotal}>
+          <dt>{quote.exact && !quote.secondUnpriced ? "Total" : "At least"}</dt>
+          <dd>{solExact(quote.totalLamports)} <span className={s.unit}>SOL</span></dd>
+        </div>
+        <div>
+          <dt>Your wallet holds</dt>
+          <dd>{solExact(quote.balanceLamports)} <span className={s.unit}>SOL</span></dd>
+        </div>
+      </dl>
+      {quote.exact && two ? (
+        <>
+          <p>
+            This launch is two transactions, and the total covers both. The first, which makes the vault, is priced by simulating it on {CLUSTER_NAME}. The second creates the coin. It cannot be simulated whole until the vault exists, so it is priced in parts: pump.fun&apos;s own step is simulated by itself
+            {!quote.devBuy ? "." : quote.secondUnpriced ? "." : ", and the accounts the dev buy opens are measured on this same launch with a one-letter name, which fits one transaction."}
+            {quote.secondUnpriced ? null : " It can move by a few lamports if pump.fun changes its fees before you sign."}
+          </p>
+          {quote.secondUnpriced ? (
+            <p>&quot;At least&quot; because the rent of the accounts the dev buy opens could not be measured that way, so it is not in the total. This page asks for {solExact(quote.marginLamports)} SOL more than the total before it lets you sign. If the wallet still cannot pay that rent, the second transaction fails as a whole, no coin is made, and everything in the vault can be taken back.</p>
+          ) : null}
+        </>
+      ) : quote.exact ? (
+        <p>The total is read from a simulation of the real transaction on {CLUSTER_NAME}, run a moment ago. It can move by a few lamports if pump.fun changes its fees before you sign.</p>
+      ) : (
+        <p>&quot;At least&quot; because pump.fun&apos;s own account rent can only be priced by simulating the launch, and a wallet has to hold enough to be simulated.</p>
+      )}
+      {quote.devBuy ? <p>The dev buy also needs 0.01 SOL spare in the wallet while it runs. The same instruction gives it straight back.</p> : null}
+      {!quote.exact ? (
+        <p className={s.resultTitle}>{shortfall > 0 ? `You are at least ${solExact(shortfall)} SOL short. ` : ""}Nothing was signed. Add SOL to the wallet and price it again for the exact figure.</p>
+      ) : null}
+      {!quote.enough && quote.exact ? (
+        <p className={s.resultTitle}>{shortfall > 0 ? `You are ${solExact(shortfall)} SOL short.` : quote.marginLamports > 0 ? `That leaves less than this page asks for on top of the total: the 0.01 SOL the dev buy needs spare, and ${solExact(quote.marginLamports)} SOL for the rent it could not price.` : "That leaves less than the 0.01 SOL the dev buy needs spare."} Nothing was signed. Add SOL to the wallet and price it again.</p>
+      ) : null}
+      {quote.transactions.length > 0 && quote.enough ? (
+        <>
+          <p className={s.resultTitle}>What your wallet will ask you to sign</p>
+          <ol className={s.resultList}>
+            <li>A message, not a transaction. It says this wallet is uploading this picture and description. It moves no money.</li>
+            {quote.transactions.map((t) => (
+              <li key={t.label}>
+                {TX_NAME[t.label]} ({t.bytes.toLocaleString("en-US")} bytes):
+                <ul className={s.resultList}>{t.does.map((line) => <li key={line}>{line}</li>)}</ul>
+              </li>
+            ))}
+          </ol>
+          {quote.devBuy ? (
+            <p>The dev buy is quoted at about {quote.devBuy.expectedTokens.toLocaleString("en-US", { maximumFractionDigits: 0 })} tokens before pump.fun&apos;s fee. It fails, and buys nothing, if it would get fewer than {quote.devBuy.minTokens.toLocaleString("en-US", { maximumFractionDigits: 0 })}.</p>
+          ) : null}
+          {quote.atomic ? null : (
+            <p>Two transactions, because this launch does not fit in one. Your wallet and the coin&apos;s key sign both before either is sent. The coin does not exist until the second one lands, and that one {quote.binding === "dev-buy" ? "creates the coin, makes the dev buy and binds the vault" : "creates the coin and binds the vault"} all at once or not at all, so nobody can buy in between. If the first lands and the second does not, no coin exists: you can send the second one again from this page, or close the vault and take back everything the launch put in it{quote.devBuy ? `, the ${solAmount(quote.devBuy.lamports / 1e9)} SOL included` : ""}.</p>
+          )}
+          <Receipt rows={[["The coin's address will be", quote.mint]]} />
+          <p>The key for that address was made in this browser a moment ago. It signs {quote.transactions.length > 1 ? "both transactions of the launch" : "the launch once"} and is then thrown away.</p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+const Blank = ({ children = "Not filled in" }: { children?: ReactNode }) => <span className={s.blank}>{children}</span>;
+
+function Row({ label, sub, children }: { label: string; sub?: ReactNode; children: ReactNode }) {
+  return (
+    <div className={s.kvRow}>
+      <dt>{label}</dt>
+      <dd>{children}{sub ? <span className={s.sub}>{sub}</span> : null}</dd>
+    </div>
+  );
+}
+
+/** A group of rows that opens on a tap. Open from the start whenever a wallet can sign: nothing signed is ever folded away. */
+function Group({ title, note, open, children }: { title: string; note?: string; open: boolean; children: ReactNode }) {
+  return (
+    <details className={s.group} open={open || undefined}>
+      <summary className={s.groupHead}>
+        <span>{title}</span>
+        <span className={s.groupMark} aria-hidden="true"><PlusIcon /></span>
+      </summary>
+      <div className={s.groupBody}>
+        {note ? <p className={s.sub}>{note}</p> : null}
+        <dl className={s.kv}>{children}</dl>
+      </div>
+    </details>
+  );
+}
+
+type DevBuyFacts = { sol: number; cliff: number; vest: number; dates: { cliff: string; vested: string } | null; payout: string; elsewhere: boolean };
+function devBuyFacts(values: FormValues, today: string, launcher: string | null): DevBuyFacts | null {
+  if (!values.devBuyOn) return null;
+  const cliff = parseDays(values.cliffDays);
+  const vest = parseDays(values.vestDays);
+  const payout = values.payoutWallet.trim();
+  return { sol: parseAmount(values.devSol), cliff, vest, dates: unlockDates(today, cliff, vest), payout, elsewhere: Boolean(launcher && payout && payout !== launcher) };
+}
+
+/**
+ * The preview's happy end: every rule passed, and nothing was signed. Poomp cheers, bricks fly once, the coin as
+ * typed is shown, and the list of what was checked waits behind one tap. Never shown for anything a network did.
+ */
+function Checked({ values, picture, facts }: { values: FormValues; picture: string | null; facts: string[] }) {
+  return (
+    <div className={s.checked}>
+      <div className={s.checkedArt} aria-hidden="true">
+        <span className={s.checkedBurst}><Burst fire={1} count={18} /></span>
+        <Poomp pose="happy" className={s.checkedPoomp} />
+        <CoinPreview className={s.checkedCard} picture={picture} name={values.name.trim()} symbol={values.symbol.trim()} split={values.split} locked={values.locked} />
+      </div>
+      <p className={s.checkedTitle}><CheckIcon />Every rule passes. Nothing was signed.</p>
+      <p className={s.checkedLine}>{NOT_ENABLED_MESSAGE} Nothing was sent anywhere.</p>
+      <p className={`hand ${s.checkedHand}`} aria-hidden="true">i checkd it. twise. is gud coin</p>
+      <Group title="what was checked" open={false}>
+        {facts.map((fact) => <div key={fact} className={s.fact}><dt className="sr-only">Checked</dt><dd><CheckIcon />{fact}</dd></div>)}
+      </Group>
+    </div>
+  );
+}
+
+type ResultProps = { status: Status; errors: Errors; onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void };
+
+/** What the launch button's last press came to. Never a success the network did not confirm. */
+export function Result({ status, errors, onFix, onRetry, onRefund }: ResultProps) {
+  if (status.kind === "invalid") {
+    const failing = FIELD_ORDER.filter((key) => errors[key]);
+    if (failing.length === 0) return <p className={s.result} data-tone="positive">All fixed. Press the button again.</p>;
+    return (
+      <div className={s.result} data-tone="negative">
+        <p className={s.resultTitle}>{failing.length === 1 ? "1 thing to fix first." : `${failing.length} things to fix first.`}</p>
+        <ul className={s.resultList}>
+          {failing.map((key) => (
+            <li key={key}><button type="button" className={`link ${s.act}`} onClick={() => onFix(key)}>{FIELD_LABEL[key]}</button><span>{errors[key]}</span></li>
+          ))}
+        </ul>
+        <p>Everything you typed is still there.</p>
+      </div>
+    );
+  }
+  if (status.kind === "needWallet") {
+    return (
+      <div className={s.result} data-tone="warning">
+        <p className={s.resultTitle}>Connect a wallet first.</p>
+        <p>The form passed every check. The launch is paid for and signed by a wallet, and none is connected. The button for that is just above.</p>
+      </div>
+    );
+  }
+  if (status.kind === "pricing") return <p className={s.result}>Pricing the launch: building the real transaction and simulating it. Your wallet stays closed.</p>;
+  if (status.kind === "quoted") return <QuoteBlock quote={status.quote} />;
+  if (status.kind === "submitting") return <p className={s.result}>{STAGE_TEXT[status.stage]}</p>;
+  if (status.kind === "unknown") {
+    return (
+      <div className={s.result} data-tone="warning">
+        <p className={s.resultTitle}>We do not know yet if the launch went through.</p>
+        <p>{status.reason}</p>
+        <Receipt rows={[["The coin's address, if it landed", status.mint], ["Signature", status.pending.signature]]} />
+        <p>Do not start another launch. If this one landed, a second one would make a second coin and cost you twice. The button below asks the network again; it prices nothing and signs nothing.</p>
+        <p className={s.resultActions}>
+          <TxLink signature={status.pending.signature}>Look for the transaction</TxLink>
+        </p>
+      </div>
+    );
+  }
+  if (status.kind === "failure") {
+    return (
+      <div className={s.result} data-tone="negative">
+        <p className={s.resultTitle}>{status.certain ? "The launch did not go through." : "We do not know if the launch went through."}</p>
+        <p>{status.reason}</p>
+        {status.detail ? <p className={s.blank}>{status.detail}</p> : null}
+        {status.certain
+          ? <p>No coin was created. The form is still filled in, so you can press the button to price it and try again.</p>
+          : <p>Look in your wallet&apos;s history or an explorer before trying again. If the transaction is there, the coin exists and a second launch would make a second coin.</p>}
+      </div>
+    );
+  }
+  if (status.kind === "partial") {
+    const done = status.done;
+    return (
+      <div className={s.result} data-tone={done?.what === "retry" ? "positive" : "warning"}>
+        <p className={s.resultTitle}>
+          {done ? (done.what === "retry" ? `Launched. The coin and its vault exist now, on ${CLUSTER_NAME}.` : "Undone. The vault is closed, and no coin was created.")
+            : status.restored ? "An earlier launch from this wallet stopped half way: its vault exists, the coin was not created."
+              : "Half done: the vault exists, the coin was not created."}
+        </p>
+        <Receipt rows={[
+          [done?.what === "retry" ? "Mint" : "The address the coin would have had", status.mint], ...(status.signature ? [["Vault signature", status.signature] as [string, string]] : []),
+          ...(done ? [[done.what === "retry" ? "Signature" : "Closing signature", done.signature] as [string, string]] : []),
+        ]} />
+        {done ? (
+          <p>{done.what === "retry" ? "The network confirmed it. The coin page fills in once our keeper has read the vault." : "The network confirmed it. What the launch put in the vault is back in your wallet. The network fees are not."}</p>
+        ) : status.restored ? (
+          <>
+            <p>{status.reason}</p>
+            <p>The coin&apos;s key lived only in the page that started that launch, and that page is gone, so the launch cannot be finished. Only this wallet can move what the vault holds. Closing the vault returns everything the launch put in it. The network fees already paid do not come back.</p>
+            <p className={s.resultActions}>
+              <button type="button" className={`link ${s.act}`} onClick={onRefund} aria-disabled={status.working ? true : undefined}>{status.working === "refund" ? "Closing, check your wallet" : "Close the vault and take it all back"}</button>
+            </p>
+          </>
+        ) : (
+          <>
+            <p>{status.reason}</p>
+            <p>The first transaction made the vault, and the second, which creates the coin, did not land. So there is no coin, the vault is bound to nothing, and it is holding what the launch put in it. Only this wallet can move that. Pick one. This box stays here while you edit the form. If you close this page, the launch can no longer be finished, because the coin&apos;s key lives only here: closing the vault is then the way to take everything back. If this browser lets this site store it, a note of the vault&apos;s address is kept here, and this form then shows that button again when you come back with this wallet. The vault&apos;s page has it too, once our keeper has read the vault.</p>
+            <p className={s.resultActions}>
+              <button type="button" className={`link ${s.act}`} onClick={onRetry} aria-disabled={status.working ? true : undefined}>{status.working === "retry" ? "Sending, check your wallet" : "Send the coin's transaction again"}</button>
+              <button type="button" className={`link ${s.act}`} onClick={onRefund} aria-disabled={status.working ? true : undefined}>{status.working === "refund" ? "Closing, check your wallet" : "Close the vault and take it all back"}</button>
+            </p>
+          </>
+        )}
+        <p className={s.resultActions}>
+          {done?.what === "retry" ? <Link className={`link ${s.act}`} href={`/coins/${status.mint}`}>Open the coin page</Link> : null}
+          {/* Not prefetched: the page does not exist until the keeper has read the vault, and an early copy of "nothing here" must not be what a later click shows. */}
+          {done ? null : <Link className={`link ${s.act}`} href={`/coins/${status.mint}`} prefetch={false}>Open the vault&apos;s page</Link>}
+          {status.signature ? <TxLink signature={status.signature}>See the vault&apos;s transaction</TxLink> : null}
+          {done ? <TxLink signature={done.signature}>{done.what === "retry" ? "See the coin's transaction" : "See the closing transaction"}</TxLink> : null}
+        </p>
+      </div>
+    );
+  }
+  if (status.kind === "success") {
+    return (
+      <div className={s.result} data-tone="positive">
+        <p className={s.resultTitle}>Launched. The coin and its vault exist now, on {CLUSTER_NAME}.</p>
+        <Receipt rows={[["Mint", status.mint], ["Signature", status.signature], ...(status.vaultSignature ? [["Vault signature", status.vaultSignature] as [string, string]] : [])]} />
+        <p>The network confirmed it. The coin page fills in once our keeper has read the vault, usually inside a minute.</p>
+        <p className={s.resultActions}>
+          <Link className={`link ${s.act}`} href={`/coins/${status.mint}`}>Open the coin page</Link>
+          {PUMP_SITE_HAS_COIN ? <a className={`link ${s.act}`} href={pumpCoinUrl(status.mint)} target="_blank" rel="noopener noreferrer">See it on pump.fun<span className="sr-only"> (opens in a new tab)</span></a> : null}
+          <TxLink signature={status.signature}>See the transaction</TxLink>
+        </p>
+      </div>
+    );
+  }
+  return null;
+}
+
+type Props = {
+  ref: Ref<DialogHandle>;
+  values: FormValues; errors: Errors; status: Status; today: string; enabled: boolean; ready: boolean;
+  /** The picked picture's local preview, for the coin card in the result. */
+  picture: string | null;
+  walletId: string; launcher: string | null;
+  /** pump.fun's first-block fee rate as last read (asked again when this dialog opens and every few seconds while it is open), or that it was not read. Never a guessed rate. */
+  firstBlock: FirstBlockView;
+  onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void; onClose: () => void;
+  /** Closes the review from its own "done" button. */
+  onDone: () => void;
+};
+
+/**
+ * The review: one screen that states the launch exactly as it will be signed, then the one button that can price it,
+ * sign it or (in the preview) check it, and that button's result. The only submit button of the form lives in here,
+ * so a wallet can never open without this list on screen. The numbers nobody typed (this site's buyback limits,
+ * pump.fun's fixed values) sit in groups: folded in the preview, where nothing is signed, and open whenever a
+ * wallet can sign.
+ */
+export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, onFix, onRetry, onRefund, onClose, onDone }: Props) {
+  const name = values.name.trim();
+  const symbol = values.symbol.trim();
+  const wallet = values.payoutWallet.trim();
+  const { split } = values;
+  const busy = isBusy(status);
+  const action = submitAction(status);
+  const priced = action === "sign";
+  const two = status.kind === "quoted" && status.quote.transactions.length > 1;
+  // A launch found again after a reload: its box takes the list's place until it is settled.
+  const restored = status.kind === "partial" && Boolean(status.restored);
+  const found = restored && status.kind === "partial" && !status.done;
+  const lockNote = values.locked ? "frozen by the lock" : "you can change it after launch";
+  const fee = status.kind === "quoted" ? status.quote.platformFeeBps : null;
+  const dev = devBuyFacts(values, today, launcher);
+  // The preview's result takes the list's place. "the list" brings the list back without losing the result.
+  const [listAgain, setListAgain] = useState(false);
+  const checked = status.kind === "preview" && !listAgain;
+  const [seen, setSeen] = useState(status.kind);
+  if (seen !== status.kind) {
+    setSeen(status.kind);
+    setListAgain(false);
+  }
+
+  // A new result is brought into view inside the dialog (its body is the one place that may scroll).
+  const result = useRef<HTMLDivElement>(null);
+  const stage = status.kind === "submitting" ? status.stage : "";
+  useEffect(() => {
+    if (status.kind !== "idle") result.current?.scrollIntoView({ block: "nearest" });
+  }, [status.kind, stage]);
+
+  const hint = !enabled
+    ? status.kind === "preview" ? "That was a check, not a launch. Close this to change anything." : "Launching is off in this preview, so this button checks the whole form and signs nothing."
+    : action === "settle-first"
+      ? restored ? "An earlier launch is half done. Close its vault with the button above first: it is holding what that launch put in it."
+        : "This launch is half done. Use one of the two buttons above first: the vault is holding what the launch put in it."
+      : action === "check"
+        ? "This asks the network whether the launch landed. It prices nothing and signs nothing."
+        : priced
+          ? two
+            ? "Pressing this opens your wallet three times: once for a message, then once for each of the two transactions. Nothing is sent until both are signed. You can still say no in the wallet."
+            : "Pressing this opens your wallet twice: once for a message, once for the transaction. You can still say no in the wallet."
+          : "First press: checks the form and works out the exact cost. Nothing is signed until you press again.";
+
+  return (
+    <Dialog
+      ref={ref} size="m" className={s.reviewDialog} onClose={onClose}
+      title={checked ? "checked. all gud" : found ? "an unfinished launch" : "the launch, exactly"}
+      lede={checked ? "this is a preview, so that is as far as it goes today." : found ? "found again after a reload. its vault is still waiting." : "read it. we know. read it anyway."}
+      footer={
+        <>
+          <p className={s.footHint} id="launch-go-hint">{hint}</p>
+          {status.kind === "preview" ? (
+            <>
+              <Button tone="ghost" onClick={() => setListAgain((was) => !was)}>{listAgain ? "the result" : "the list"}</Button>
+              <Button icon={<CheckIcon />} aria-describedby="launch-go-hint" onClick={onDone}>done</Button>
+            </>
+          ) : (
+            <Button type="submit" disabled={!ready} aria-disabled={busy || action === "settle-first" || undefined} aria-describedby="launch-go-hint" data-busy={busy ? "" : undefined} className={s.go}>
+              {status.kind === "pricing" ? "Pricing it"
+                : status.kind === "unknown" ? (status.checking ? "Asking the network" : "Check again")
+                  : busy ? "Waiting for your wallet"
+                    : !enabled ? "Check this launch"
+                      : action === "settle-first" ? (restored ? "Close its vault first" : "Finish or undo it first")
+                        : priced ? "Sign and launch" : "Price this launch"}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className={s.review}>
+        {checked || found ? null : (
+          <>
+            <div className={s.sumCoin}>
+              <p className={s.sumName}>{name ? name : <Blank />} <span className={s.sumTicker}>{symbol || <Blank>No ticker yet</Blank>}</span></p>
+              <p className={s.sub}>{values.image ? `Picture: ${values.image.name}, ${megabytes(values.image.size)}` : "No picture"}</p>
+            </div>
+            <div className={s.bricks}>
+              <SplitBar burnBps={split.buybackBurnBps} holdersBps={split.holderRewardsBps} creatorBps={split.creatorPayoutBps} locked={values.locked} size="l" />
+              <dl className={s.legend}>
+                <div data-part="burn"><dt>Buyback and burn</dt><dd>{percent(split.buybackBurnBps)}</dd></div>
+                <div data-part="holders"><dt>Holder rewards</dt><dd>{percent(split.holderRewardsBps)}</dd></div>
+                <div data-part="creator"><dt>Creator payout</dt><dd>{percent(split.creatorPayoutBps)}</dd></div>
+              </dl>
+            </div>
+            <dl className={s.kv}>
+              <Row label="Split" sub={`one split, the same on the bonding curve and after graduation. ${values.locked ? "nobody can change it, us included" : "you can change it after launch. with the lock off, the vault makes smaller buybacks"}`}>
+                {values.locked ? <Tag tone="green" icon={<LockIcon />}>Locked</Tag> : <Tag tone="butter">Not locked</Tag>}
+              </Row>
+              <Row label="Payout wallet" sub={!enabled && wallet === PRETEND_WALLET ? "a pretend address for this preview. nobody owns it" : undefined}>{wallet ? <span className={s.address}>{wallet}</span> : <Blank />}</Row>
+              <Row
+                label="Dev buy"
+                sub={dev ? (
+                  <>
+                    bought at launch, then locked{dev.dates ? <>. First unlock <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time>, fully unlocked <time dateTime={dev.dates.vested}>{dev.dates.vested}</time></> : null}
+                    {dev.elsewhere ? <strong className={s.warn}> Unlocks to the payout wallet, not the wallet that pays for it.</strong> : null}
+                  </>
+                ) : undefined}
+              >
+                {dev ? (Number.isFinite(dev.sol) && dev.sol > 0 ? <>{solAmount(dev.sol)} <span className={s.unit}>SOL</span></> : <Blank />) : "None"}
+              </Row>
+              <Row label="Platform fee" sub={fee !== null ? "of creator fees, taken before the split, read from the chain just now" : undefined}>{fee !== null ? percent(fee) : enabled ? "Read from the chain when you price it" : "Fee to confirm"}</Row>
+              {/* One line on a phone, with the note cut to its last word or two, so the review still fits a 360 by 740 screen. */}
+              <div className={`${s.kvRow} ${s.firstBlockRow}`}>
+                <dt>{FIRST_BLOCK.row}</dt>
+                <dd>
+                  <span data-first-block={firstBlock.state}>{firstBlock.state === "ok" ? readingShort(firstBlock) : <Blank>{readingShort(firstBlock)}</Blank>}</span>
+                  <span className={s.sub}>
+                    {firstBlock.state === "ok" && firstBlock.simulated ? `${FIRST_BLOCK.test}. ` : `${FIRST_BLOCK.whose}. `}
+                    {dev ? <><span className={s.firstBlockMore}>{FIRST_BLOCK.exemptWhat} </span>{FIRST_BLOCK.exempt}</> : <>{FIRST_BLOCK.none}<span className={s.firstBlockMore}> {FIRST_BLOCK.noneWhen}</span></>}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+
+            <div className={s.groups}>
+              {dev ? (
+                <Group title="dev buy lock" open={enabled}>
+                  {/* The vault releases the locked tokens to the creator payout wallet, whoever paid for them. */}
+                  <Row label="Unlocks to" sub={dev.elsewhere ? <strong className={s.warn}>the payout wallet, not the wallet that pays for it</strong> : "the creator payout wallet"}>
+                    {dev.payout ? <span className={s.address}>{dev.payout}</span> : <Blank />}
+                  </Row>
+                  <Row label="First unlock" sub={dev.dates ? `if the buy lands ${today.slice(0, 10)} (UTC)` : undefined}>
+                    {dev.dates ? <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time> : <Blank />}
+                  </Row>
+                  <Row label="Fully unlocked" sub={dev.dates ? lockSchedule(dev.cliff, dev.vest) : undefined}>
+                    {dev.dates ? <time dateTime={dev.dates.vested}>{dev.dates.vested}</time> : <Blank />}
+                  </Row>
+                </Group>
+              ) : null}
+              <Group
+                title="buyback limits" open={enabled}
+                note={`This site sets three limits on each buyback the vault makes: how much one may spend, how soon the next may follow, and how far the price may move while it buys.${values.locked ? "" : " With the lock off, the vault makes smaller buybacks, most of all after graduation, so one buyback can spend far less than the first limit. Locking lifts this."}`}
+              >
+                <Row label="Most one buyback spends" sub={values.locked ? lockNote : `an upper limit. ${lockNote}`}>{solExact(BUYBACK_LIMITS.maxSpendLamports)} <span className={s.unit}>SOL</span></Row>
+                <Row label="Shortest gap between buybacks" sub={lockNote}>{BUYBACK_LIMITS.minIntervalSeconds} <span className={s.unit}>seconds</span></Row>
+                <Row label="Buyback slippage limit" sub={values.locked ? "with the lock on it can be raised, never lowered" : "you can change it after launch"}>{percent(BUYBACK_LIMITS.maxSlippageBps)}</Row>
+              </Group>
+              <Group title="pump.fun's part" note="pump.fun fixes these for every coin. Launching here does not change them." open={enabled}>
+                <Row label="Supply" sub="6 decimals, both fixed by pump.fun">1,000,000,000</Row>
+                <Row label="pump.fun fees" sub="its creator fee is 0.30% on the bonding curve, paid in SOL">Unchanged</Row>
+              </Group>
+            </div>
+
+            {enabled ? (
+              <div className={s.walletRow}>
+                <p className={s.walletLabel} id={`${walletId}-label`}>Launching wallet</p>
+                <WalletControl variant="panel" id={walletId} />
+                <p className={s.sub}>{launcher ? `${short(launcher)} pays for the launch, signs it, and is the only wallet that can change unlocked rules later.` : "The wallet that pays for the launch and signs it. Connecting only shows this site its address."}</p>
+              </div>
+            ) : null}
+          </>
+        )}
+
+        <div ref={result} role="status" aria-live="polite" className={s.resultSlot}>
+          {status.kind === "preview"
+            ? (checked ? <Checked values={values} picture={picture} facts={status.facts} /> : <p className={s.result} data-tone="positive">Checked: every rule passes. Nothing was signed.</p>)
+            : <Result status={status} errors={errors} onFix={onFix} onRetry={onRetry} onRefund={onRefund} />}
+        </div>
+      </div>
+    </Dialog>
+  );
+}

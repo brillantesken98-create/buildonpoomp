@@ -15,11 +15,76 @@ export type BopVault = {
   },
   "instructions": [
     {
-      "name": "acceptAdmin",
+      "name": "abandonSamples",
       "docs": [
-        "Second step of an admin transfer: the proposed key proves it exists",
-        "and can sign."
+        "Guardian at any time; rewards authority after one extra period."
       ],
+      "discriminator": [
+        188,
+        123,
+        133,
+        184,
+        36,
+        213,
+        47,
+        104
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "The guardian, or the rewards authority after the grace."
+          ],
+          "signer": true
+        },
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "acceptAdmin",
       "discriminator": [
         112,
         42,
@@ -65,13 +130,11 @@ export type BopVault = {
     {
       "name": "activate",
       "docs": [
-        "Permissionless. Binds the vault to the coin pump.fun actually created:",
-        "the bonding curve must exist, its creator must be this vault's inbox,",
-        "and the coin must be a type the vault can serve (SOL-paired, Token-2022,",
-        "not mayhem, not cashback, not a pump.fun holder-reward coin). Nothing",
-        "is booked, bought or paid for a vault that is not active; interfaces",
-        "should list active vaults only. `collect`, `buyback_and_burn` and",
-        "`dev_buy` run the same check themselves on first use."
+        "Binds the vault to the coin pump.fun actually created (V2 spec 5.2).",
+        "The curve's seed must be inside [min_seed, max_seed]. Permissionless",
+        "for SOL and USDC coins; on a custom pair the vault authority must sign",
+        "(the range is its protection against a manipulated seed). Refused on a",
+        "vault with dev-token milestones (it binds through dev_buy)."
       ],
       "discriminator": [
         194,
@@ -198,16 +261,101 @@ export type BopVault = {
               ]
             }
           }
+        },
+        {
+          "name": "quoteMint"
+        },
+        {
+          "name": "quoteBondingCurve",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.quote_mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "authority",
+          "docs": [
+            "Custom pairs (quote kinds 2 and 3) only: the vault authority must sign,",
+            "because the seed range it passes is its own protection."
+          ],
+          "signer": true,
+          "optional": true
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "minSeed",
+          "type": "u64"
+        },
+        {
+          "name": "maxSeed",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "applyRewardsAuthority",
-      "docs": [
-        "Permissionless once the time lock has elapsed: the proposed rewards",
-        "authority replaces the current one."
-      ],
       "discriminator": [
         142,
         210,
@@ -246,27 +394,10 @@ export type BopVault = {
     {
       "name": "buybackAndBurn",
       "docs": [
-        "Permissionless crank: buys the coin on its pump.fun bonding curve with",
-        "lamports from the buyback bucket (the inbox PDA is the buyer) and burns",
-        "what was bought.",
-        "",
-        "Limits a hostile cranker cannot get around:",
-        "- `spend_lamports` <= bucket, <= the vault's per-call maximum,",
-        "<= the impact cap (a share of the curve's virtual quote reserves",
-        "derived from pump.fun's current non-LP fee, see constants.rs) and",
-        "below what would complete the curve (the vault never performs the",
-        "curve-completing buy, whose second leg trades at the future pool's",
-        "price);",
-        "- `spend_lamports` >= MIN_BUYBACK_FILL_BPS of the smallest of those",
-        "limits, so the interval cannot be consumed by a dust buy;",
-        "- at least `buyback_min_interval_secs` since the previous buyback;",
-        "- `min_tokens_out` >= the constant-product quote for that spend, net",
-        "of pump.fun's current trade fee, minus `buyback_max_slippage_bps`.",
-        "",
-        "The bucket is debited by exactly what the trade cost, never by more",
-        "than `spend_lamports`: rent pump.fun charges the buyer on top (first",
-        "trade, layout upgrades) is paid by the cranker out of a cushion it",
-        "lends for the duration of the instruction."
+        "Permissionless crank: buys the coin on its bonding curve with the",
+        "buyback bucket and burns what was bought. Bounds: bucket, per-call",
+        "maximum, impact cap (shrinks with the creator share in force), never",
+        "completes the curve, fill rule, interval, fee-aware min-out floor."
       ],
       "discriminator": [
         121,
@@ -398,8 +529,7 @@ export type BopVault = {
           "name": "pumpGlobal"
         },
         {
-          "name": "quoteMint",
-          "address": "So11111111111111111111111111111111111111112"
+          "name": "quoteMint"
         },
         {
           "name": "bondingCurve",
@@ -494,6 +624,9 @@ export type BopVault = {
         },
         {
           "name": "buybackFeeRecipient",
+          "docs": [
+            "account (token quote); pump.fun checks it."
+          ],
           "writable": true
         },
         {
@@ -508,8 +641,7 @@ export type BopVault = {
           "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
         },
         {
-          "name": "quoteTokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "quoteTokenProgram"
         },
         {
           "name": "associatedTokenProgram",
@@ -522,7 +654,7 @@ export type BopVault = {
       ],
       "args": [
         {
-          "name": "spendLamports",
+          "name": "spend",
           "type": "u64"
         },
         {
@@ -534,11 +666,7 @@ export type BopVault = {
     {
       "name": "buybackAndBurnAmm",
       "docs": [
-        "The buyback for a graduated coin: same crank, same limits, but the buy",
-        "happens on the coin's canonical PumpSwap pool. The inbox wraps the",
-        "spend into its wrapped-SOL account, buys with `buy_exact_quote_in_v2`,",
-        "burns the tokens and closes the wrapped-SOL account back into itself.",
-        "The impact cap is taken on the pool's effective quote reserves."
+        "The buyback for a graduated coin, on its canonical PumpSwap pool."
       ],
       "discriminator": [
         31,
@@ -669,13 +797,13 @@ export type BopVault = {
         {
           "name": "inboxQuoteAccount",
           "docs": [
-            "closed inside the instruction."
+            "SOL coin: wrapped SOL, created and closed inside the instruction.",
+            "Token quote: the account that holds the buckets."
           ],
           "writable": true
         },
         {
-          "name": "quoteMint",
-          "address": "So11111111111111111111111111111111111111112"
+          "name": "quoteMint"
         },
         {
           "name": "pool",
@@ -719,8 +847,7 @@ export type BopVault = {
           "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
         },
         {
-          "name": "quoteTokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "quoteTokenProgram"
         },
         {
           "name": "associatedTokenProgram",
@@ -733,7 +860,7 @@ export type BopVault = {
       ],
       "args": [
         {
-          "name": "spendLamports",
+          "name": "spend",
           "type": "u64"
         },
         {
@@ -745,8 +872,8 @@ export type BopVault = {
     {
       "name": "cancelDevBuy",
       "docs": [
-        "Vault authority only: take the dev-buy deposit back instead of buying.",
-        "After this no dev buy is possible for the vault."
+        "Vault authority only: take the deposit back instead of buying. Refused",
+        "on a vault with dev-token milestones."
       ],
       "discriminator": [
         201,
@@ -816,17 +943,172 @@ export type BopVault = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "authorityQuoteAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "quoteMint",
+          "optional": true
+        },
+        {
+          "name": "quoteTokenProgram",
+          "optional": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "cancelDevEpoch",
+      "docs": [
+        "Guardian only: unclaimed dev tokens go back to the pending pool."
+      ],
+      "discriminator": [
+        101,
+        72,
+        72,
+        221,
+        27,
+        22,
+        159,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "guardian",
+          "signer": true,
+          "relations": [
+            "platform"
+          ]
+        },
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "milestones",
+            "epoch"
+          ]
+        },
+        {
+          "name": "milestones",
+          "docs": [
+            "The cancelled tokens return to the pending amount of the epoch's milestone."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "epoch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  101,
+                  112,
+                  111,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "epoch.epoch_id",
+                "account": "rewardEpoch"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "relations": [
+            "epoch"
+          ]
         }
       ],
       "args": []
     },
     {
       "name": "cancelRewardsEpoch",
-      "docs": [
-        "Guardian only: cancels a rewards epoch (normally during its challenge",
-        "delay, before any claim is possible). Everything not yet claimed goes",
-        "back to the holder bucket and the epoch account is closed."
-      ],
       "discriminator": [
         74,
         148,
@@ -929,10 +1211,303 @@ export type BopVault = {
       "args": []
     },
     {
+      "name": "checkBinding",
+      "docs": [
+        "Permissionless. Marks the vault detached when pump.fun no longer pays",
+        "the coin's creator fees to the inbox: on the bonding curve, or (after",
+        "graduation, when the canonical pool is passed) on the PumpSwap pool."
+      ],
+      "discriminator": [
+        35,
+        106,
+        217,
+        134,
+        20,
+        39,
+        252,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bondingCurve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "checked in the handler), so a takeover made on the pool is seen too."
+          ],
+          "optional": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "claimDevTokens",
+      "discriminator": [
+        101,
+        76,
+        97,
+        16,
+        246,
+        132,
+        234,
+        21
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Pays for the holder's token account only when `create_if_missing`."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "epoch"
+          ]
+        },
+        {
+          "name": "inbox",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "devLockTokenAccount",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  108,
+                  111,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "epoch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  101,
+                  112,
+                  111,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "epoch.epoch_id",
+                "account": "rewardEpoch"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder"
+        },
+        {
+          "name": "holderTokenAccount",
+          "writable": true
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        },
+        {
+          "name": "associatedTokenProgram",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u32"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        },
+        {
+          "name": "createIfMissing",
+          "type": "bool"
+        }
+      ]
+    },
+    {
       "name": "claimReward",
       "docs": [
-        "Permissionless: anyone may submit a holder's proof, the lamports always",
-        "go to the holder named in the leaf."
+        "Permissionless, SOL coins: the lamports always go to the holder named",
+        "in the leaf."
       ],
       "discriminator": [
         149,
@@ -1053,12 +1628,166 @@ export type BopVault = {
       ]
     },
     {
+      "name": "claimRewardToken",
+      "docs": [
+        "Permissionless, token quotes: paid into the holder's associated token",
+        "account, which is created at the payer's cost only if asked."
+      ],
+      "discriminator": [
+        176,
+        116,
+        134,
+        32,
+        198,
+        128,
+        53,
+        38
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Pays for the holder's token account only when `create_if_missing`."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "epoch"
+          ]
+        },
+        {
+          "name": "inbox",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "writable": true
+        },
+        {
+          "name": "quoteMint"
+        },
+        {
+          "name": "epoch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  112,
+                  111,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "epoch.epoch_id",
+                "account": "rewardEpoch"
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder"
+        },
+        {
+          "name": "holderTokenAccount",
+          "writable": true
+        },
+        {
+          "name": "quoteTokenProgram"
+        },
+        {
+          "name": "associatedTokenProgram",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u32"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "proof",
+          "type": {
+            "vec": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        },
+        {
+          "name": "createIfMissing",
+          "type": "bool"
+        }
+      ]
+    },
+    {
       "name": "closeUnboundVault",
       "docs": [
-        "Vault authority only, and only for a vault that is not active and",
-        "CANNOT be activated (the coin was never created, or was created with",
-        "another creator or as an unsupported type). Returns everything on the",
-        "inbox (rent reserve, dev-buy deposit) and the vault account's rent."
+        "Vault authority only, for a vault that is not active and cannot be",
+        "activated. Returns what the launcher put in (rent reserve, deposit,",
+        "rent prepayment) and closes the milestones account. Once pump.fun has",
+        "created the coin nothing else leaves the inbox: creator fees that",
+        "reached it stay there. On a pump.fun-coin pair the quote coin's curve",
+        "account is mandatory."
       ],
       "discriminator": [
         244,
@@ -1196,6 +1925,123 @@ export type BopVault = {
           }
         },
         {
+          "name": "quoteMint"
+        },
+        {
+          "name": "quoteBondingCurve",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.quote_mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "milestones",
+          "docs": [
+            "Required when the vault has a milestone table; closed with the vault."
+          ],
+          "writable": true,
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "authorityQuoteAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "quoteTokenProgram",
+          "optional": true
+        },
+        {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
         }
@@ -1205,11 +2051,10 @@ export type BopVault = {
     {
       "name": "collect",
       "docs": [
-        "Permissionless. Invokes pump.fun's `sweep_creator_fee` and",
-        "`collect_creator_fee_v2` for the inbox, then books everything new on",
-        "the inbox into the buckets. After graduation the creator fees accrue",
-        "on the PumpSwap pool instead: use `collect_amm` (this instruction then",
-        "only picks up what was left on the curve and says so in its event)."
+        "Permissionless. pump.fun `sweep_creator_fee` + `collect_creator_fee_v2`",
+        "for the inbox (skipped when pump.fun has redirected the coin's creator",
+        "fees), then books everything new. The first collect that sees the curve",
+        "complete books under the bonding split and sets the graduation latch."
       ],
       "discriminator": [
         208,
@@ -1283,12 +2128,10 @@ export type BopVault = {
           "name": "pumpGlobal"
         },
         {
-          "name": "quoteMint",
-          "address": "So11111111111111111111111111111111111111112"
+          "name": "quoteMint"
         },
         {
-          "name": "quoteTokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "quoteTokenProgram"
         },
         {
           "name": "associatedTokenProgram",
@@ -1443,6 +2286,9 @@ export type BopVault = {
         },
         {
           "name": "inboxQuoteAccount",
+          "docs": [
+            "handler, it holds the buckets. SOL coin: unused, pump.fun checks it."
+          ],
           "writable": true
         },
         {
@@ -1458,11 +2304,9 @@ export type BopVault = {
     {
       "name": "collectAmm",
       "docs": [
-        "Permissionless, for a graduated coin: pulls the creator fees out of the",
-        "coin's canonical PumpSwap pool (`sweep_creator_fee`), moves them to",
-        "pump.fun's creator vault (`transfer_creator_fees_to_pump_v2`), collects",
-        "that vault into the inbox (`collect_creator_fee_v2`) and books the",
-        "result. One instruction, so a cranker cannot run half the route."
+        "Permissionless, after the latch: PumpSwap `sweep_creator_fee` +",
+        "`transfer_creator_fees_to_pump_v2` + pump.fun `collect_creator_fee_v2`,",
+        "then books under the graduated split."
       ],
       "discriminator": [
         108,
@@ -1530,8 +2374,7 @@ export type BopVault = {
           }
         },
         {
-          "name": "quoteMint",
-          "address": "So11111111111111111111111111111111111111112"
+          "name": "quoteMint"
         },
         {
           "name": "pool",
@@ -1705,8 +2548,7 @@ export type BopVault = {
           "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
         },
         {
-          "name": "quoteTokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "quoteTokenProgram"
         },
         {
           "name": "associatedTokenProgram",
@@ -1720,12 +2562,92 @@ export type BopVault = {
       "args": []
     },
     {
+      "name": "commitSamples",
+      "discriminator": [
+        128,
+        247,
+        93,
+        13,
+        100,
+        184,
+        186,
+        250
+      ],
+      "accounts": [
+        {
+          "name": "rewardsAuthority",
+          "signer": true,
+          "relations": [
+            "platform"
+          ]
+        },
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "periodSlots",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "devBuy",
       "docs": [
-        "Vault authority only, once. Spends the deposit taken at init_vault on",
-        "the curve with the inbox PDA as buyer (the coin's tax-exempt creator)",
-        "and moves the tokens into the dev-lock account. The lock clock starts",
-        "now. Put it in the launch transaction right after pump's create_v2."
+        "Vault authority only, once. Spends the deposit on the curve with the",
+        "inbox as buyer and locks the tokens. Binds the vault if it is not",
+        "bound; on a vault with dev-token milestones it must be the first trade",
+        "on the curve."
       ],
       "discriminator": [
         204,
@@ -1882,8 +2804,7 @@ export type BopVault = {
           "name": "pumpGlobal"
         },
         {
-          "name": "quoteMint",
-          "address": "So11111111111111111111111111111111111111112"
+          "name": "quoteMint"
         },
         {
           "name": "bondingCurve",
@@ -1988,8 +2909,7 @@ export type BopVault = {
           "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
         },
         {
-          "name": "quoteTokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "quoteTokenProgram"
         },
         {
           "name": "associatedTokenProgram",
@@ -1998,21 +2918,267 @@ export type BopVault = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "quoteBondingCurve",
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.quote_mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "milestones",
+          "docs": [
+            "Required when the vault has dev-token milestones."
+          ],
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
         }
       ],
       "args": [
         {
           "name": "minTokensOut",
           "type": "u64"
+        },
+        {
+          "name": "maxTokensOut",
+          "type": "u64"
+        },
+        {
+          "name": "minSeed",
+          "type": "u64"
+        },
+        {
+          "name": "maxSeed",
+          "type": "u64"
         }
       ]
     },
     {
-      "name": "expireRewardsEpoch",
+      "name": "expireDevEpoch",
       "docs": [
-        "Permissionless, after the epoch's expiry: unclaimed lamports go back to",
-        "the holder bucket and the epoch account's rent returns to its payer."
+        "Permissionless, after expiry: unclaimed dev tokens are burned."
       ],
+      "discriminator": [
+        144,
+        233,
+        215,
+        248,
+        104,
+        230,
+        143,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "epoch"
+          ]
+        },
+        {
+          "name": "inbox",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true
+        },
+        {
+          "name": "devLockTokenAccount",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  108,
+                  111,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "epoch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  101,
+                  112,
+                  111,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "epoch.epoch_id",
+                "account": "rewardEpoch"
+              }
+            ]
+          }
+        },
+        {
+          "name": "payer",
+          "writable": true,
+          "relations": [
+            "epoch"
+          ]
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "expireRewardsEpoch",
       "discriminator": [
         198,
         208,
@@ -2088,13 +3254,88 @@ export type BopVault = {
       "args": []
     },
     {
+      "name": "fireMilestone",
+      "docs": [
+        "Permissionless. Applies the confirmed milestone: reserve release and",
+        "dev-token release. One milestone per window."
+      ],
+      "discriminator": [
+        51,
+        156,
+        195,
+        225,
+        66,
+        57,
+        120,
+        14
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "milestones"
+          ]
+        },
+        {
+          "name": "milestones",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "initVault",
       "docs": [
-        "Creates the vault for a mint. The mint keypair must sign: only whoever",
-        "is launching the coin can choose its rules, and nobody can squat a",
-        "vault for somebody else's mint. Pre-funds the inbox with its rent",
-        "reserve (pump.fun's collect silently pays nothing into an account that",
-        "would stay below rent exemption) and takes the dev-buy deposit."
+        "Creates the vault for a mint. The mint keypair must sign, and pump.fun",
+        "must not have created the coin yet (a vault can never be made, or made",
+        "again, for a live coin). Takes the",
+        "inbox rent reserve, the dev-buy deposit (lamports or quote tokens) and,",
+        "on a custom pair, the rent prepayment. Remaining accounts: the team",
+        "wallets, in order."
       ],
       "discriminator": [
         77,
@@ -2185,6 +3426,140 @@ export type BopVault = {
           }
         },
         {
+          "name": "bondingCurve",
+          "docs": [
+            "yet: a vault is made before pump.fun creates the coin, never after."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "milestones",
+          "docs": [
+            "Created only when the launch has a milestone table."
+          ],
+          "writable": true,
+          "optional": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "quoteMint",
+          "docs": [
+            "(kind and contents are checked here and again at binding)."
+          ]
+        },
+        {
+          "name": "quoteTokenProgram",
+          "docs": [
+            "Token quote only."
+          ],
+          "optional": true
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "docs": [
+            "quote mint; address checked, created here."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "launcherQuoteAccount",
+          "docs": [
+            "program checks that the launcher may spend it."
+          ],
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "associatedTokenProgram",
+          "optional": true,
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
         }
@@ -2203,8 +3578,7 @@ export type BopVault = {
     {
       "name": "initializePlatform",
       "docs": [
-        "One-time setup. Only the program's upgrade authority may call it, so",
-        "nobody can front-run the deployer."
+        "One-time setup. Only the program's upgrade authority may call it."
       ],
       "discriminator": [
         119,
@@ -2267,19 +3641,20 @@ export type BopVault = {
       ]
     },
     {
-      "name": "payCreator",
+      "name": "latchGraduation",
       "docs": [
-        "Permissionless: pays the whole creator bucket to the stored wallet."
+        "Permissionless, no pump.fun call. Sets the graduation latch when the",
+        "coin is detached, or LATCH_FALLBACK_SECS after note_completion."
       ],
       "discriminator": [
-        243,
-        54,
-        64,
-        68,
-        128,
-        10,
-        179,
-        221
+        225,
+        0,
+        93,
+        142,
+        22,
+        193,
+        112,
+        188
       ],
       "accounts": [
         {
@@ -2307,7 +3682,6 @@ export type BopVault = {
         },
         {
           "name": "inbox",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -2329,12 +3703,345 @@ export type BopVault = {
           }
         },
         {
-          "name": "creatorWallet",
-          "writable": true
+          "name": "bondingCurve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
         },
         {
-          "name": "systemProgram",
-          "address": "11111111111111111111111111111111"
+          "name": "inboxQuoteAccount",
+          "optional": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "noteCompletion",
+      "docs": [
+        "Permissionless. Records that the curve is complete; starts the wait of",
+        "the fallback latch."
+      ],
+      "discriminator": [
+        120,
+        111,
+        143,
+        20,
+        117,
+        138,
+        159,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bondingCurve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "observeMarket",
+      "docs": [
+        "Permissionless reading of the coin's market cap (price x fixed supply).",
+        "Must be a top-level instruction and alone in its transaction apart from",
+        "compute budget instructions."
+      ],
+      "discriminator": [
+        165,
+        112,
+        165,
+        82,
+        197,
+        36,
+        150,
+        191
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "docs": [
+            "Read-only: readings never compete with collects and buybacks."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "milestones"
+          ]
+        },
+        {
+          "name": "milestones",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bondingCurve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "pool",
+          "optional": true
+        },
+        {
+          "name": "poolBaseTokenAccount",
+          "optional": true
+        },
+        {
+          "name": "poolQuoteTokenAccount",
+          "optional": true
         }
       ],
       "args": []
@@ -2428,18 +4135,319 @@ export type BopVault = {
         {
           "name": "systemProgram",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "quoteMint",
+          "optional": true
+        },
+        {
+          "name": "treasuryTokenAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "quoteTokenProgram",
+          "optional": true
         }
       ],
       "args": []
     },
     {
+      "name": "payTeamMember",
+      "docs": [
+        "Permissionless: pays everything owed to team member `index`."
+      ],
+      "discriminator": [
+        128,
+        198,
+        154,
+        52,
+        200,
+        217,
+        102,
+        13
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "inbox",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "memberWallet",
+          "writable": true
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "payer",
+          "docs": [
+            "Token quote: pays for the member's token account only when `create_if_missing`."
+          ],
+          "writable": true,
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "quoteMint",
+          "optional": true
+        },
+        {
+          "name": "memberTokenAccount",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "quoteTokenProgram",
+          "optional": true
+        },
+        {
+          "name": "associatedTokenProgram",
+          "optional": true,
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        }
+      ],
+      "args": [
+        {
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "name": "createIfMissing",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "postDevEpoch",
+      "discriminator": [
+        40,
+        186,
+        92,
+        238,
+        117,
+        107,
+        211,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "rewardsAuthority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "platform"
+          ]
+        },
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "milestones"
+          ]
+        },
+        {
+          "name": "milestones",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "epoch",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  101,
+                  112,
+                  111,
+                  99,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault"
+              },
+              {
+                "kind": "account",
+                "path": "vault.next_dev_epoch",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "merkleRoot",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "totalTokens",
+          "type": "u64"
+        },
+        {
+          "name": "numLeaves",
+          "type": "u32"
+        },
+        {
+          "name": "minLeafAmount",
+          "type": "u64"
+        },
+        {
+          "name": "claimWindowSecs",
+          "type": "i64"
+        },
+        {
+          "name": "commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "milestoneIndex",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "postRewardsEpoch",
       "docs": [
-        "Rewards authority only. Reserves `total_lamports` of the holder bucket",
-        "for a merkle tree of (index, holder, lamports) leaves. TRUST: the",
-        "program cannot verify the tree against token balances; it only",
-        "guarantees the epoch can never pay out more than `total_lamports`,",
-        "never pays a leaf twice and returns what is unclaimed at expiry."
+        "Rewards authority only. Reserves `total_amount` of the holder bucket",
+        "for a merkle tree of (index, holder, amount) leaves."
       ],
       "discriminator": [
         162,
@@ -2546,7 +4554,7 @@ export type BopVault = {
           }
         },
         {
-          "name": "totalLamports",
+          "name": "totalAmount",
           "type": "u64"
         },
         {
@@ -2556,6 +4564,19 @@ export type BopVault = {
         {
           "name": "claimWindowSecs",
           "type": "i64"
+        },
+        {
+          "name": "commitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "minLeafAmount",
+          "type": "u64"
         }
       ]
     },
@@ -2563,9 +4584,7 @@ export type BopVault = {
       "name": "raiseBuybackSlippage",
       "docs": [
         "Vault authority only, allowed on a locked vault too: RAISES the",
-        "buyback slippage tolerance (never lowers it, never above the hard cap).",
-        "This is the one knob that must stay movable, so that a pump.fun change",
-        "can never leave a locked buyback bucket unspendable."
+        "buyback slippage tolerance (never lowers it, never above the hard cap)."
       ],
       "discriminator": [
         151,
@@ -2619,8 +4638,8 @@ export type BopVault = {
     {
       "name": "releaseDevTokens",
       "docs": [
-        "Permissionless. Sends the vested, not yet released dev tokens to a",
-        "token account owned by the stored creator wallet."
+        "Permissionless. Sends the vested part of the creator portion of the",
+        "dev lock to a token account owned by the stored creator wallet."
       ],
       "discriminator": [
         55,
@@ -2719,11 +4738,215 @@ export type BopVault = {
       "args": []
     },
     {
-      "name": "setGuardian",
+      "name": "releaseReserve",
       "docs": [
-        "Guardian only: hands the guardian role to another key. The new key",
-        "must co-sign, so the role cannot be sent to an address nobody controls."
+        "Permissionless. Moves the whole reserve to the buyback bucket once the",
+        "deadline has passed or the vault is detached."
       ],
+      "discriminator": [
+        170,
+        102,
+        52,
+        144,
+        33,
+        176,
+        41,
+        60
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "revealSamples",
+      "discriminator": [
+        8,
+        141,
+        252,
+        99,
+        174,
+        70,
+        2,
+        192
+      ],
+      "accounts": [
+        {
+          "name": "rewardsAuthority",
+          "signer": true,
+          "relations": [
+            "platform"
+          ]
+        },
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "seed",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "rollSamples",
+      "discriminator": [
+        248,
+        187,
+        235,
+        201,
+        196,
+        66,
+        230,
+        81
+      ],
+      "accounts": [
+        {
+          "name": "rewardsAuthority",
+          "signer": true,
+          "relations": [
+            "platform"
+          ]
+        },
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "seed",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "nextCommitment",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "nextPeriodSlots",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "setGuardian",
       "discriminator": [
         147,
         243,
@@ -2771,10 +4994,104 @@ export type BopVault = {
       "args": []
     },
     {
+      "name": "sweepInboxLamports",
+      "docs": [
+        "Permissionless, token-quote vaults: lamports on the inbox above its",
+        "rent reserve and the rent prepayment belong to no bucket and go to the",
+        "platform treasury."
+      ],
+      "discriminator": [
+        94,
+        127,
+        112,
+        122,
+        6,
+        43,
+        208,
+        138
+      ],
+      "accounts": [
+        {
+          "name": "platform",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  116,
+                  102,
+                  111,
+                  114,
+                  109
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "inbox",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "treasury",
+          "writable": true
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "sync",
       "docs": [
-        "Permissionless. Books lamports that are already on the inbox (someone",
-        "ran pump.fun's collect directly, or sent SOL) without touching pump.fun."
+        "Permissionless. Books what is already in the vault without touching",
+        "pump.fun."
       ],
       "discriminator": [
         4,
@@ -2831,6 +5148,77 @@ export type BopVault = {
               }
             ]
           }
+        },
+        {
+          "name": "bondingCurve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
+        },
+        {
+          "name": "inboxQuoteAccount",
+          "optional": true
         }
       ],
       "args": []
@@ -2838,10 +5226,8 @@ export type BopVault = {
     {
       "name": "unwrapQuote",
       "docs": [
-        "Permissionless. Closes a wrapped-SOL token account owned by the inbox",
-        "into the inbox and books the lamports like any other income. Needed",
-        "when someone collects PumpSwap creator fees with",
-        "`collect_coin_creator_fee`, which pays wrapped SOL."
+        "Permissionless, SOL coins: closes a wrapped-SOL account owned by the",
+        "inbox into the inbox and books the lamports."
       ],
       "discriminator": [
         228,
@@ -2907,6 +5293,73 @@ export type BopVault = {
         {
           "name": "quoteTokenProgram",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "bondingCurve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  111,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  45,
+                  99,
+                  117,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                1,
+                86,
+                224,
+                246,
+                147,
+                102,
+                90,
+                207,
+                68,
+                219,
+                21,
+                104,
+                191,
+                23,
+                91,
+                170,
+                81,
+                137,
+                203,
+                151,
+                245,
+                210,
+                255,
+                59,
+                101,
+                93,
+                43,
+                182,
+                253,
+                109,
+                24,
+                176
+              ]
+            }
+          }
         }
       ],
       "args": []
@@ -2914,11 +5367,9 @@ export type BopVault = {
     {
       "name": "updatePlatform",
       "docs": [
-        "Admin-only. The fee can move only within the hard cap and only affects",
-        "vaults created afterwards. A new admin is only PROPOSED here (see",
-        "accept_admin) and so is a new rewards authority (see",
-        "apply_rewards_authority, time-locked). The guardian cannot be changed",
-        "by the admin at all."
+        "Admin only. Fee within the hard cap and only for vaults created",
+        "afterwards; admin and rewards authority are only proposed here; which",
+        "quote kinds new vaults may use."
       ],
       "discriminator": [
         46,
@@ -2974,9 +5425,8 @@ export type BopVault = {
     {
       "name": "updateRules",
       "docs": [
-        "Vault authority only, and only while the vault is not locked. Passing",
-        "`lock = true` makes this the last change ever. The platform fee and the",
-        "dev lock schedule are not part of the rules and can never change."
+        "Vault authority only, and only while the vault is not locked.",
+        "Remaining accounts: the team wallets, in order."
       ],
       "discriminator": [
         9,
@@ -3033,9 +5483,6 @@ export type BopVault = {
     },
     {
       "name": "vetoRewardsAuthority",
-      "docs": [
-        "Guardian only: drops a pending rewards-authority change."
-      ],
       "discriminator": [
         239,
         66,
@@ -3080,6 +5527,19 @@ export type BopVault = {
     }
   ],
   "accounts": [
+    {
+      "name": "milestones",
+      "discriminator": [
+        151,
+        111,
+        187,
+        203,
+        80,
+        227,
+        12,
+        222
+      ]
+    },
     {
       "name": "platform",
       "discriminator": [
@@ -3135,16 +5595,16 @@ export type BopVault = {
       ]
     },
     {
-      "name": "creatorPaid",
+      "name": "completionNoted",
       "discriminator": [
-        110,
-        132,
-        111,
-        208,
-        170,
-        45,
-        93,
-        98
+        64,
+        150,
+        141,
+        26,
+        63,
+        204,
+        250,
+        163
       ]
     },
     {
@@ -3174,6 +5634,58 @@ export type BopVault = {
       ]
     },
     {
+      "name": "devEpochCancelled",
+      "discriminator": [
+        18,
+        170,
+        177,
+        110,
+        178,
+        157,
+        161,
+        199
+      ]
+    },
+    {
+      "name": "devEpochExpired",
+      "discriminator": [
+        48,
+        183,
+        93,
+        47,
+        219,
+        214,
+        209,
+        69
+      ]
+    },
+    {
+      "name": "devEpochPosted",
+      "discriminator": [
+        65,
+        161,
+        158,
+        58,
+        242,
+        100,
+        35,
+        166
+      ]
+    },
+    {
+      "name": "devTokensClaimed",
+      "discriminator": [
+        7,
+        93,
+        3,
+        128,
+        135,
+        130,
+        132,
+        71
+      ]
+    },
+    {
       "name": "devTokensReleased",
       "discriminator": [
         183,
@@ -3197,6 +5709,97 @@ export type BopVault = {
         178,
         254,
         8
+      ]
+    },
+    {
+      "name": "graduated",
+      "discriminator": [
+        51,
+        241,
+        66,
+        50,
+        140,
+        245,
+        156,
+        192
+      ]
+    },
+    {
+      "name": "inboxLamportsSwept",
+      "discriminator": [
+        196,
+        160,
+        208,
+        195,
+        17,
+        128,
+        186,
+        201
+      ]
+    },
+    {
+      "name": "marketObserved",
+      "discriminator": [
+        170,
+        90,
+        103,
+        217,
+        153,
+        55,
+        234,
+        182
+      ]
+    },
+    {
+      "name": "milestoneArmed",
+      "discriminator": [
+        21,
+        248,
+        71,
+        29,
+        44,
+        105,
+        184,
+        191
+      ]
+    },
+    {
+      "name": "milestoneConfirmed",
+      "discriminator": [
+        141,
+        115,
+        143,
+        61,
+        58,
+        58,
+        46,
+        110
+      ]
+    },
+    {
+      "name": "milestoneDisarmed",
+      "discriminator": [
+        6,
+        125,
+        40,
+        3,
+        251,
+        36,
+        222,
+        247
+      ]
+    },
+    {
+      "name": "milestoneFired",
+      "discriminator": [
+        245,
+        242,
+        32,
+        125,
+        162,
+        225,
+        119,
+        196
       ]
     },
     {
@@ -3236,6 +5839,32 @@ export type BopVault = {
         4,
         133,
         128
+      ]
+    },
+    {
+      "name": "rentRefunded",
+      "discriminator": [
+        72,
+        130,
+        167,
+        162,
+        237,
+        58,
+        97,
+        203
+      ]
+    },
+    {
+      "name": "reserveReleased",
+      "discriminator": [
+        155,
+        224,
+        78,
+        183,
+        56,
+        98,
+        13,
+        147
       ]
     },
     {
@@ -3304,6 +5933,58 @@ export type BopVault = {
       ]
     },
     {
+      "name": "samplesAbandoned",
+      "discriminator": [
+        213,
+        93,
+        250,
+        14,
+        162,
+        204,
+        142,
+        67
+      ]
+    },
+    {
+      "name": "samplesCommitted",
+      "discriminator": [
+        36,
+        134,
+        206,
+        97,
+        95,
+        42,
+        235,
+        47
+      ]
+    },
+    {
+      "name": "samplesRevealed",
+      "discriminator": [
+        73,
+        198,
+        155,
+        169,
+        145,
+        179,
+        178,
+        133
+      ]
+    },
+    {
+      "name": "teamMemberPaid",
+      "discriminator": [
+        241,
+        195,
+        40,
+        88,
+        235,
+        166,
+        98,
+        9
+      ]
+    },
+    {
       "name": "vaultActivated",
       "discriminator": [
         76,
@@ -3327,6 +6008,19 @@ export type BopVault = {
         118,
         249,
         215
+      ]
+    },
+    {
+      "name": "vaultDetached",
+      "discriminator": [
+        195,
+        242,
+        21,
+        82,
+        68,
+        251,
+        14,
+        10
       ]
     },
     {
@@ -3643,6 +6337,211 @@ export type BopVault = {
       "code": 6059,
       "name": "leafBelowMinimum",
       "msg": "Leaf is below the epoch's minimum payable amount"
+    },
+    {
+      "code": 6060,
+      "name": "quoteKindDisabled",
+      "msg": "This quote kind is switched off for new vaults"
+    },
+    {
+      "code": 6061,
+      "name": "quoteMintMismatch",
+      "msg": "The coin's quote differs from the one declared at init"
+    },
+    {
+      "code": 6062,
+      "name": "quoteNotSol",
+      "msg": "Only for SOL-quoted vaults"
+    },
+    {
+      "code": 6063,
+      "name": "milestonesNotAllowedForQuote",
+      "msg": "Milestones and a reserve share are not available on a custom pair"
+    },
+    {
+      "code": 6064,
+      "name": "seedOutOfRange",
+      "msg": "The curve's seed is outside the range the launcher signed"
+    },
+    {
+      "code": 6065,
+      "name": "graduationNotLatched",
+      "msg": "The curve is complete: send collect (or latch_graduation) first"
+    },
+    {
+      "code": 6066,
+      "name": "notGraduated",
+      "msg": "The vault has not latched graduation"
+    },
+    {
+      "code": 6067,
+      "name": "completionNotNoted",
+      "msg": "Completion was not noted or the curve is not complete"
+    },
+    {
+      "code": 6068,
+      "name": "latchTooEarly",
+      "msg": "The fallback latch must wait after note_completion"
+    },
+    {
+      "code": 6069,
+      "name": "invalidTeam",
+      "msg": "Invalid team list"
+    },
+    {
+      "code": 6070,
+      "name": "teamSlotOwed",
+      "msg": "A team slot with money owed cannot change wallet"
+    },
+    {
+      "code": 6071,
+      "name": "recipientAccountMissing",
+      "msg": "The recipient's token account does not exist"
+    },
+    {
+      "code": 6072,
+      "name": "invalidMilestones",
+      "msg": "Invalid milestone table"
+    },
+    {
+      "code": 6073,
+      "name": "milestoneBelowFloor",
+      "msg": "First milestone is below twice the seed"
+    },
+    {
+      "code": 6074,
+      "name": "devMilestoneBelowGraduation",
+      "msg": "A dev-token milestone is below 1.5x the graduation market cap"
+    },
+    {
+      "code": 6075,
+      "name": "marketUnavailable",
+      "msg": "No market to read (curve complete, pool missing)"
+    },
+    {
+      "code": 6076,
+      "name": "observeNotAlone",
+      "msg": "observe_market must be top level and alone in its transaction"
+    },
+    {
+      "code": 6077,
+      "name": "milestoneNotReady",
+      "msg": "No confirmed milestone window"
+    },
+    {
+      "code": 6078,
+      "name": "reserveNotReleasable",
+      "msg": "The reserve can be released only after the deadline or on a detached vault"
+    },
+    {
+      "code": 6079,
+      "name": "invalidReserveDeadline",
+      "msg": "Invalid reserve deadline"
+    },
+    {
+      "code": 6080,
+      "name": "sampleCommitmentOpen",
+      "msg": "A sampling period is already open"
+    },
+    {
+      "code": 6081,
+      "name": "noSampleCommitment",
+      "msg": "No sampling period is open"
+    },
+    {
+      "code": 6082,
+      "name": "samplePeriodNotOver",
+      "msg": "The sampling period is not over"
+    },
+    {
+      "code": 6083,
+      "name": "invalidSampleSeed",
+      "msg": "The seed does not match the commitment"
+    },
+    {
+      "code": 6084,
+      "name": "abandonTooEarly",
+      "msg": "The rewards authority must wait before abandoning"
+    },
+    {
+      "code": 6085,
+      "name": "invalidMinEligibleBalance",
+      "msg": "Invalid minimum eligible balance"
+    },
+    {
+      "code": 6086,
+      "name": "devBuyRequired",
+      "msg": "A vault with dev-token milestones binds only through dev_buy"
+    },
+    {
+      "code": 6087,
+      "name": "devBuyNotFirst",
+      "msg": "The dev buy must be the first trade on the curve"
+    },
+    {
+      "code": 6088,
+      "name": "devBuyAboveMax",
+      "msg": "The dev buy bought more than max_tokens_out"
+    },
+    {
+      "code": 6089,
+      "name": "devEpochAbovePending",
+      "msg": "More than the fired milestones released"
+    },
+    {
+      "code": 6090,
+      "name": "devLeafBelowMinimum",
+      "msg": "Leaf below the epoch's minimum"
+    },
+    {
+      "code": 6091,
+      "name": "devLockUnderfunded",
+      "msg": "The dev lock account holds less than it owes"
+    },
+    {
+      "code": 6092,
+      "name": "invalidLoyaltyParams",
+      "msg": "Invalid loyalty settings"
+    },
+    {
+      "code": 6093,
+      "name": "wrongQuoteAccount",
+      "msg": "Not the vault's quote account"
+    },
+    {
+      "code": 6094,
+      "name": "wrongEpochAsset",
+      "msg": "The epoch is for a different asset"
+    },
+    {
+      "code": 6095,
+      "name": "alreadyGraduated",
+      "msg": "The vault already latched graduation"
+    },
+    {
+      "code": 6096,
+      "name": "nothingToSweep",
+      "msg": "Nothing to sweep"
+    },
+    {
+      "code": 6097,
+      "name": "coinAlreadyCreated",
+      "msg": "pump.fun already created this coin: a vault is made before the coin, never after"
+    },
+    {
+      "code": 6098,
+      "name": "quoteCurveRequired",
+      "msg": "The quote coin's bonding curve account is required for this vault"
+    },
+    {
+      "code": 6099,
+      "name": "samplesNotRevealed",
+      "msg": "A loyalty-weighted epoch needs at least one revealed sampling period"
+    },
+    {
+      "code": 6100,
+      "name": "devEpochAboveTranche",
+      "msg": "The epoch names a milestone that released no dev tokens, or more than its tranche"
     }
   ],
   "types": [
@@ -3656,7 +6555,7 @@ export type BopVault = {
             "type": "pubkey"
           },
           {
-            "name": "lamportsSpent",
+            "name": "quoteSpent",
             "type": "u64"
           },
           {
@@ -3672,28 +6571,29 @@ export type BopVault = {
             "type": "u64"
           },
           {
-            "name": "buybackLamportsLeft",
+            "name": "buybackLeft",
             "type": "u64"
           },
           {
             "name": "rentPaidByCranker",
-            "docs": [
-              "Rent pump.fun charged on top of the spend; paid by the cranker."
-            ],
             "type": "u64"
           },
           {
             "name": "onAmm",
-            "docs": [
-              "false = pump.fun bonding curve, true = PumpSwap pool."
-            ],
             "type": "bool"
+          },
+          {
+            "name": "impactCapCentiBps",
+            "docs": [
+              "Impact cap applied, in hundredths of a basis point of the reserves."
+            ],
+            "type": "u64"
           }
         ]
       }
     },
     {
-      "name": "creatorPaid",
+      "name": "completionNoted",
       "type": {
         "kind": "struct",
         "fields": [
@@ -3702,12 +6602,8 @@ export type BopVault = {
             "type": "pubkey"
           },
           {
-            "name": "creatorWallet",
-            "type": "pubkey"
-          },
-          {
-            "name": "amount",
-            "type": "u64"
+            "name": "at",
+            "type": "i64"
           }
         ]
       }
@@ -3722,7 +6618,7 @@ export type BopVault = {
             "type": "pubkey"
           },
           {
-            "name": "refundedLamports",
+            "name": "refunded",
             "type": "u64"
           }
         ]
@@ -3738,11 +6634,19 @@ export type BopVault = {
             "type": "pubkey"
           },
           {
-            "name": "lamportsSpent",
+            "name": "quoteSpent",
             "type": "u64"
           },
           {
             "name": "tokensLocked",
+            "type": "u64"
+          },
+          {
+            "name": "holderAllocTokens",
+            "type": "u64"
+          },
+          {
+            "name": "creatorPortionTokens",
             "type": "u64"
           },
           {
@@ -3756,6 +6660,148 @@ export type BopVault = {
           {
             "name": "vestingSecs",
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "devEpochCancelled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "epochId",
+            "type": "u64"
+          },
+          {
+            "name": "claimed",
+            "type": "u64"
+          },
+          {
+            "name": "returnedToPending",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "devEpochExpired",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "epochId",
+            "type": "u64"
+          },
+          {
+            "name": "claimed",
+            "type": "u64"
+          },
+          {
+            "name": "burned",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "devEpochPosted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "epoch",
+            "type": "pubkey"
+          },
+          {
+            "name": "epochId",
+            "type": "u64"
+          },
+          {
+            "name": "merkleRoot",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "totalTokens",
+            "type": "u64"
+          },
+          {
+            "name": "numLeaves",
+            "type": "u32"
+          },
+          {
+            "name": "claimStart",
+            "type": "i64"
+          },
+          {
+            "name": "expiresAt",
+            "type": "i64"
+          },
+          {
+            "name": "minLeafAmount",
+            "type": "u64"
+          },
+          {
+            "name": "commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "weighting",
+            "type": "u8"
+          },
+          {
+            "name": "milestoneIndex",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "devTokensClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "epochId",
+            "type": "u64"
+          },
+          {
+            "name": "index",
+            "type": "u32"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
           }
         ]
       }
@@ -3798,10 +6844,11 @@ export type BopVault = {
             "type": "pubkey"
           },
           {
+            "name": "quoteMint",
+            "type": "pubkey"
+          },
+          {
             "name": "amount",
-            "docs": [
-              "Lamports newly allocated by this call."
-            ],
             "type": "u64"
           },
           {
@@ -3821,34 +6868,95 @@ export type BopVault = {
             "type": "u64"
           },
           {
-            "name": "dust",
+            "name": "toReserve",
+            "type": "u64"
+          },
+          {
+            "name": "reserveToBuyback",
             "docs": [
-              "Rounding remainder left unallocated; it is included in the next call."
+              "Part of the reserve share that went straight to the buyback bucket",
+              "(fired milestones, deadline passed or vault detached). Included in",
+              "neither to_buyback nor to_reserve."
             ],
             "type": "u64"
           },
           {
-            "name": "viaPumpCpi",
+            "name": "dust",
+            "type": "u64"
+          },
+          {
+            "name": "phase",
             "docs": [
-              "True when pump.fun's sweep + collect were invoked by this call."
+              "0 = bonding split, 1 = graduated split."
             ],
+            "type": "u8"
+          },
+          {
+            "name": "pumpCalled",
+            "type": "bool"
+          },
+          {
+            "name": "viaPumpCpi",
             "type": "bool"
           },
           {
             "name": "viaAmmCpi",
-            "docs": [
-              "True when this call also pulled the PumpSwap pool's creator fees",
-              "(collect_amm)."
-            ],
             "type": "bool"
           },
           {
             "name": "curveComplete",
-            "docs": [
-              "`collect` only: the bonding curve is complete, so new creator fees now",
-              "accrue on the PumpSwap pool and need `collect_amm`."
-            ],
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "graduated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "graduatedAt",
+            "type": "i64"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          },
+          {
+            "name": "via",
+            "docs": [
+              "0 = collect, 1 = fallback (latch_graduation)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "bookedUnderBondingSplit",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "inboxLamportsSwept",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "treasury",
+            "type": "pubkey"
+          },
+          {
+            "name": "lamports",
+            "type": "u64"
           }
         ]
       }
@@ -3869,16 +6977,21 @@ export type BopVault = {
           {
             "name": "maxPlatformFeeBps",
             "docs": [
-              "The highest platform fee the launcher accepts. init_vault fails if the",
-              "fee in force is above it, so an admin change between quote and send",
-              "cannot be locked into the vault."
+              "The highest platform fee the launcher accepts."
             ],
             "type": "u16"
           },
           {
-            "name": "devBuyLamports",
+            "name": "quoteKind",
             "docs": [
-              "Lamports the launcher deposits for the locked dev buy (0 = none)."
+              "0 SOL, 1 USDC, 2 quote-control mint, 3 pump.fun coin."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "devBuyAmount",
+            "docs": [
+              "Quote units the launcher deposits for the locked dev buy (0 = none)."
             ],
             "type": "u64"
           },
@@ -3888,6 +7001,23 @@ export type BopVault = {
           },
           {
             "name": "devVestingSecs",
+            "type": "i64"
+          },
+          {
+            "name": "milestones",
+            "docs": [
+              "0..=8; must be empty for quote kinds 2 and 3."
+            ],
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "milestoneArgs"
+                }
+              }
+            }
+          },
+          {
+            "name": "milestoneConfirmSecs",
             "type": "i64"
           }
         ]
@@ -3930,6 +7060,416 @@ export type BopVault = {
       }
     },
     {
+      "name": "marketObserved",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          },
+          {
+            "name": "ts",
+            "type": "i64"
+          },
+          {
+            "name": "marketCap",
+            "type": "u64"
+          },
+          {
+            "name": "depth",
+            "type": "u64"
+          },
+          {
+            "name": "onPool",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestone",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "threshold",
+            "docs": [
+              "Market cap in quote units (price x fixed 1e15 supply)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "reserveReleaseBps",
+            "docs": [
+              "F4: share of ALL reserve fees, cumulative."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "devReleaseBps",
+            "docs": [
+              "F5: share of dev_locked_tokens, at most 2_500."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "firedAt",
+            "docs": [
+              "0 = not fired."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "firedSlot",
+            "type": "u64"
+          },
+          {
+            "name": "windowStartSlotAtFire",
+            "type": "u64"
+          },
+          {
+            "name": "goodAtFire",
+            "type": "u16"
+          },
+          {
+            "name": "badAtFire",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestoneArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "threshold",
+            "type": "u64"
+          },
+          {
+            "name": "reserveReleaseBps",
+            "type": "u16"
+          },
+          {
+            "name": "devReleaseBps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestoneArmed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          },
+          {
+            "name": "threshold",
+            "type": "u64"
+          },
+          {
+            "name": "windowStartTs",
+            "type": "i64"
+          },
+          {
+            "name": "windowStartSlot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestoneConfirmed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          },
+          {
+            "name": "good",
+            "type": "u16"
+          },
+          {
+            "name": "bad",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestoneDisarmed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          },
+          {
+            "name": "reason",
+            "docs": [
+              "0 = more than 10% of intervals had a reading below, 1 = unwatched,",
+              "2 = no reading within one interval of the window's end."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "good",
+            "type": "u16"
+          },
+          {
+            "name": "bad",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestoneFired",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          },
+          {
+            "name": "threshold",
+            "type": "u64"
+          },
+          {
+            "name": "windowStartTs",
+            "type": "i64"
+          },
+          {
+            "name": "windowStartSlot",
+            "type": "u64"
+          },
+          {
+            "name": "good",
+            "type": "u16"
+          },
+          {
+            "name": "bad",
+            "type": "u16"
+          },
+          {
+            "name": "firedAt",
+            "type": "i64"
+          },
+          {
+            "name": "reserveReleased",
+            "type": "u64"
+          },
+          {
+            "name": "devTokensReleased",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "milestones",
+      "docs": [
+        "Milestone table (immutable) and trigger state. PDA: [\"milestones\", mint]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "count",
+            "type": "u8"
+          },
+          {
+            "name": "next",
+            "docs": [
+              "Index of the first milestone not fired."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "confirmSecs",
+            "type": "i64"
+          },
+          {
+            "name": "intervals",
+            "docs": [
+              "N = confirm_secs / INTERVAL_SECS."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "windowOpen",
+            "type": "bool"
+          },
+          {
+            "name": "ready",
+            "docs": [
+              "Window confirmed, waiting for fire_milestone."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "windowStartTs",
+            "type": "i64"
+          },
+          {
+            "name": "windowStartSlot",
+            "type": "u64"
+          },
+          {
+            "name": "good",
+            "type": "u16"
+          },
+          {
+            "name": "bad",
+            "type": "u16"
+          },
+          {
+            "name": "curIdx",
+            "type": "u16"
+          },
+          {
+            "name": "curBad",
+            "type": "bool"
+          },
+          {
+            "name": "curFirstOkSlot",
+            "docs": [
+              "0 = no reading at or above the threshold yet in this interval."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "curLastOkSlot",
+            "type": "u64"
+          },
+          {
+            "name": "curMin",
+            "type": "u64"
+          },
+          {
+            "name": "lastReadingTs",
+            "type": "i64"
+          },
+          {
+            "name": "lastDisarmTs",
+            "type": "i64"
+          },
+          {
+            "name": "items",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "milestone"
+                  }
+                },
+                8
+              ]
+            }
+          },
+          {
+            "name": "ring",
+            "docs": [
+              "Last 16 readings, for interfaces and audits; not used by the rules."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "observation"
+                  }
+                },
+                16
+              ]
+            }
+          },
+          {
+            "name": "ringHead",
+            "type": "u8"
+          },
+          {
+            "name": "devPending",
+            "docs": [
+              "F5: dev tokens each fired milestone released that no epoch has taken",
+              "yet. A dev epoch names one milestone and can take at most this much.",
+              "Sums to Vault.dev_dist_pending_tokens."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                8
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "observation",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "slot",
+            "type": "u64"
+          },
+          {
+            "name": "ts",
+            "type": "i64"
+          },
+          {
+            "name": "marketCap",
+            "type": "u64"
+          },
+          {
+            "name": "depth",
+            "type": "u64"
+          },
+          {
+            "name": "onPool",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
       "name": "platform",
       "docs": [
         "Singleton platform configuration. PDA: [\"platform\"]."
@@ -3951,8 +7491,9 @@ export type BopVault = {
           {
             "name": "rewardsAuthority",
             "docs": [
-              "The only key allowed to post holder-reward merkle roots. TRUSTED: the",
-              "program cannot check that a root matches real token holdings."
+              "The only key allowed to post merkle roots (fee rewards and dev-token",
+              "releases) and to run sampling periods. TRUSTED: the program cannot",
+              "check that a root matches real token holdings."
             ],
             "type": "pubkey"
           },
@@ -3977,26 +7518,19 @@ export type BopVault = {
           {
             "name": "pendingAdmin",
             "docs": [
-              "Set by update_platform; becomes admin only when it signs accept_admin.",
-              "The default key means \"no transfer pending\"."
+              "Set by update_platform; becomes admin only when it signs accept_admin."
             ],
             "type": "pubkey"
           },
           {
             "name": "guardian",
             "docs": [
-              "Independent veto key: can cancel a rewards epoch and veto a pending",
-              "rewards-authority change. Only the guardian itself can replace it; the",
-              "admin cannot."
+              "Independent veto key. Only the guardian itself can replace it."
             ],
             "type": "pubkey"
           },
           {
             "name": "pendingRewardsAuthority",
-            "docs": [
-              "Proposed by the admin; takes effect only through",
-              "apply_rewards_authority once `rewards_authority_effective_at` passed."
-            ],
             "type": "pubkey"
           },
           {
@@ -4004,11 +7538,19 @@ export type BopVault = {
             "type": "i64"
           },
           {
+            "name": "allowedQuoteKinds",
+            "docs": [
+              "Bit 0 SOL (always on), bit 1 USDC, bit 2 quote-control SPL mint,",
+              "bit 3 pump.fun coin. Checked in init_vault only."
+            ],
+            "type": "u8"
+          },
+          {
             "name": "reserved",
             "type": {
               "array": [
                 "u8",
-                64
+                63
               ]
             }
           }
@@ -4043,6 +7585,10 @@ export type BopVault = {
           {
             "name": "minClaimWindowSecs",
             "type": "i64"
+          },
+          {
+            "name": "allowedQuoteKinds",
+            "type": "u8"
           }
         ]
       }
@@ -4107,6 +7653,65 @@ export type BopVault = {
           {
             "name": "minClaimWindowSecs",
             "type": "i64"
+          },
+          {
+            "name": "allowedQuoteKinds",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "rentRefunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "lamports",
+            "type": "u64"
+          },
+          {
+            "name": "rentPrepaidLeft",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reserveReleased",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "reason",
+            "docs": [
+              "0..=7 milestone index, 254 = deadline, 255 = detached."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "reserveCumBps",
+            "type": "u16"
+          },
+          {
+            "name": "reserveLeft",
+            "type": "u64"
           }
         ]
       }
@@ -4142,7 +7747,10 @@ export type BopVault = {
     {
       "name": "rewardEpoch",
       "docs": [
-        "One holder-rewards distribution. PDA: [\"epoch\", vault, epoch_id (u64 LE)]."
+        "One merkle distribution. Fee rewards: PDA [\"epoch\", vault, id u64 LE],",
+        "asset 0 (quote). Dev tokens: PDA [\"dev_epoch\", vault, id u64 LE], asset 1",
+        "(the coin). The two never share an address, so a leaf of one can never be",
+        "claimed in the other."
       ],
       "type": {
         "kind": "struct",
@@ -4165,11 +7773,11 @@ export type BopVault = {
             }
           },
           {
-            "name": "totalLamports",
+            "name": "totalAmount",
             "type": "u64"
           },
           {
-            "name": "claimedLamports",
+            "name": "claimedAmount",
             "type": "u64"
           },
           {
@@ -4196,23 +7804,51 @@ export type BopVault = {
             "type": "i64"
           },
           {
-            "name": "minLeafLamports",
-            "docs": [
-              "Smallest leaf the epoch pays: the rent-exempt minimum of an empty",
-              "account at posting time. The tree builder must aggregate or carry over",
-              "anything smaller."
-            ],
+            "name": "minLeafAmount",
             "type": "u64"
           },
           {
             "name": "payer",
             "docs": [
-              "Paid the account's rent; gets it back when the epoch is expired."
+              "Paid the account's rent; gets it back when the epoch is closed."
             ],
             "type": "pubkey"
           },
           {
             "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "asset",
+            "docs": [
+              "0 quote (fee rewards), 1 coin (dev tokens)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "commitment",
+            "docs": [
+              "keccak of the published epoch file."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "weighting",
+            "docs": [
+              "The vault's loyalty_mode when posted."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "milestoneIndex",
+            "docs": [
+              "Dev epochs: the fired milestone this epoch pays."
+            ],
             "type": "u8"
           },
           {
@@ -4239,11 +7875,11 @@ export type BopVault = {
             "type": "u64"
           },
           {
-            "name": "claimedLamports",
+            "name": "claimedAmount",
             "type": "u64"
           },
           {
-            "name": "returnedLamports",
+            "name": "returnedAmount",
             "type": "u64"
           }
         ]
@@ -4263,11 +7899,11 @@ export type BopVault = {
             "type": "u64"
           },
           {
-            "name": "claimedLamports",
+            "name": "claimedAmount",
             "type": "u64"
           },
           {
-            "name": "returnedLamports",
+            "name": "returnedAmount",
             "type": "u64"
           }
         ]
@@ -4300,7 +7936,7 @@ export type BopVault = {
             }
           },
           {
-            "name": "totalLamports",
+            "name": "totalAmount",
             "type": "u64"
           },
           {
@@ -4316,8 +7952,25 @@ export type BopVault = {
             "type": "i64"
           },
           {
-            "name": "minLeafLamports",
+            "name": "minLeafAmount",
             "type": "u64"
+          },
+          {
+            "name": "commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "weighting",
+            "type": "u8"
+          },
+          {
+            "name": "asset",
+            "type": "u8"
           }
         ]
       }
@@ -4329,22 +7982,42 @@ export type BopVault = {
         "fields": [
           {
             "name": "creatorWallet",
+            "docs": [
+              "Receives vested dev tokens."
+            ],
             "type": "pubkey"
           },
           {
-            "name": "buybackBps",
-            "type": "u16"
+            "name": "splits",
+            "docs": [
+              "[0] while on the bonding curve, [1] after graduation."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "split"
+                  }
+                },
+                2
+              ]
+            }
           },
           {
-            "name": "holdersBps",
-            "type": "u16"
+            "name": "teamBps",
+            "docs": [
+              "1..=8 shares of the creator share, summing to 10_000. The wallets are",
+              "the instruction's remaining accounts, in the same order."
+            ],
+            "type": {
+              "vec": "u16"
+            }
           },
           {
-            "name": "creatorBps",
-            "type": "u16"
-          },
-          {
-            "name": "buybackMaxSpendLamports",
+            "name": "buybackMaxSpend",
+            "docs": [
+              "Quote units."
+            ],
             "type": "u64"
           },
           {
@@ -4354,6 +8027,26 @@ export type BopVault = {
           {
             "name": "buybackMaxSlippageBps",
             "type": "u16"
+          },
+          {
+            "name": "loyaltyMode",
+            "type": "u8"
+          },
+          {
+            "name": "loyaltyBoostBps",
+            "type": "u16"
+          },
+          {
+            "name": "loyaltyLookbackSecs",
+            "type": "i64"
+          },
+          {
+            "name": "minEligibleBalance",
+            "type": "u64"
+          },
+          {
+            "name": "reserveDeadlineTs",
+            "type": "i64"
           },
           {
             "name": "lock",
@@ -4367,6 +8060,9 @@ export type BopVault = {
     },
     {
       "name": "rulesUpdated",
+      "docs": [
+        "Carries the whole rule set, the team list included (spec: TeamUpdated)."
+      ],
       "type": {
         "kind": "struct",
         "fields": [
@@ -4378,6 +8074,170 @@ export type BopVault = {
             "name": "creatorWallet",
             "type": "pubkey"
           },
+          {
+            "name": "splits",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "split"
+                  }
+                },
+                2
+              ]
+            }
+          },
+          {
+            "name": "team",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "teamMember"
+                }
+              }
+            }
+          },
+          {
+            "name": "buybackMaxSpend",
+            "type": "u64"
+          },
+          {
+            "name": "buybackMinIntervalSecs",
+            "type": "i64"
+          },
+          {
+            "name": "buybackMaxSlippageBps",
+            "type": "u16"
+          },
+          {
+            "name": "loyaltyMode",
+            "type": "u8"
+          },
+          {
+            "name": "loyaltyBoostBps",
+            "type": "u16"
+          },
+          {
+            "name": "loyaltyLookbackSecs",
+            "type": "i64"
+          },
+          {
+            "name": "minEligibleBalance",
+            "type": "u64"
+          },
+          {
+            "name": "reserveDeadlineTs",
+            "type": "i64"
+          },
+          {
+            "name": "locked",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "samplesAbandoned",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u64"
+          },
+          {
+            "name": "startSlot",
+            "type": "u64"
+          },
+          {
+            "name": "periodSlots",
+            "type": "u64"
+          },
+          {
+            "name": "by",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "samplesCommitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u64"
+          },
+          {
+            "name": "commitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "startSlot",
+            "type": "u64"
+          },
+          {
+            "name": "periodSlots",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "samplesRevealed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u64"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "startSlot",
+            "type": "u64"
+          },
+          {
+            "name": "periodSlots",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "split",
+      "docs": [
+        "One fee split. Sums to 10_000 of what is left after the platform fee."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
           {
             "name": "buybackBps",
             "type": "u16"
@@ -4391,20 +8251,51 @@ export type BopVault = {
             "type": "u16"
           },
           {
-            "name": "buybackMaxSpendLamports",
-            "type": "u64"
-          },
-          {
-            "name": "buybackMinIntervalSecs",
-            "type": "i64"
-          },
-          {
-            "name": "buybackMaxSlippageBps",
+            "name": "reserveBps",
             "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamMember",
+      "docs": [
+        "One team wallet and its share of the creator share. Shares sum to 10_000."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
           },
           {
-            "name": "locked",
-            "type": "bool"
+            "name": "bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "teamMemberPaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "index",
+            "type": "u8"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
           }
         ]
       }
@@ -4450,6 +8341,16 @@ export type BopVault = {
             "type": {
               "option": "i64"
             }
+          },
+          {
+            "name": "allowedQuoteKinds",
+            "docs": [
+              "Which quote kinds NEW vaults may use (bit 1 USDC, bit 2 quote-control",
+              "mint, bit 3 pump.fun coin; SOL is always allowed)."
+            ],
+            "type": {
+              "option": "u8"
+            }
           }
         ]
       }
@@ -4459,9 +8360,9 @@ export type BopVault = {
       "docs": [
         "Per-coin rules and accounting. PDA: [\"vault\", mint].",
         "",
-        "The lamports themselves sit on the inbox PDA [\"inbox\", mint], a system-owned",
-        "account with no data that is the coin's `creator` on pump.fun. The numbers",
-        "below say how those lamports are earmarked."
+        "Every amount is in quote units (lamports for a SOL coin). SOL sits on the",
+        "inbox PDA [\"inbox\", mint]; a token quote sits in the inbox's associated",
+        "token account for `quote_mint`."
       ],
       "type": {
         "kind": "struct",
@@ -4480,7 +8381,7 @@ export type BopVault = {
           {
             "name": "creatorWallet",
             "docs": [
-              "Receives the creator bucket and the vested dev tokens."
+              "Receives vested dev tokens only (fees go to `team`)."
             ],
             "type": "pubkey"
           },
@@ -4493,36 +8394,106 @@ export type BopVault = {
             "type": "u8"
           },
           {
-            "name": "locked",
+            "name": "createdAt",
+            "type": "i64"
+          },
+          {
+            "name": "active",
             "docs": [
-              "Once true the rules below can never change again."
+              "True once the program has checked the coin pump.fun created."
             ],
             "type": "bool"
           },
           {
+            "name": "locked",
+            "docs": [
+              "Once true the rules can never change again."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "quoteMint",
+            "type": "pubkey"
+          },
+          {
+            "name": "quoteTokenProgram",
+            "type": "pubkey"
+          },
+          {
+            "name": "quoteKind",
+            "type": "u8"
+          },
+          {
+            "name": "quoteDecimals",
+            "type": "u8"
+          },
+          {
+            "name": "seed",
+            "docs": [
+              "Curve's initial_virtual_quote_reserves, read at binding."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "gradCap",
+            "docs": [
+              "Milestone reading at which the curve completes, computed at binding."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pumpCreatorFeeBpsAtLaunch",
+            "docs": [
+              "Curve's own creator rate at binding (0 = schedule). A record only."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "rentPrepaidLamports",
+            "docs": [
+              "Kinds 2 and 3: what is left of the launcher's rent prepayment."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "platformFeeBps",
+            "type": "u16"
+          },
+          {
+            "name": "splits",
             "docs": [
-              "Snapshot of Platform.platform_fee_bps at init. Taken first."
+              "[0] while on the bonding curve, [1] after the graduation latch."
             ],
-            "type": "u16"
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "split"
+                  }
+                },
+                2
+              ]
+            }
           },
           {
-            "name": "buybackBps",
-            "docs": [
-              "Split of what is left after the platform fee. Sums to 10000."
-            ],
-            "type": "u16"
+            "name": "team",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "teamMember"
+                  }
+                },
+                8
+              ]
+            }
           },
           {
-            "name": "holdersBps",
-            "type": "u16"
+            "name": "teamLen",
+            "type": "u8"
           },
           {
-            "name": "creatorBps",
-            "type": "u16"
-          },
-          {
-            "name": "buybackMaxSpendLamports",
+            "name": "buybackMaxSpend",
             "type": "u64"
           },
           {
@@ -4534,60 +8505,118 @@ export type BopVault = {
             "type": "u16"
           },
           {
-            "name": "buybackLamports",
+            "name": "loyaltyMode",
+            "type": "u8"
+          },
+          {
+            "name": "loyaltyBoostBps",
+            "type": "u16"
+          },
+          {
+            "name": "loyaltyLookbackSecs",
+            "type": "i64"
+          },
+          {
+            "name": "minEligibleBalance",
             "type": "u64"
           },
           {
-            "name": "rewardsLamports",
+            "name": "reserveDeadlineTs",
+            "type": "i64"
+          },
+          {
+            "name": "graduated",
+            "type": "bool"
+          },
+          {
+            "name": "graduatedAt",
+            "type": "i64"
+          },
+          {
+            "name": "graduatedSlot",
+            "type": "u64"
+          },
+          {
+            "name": "completionNotedAt",
+            "type": "i64"
+          },
+          {
+            "name": "detachedAt",
             "docs": [
-              "Holder rewards not yet assigned to an epoch."
+              "0 = attached. Latch: pump.fun redirected the coin's creator fees."
             ],
+            "type": "i64"
+          },
+          {
+            "name": "buybackAmount",
             "type": "u64"
           },
           {
-            "name": "rewardsReservedLamports",
-            "docs": [
-              "Holder rewards assigned to open epochs and not yet claimed."
-            ],
+            "name": "rewardsAmount",
             "type": "u64"
           },
           {
-            "name": "creatorLamports",
+            "name": "rewardsReservedAmount",
             "type": "u64"
           },
           {
-            "name": "platformLamports",
+            "name": "platformAmount",
             "type": "u64"
           },
           {
-            "name": "devBuyPendingLamports",
-            "docs": [
-              "Launcher's deposit for the dev buy, not fee income."
-            ],
+            "name": "devBuyPendingAmount",
             "type": "u64"
           },
           {
-            "name": "totalCollectedLamports",
+            "name": "reserveAmount",
             "type": "u64"
           },
           {
-            "name": "totalBuybackSpentLamports",
+            "name": "reserveCumBps",
+            "type": "u16"
+          },
+          {
+            "name": "teamOwed",
+            "type": {
+              "array": [
+                "u64",
+                8
+              ]
+            }
+          },
+          {
+            "name": "totalCollected",
+            "type": "u64"
+          },
+          {
+            "name": "totalBuybackSpent",
             "type": "u64"
           },
           {
             "name": "totalTokensBurned",
+            "docs": [
+              "Burns the vault made (buybacks and expired dev epochs)."
+            ],
             "type": "u64"
           },
           {
-            "name": "totalRewardsClaimedLamports",
+            "name": "totalRewardsClaimed",
             "type": "u64"
           },
           {
-            "name": "totalCreatorPaidLamports",
+            "name": "totalTeamPaid",
             "type": "u64"
           },
           {
-            "name": "totalPlatformPaidLamports",
+            "name": "totalPlatformPaid",
+            "type": "u64"
+          },
+          {
+            "name": "totalReserveBooked",
+            "type": "u64"
+          },
+          {
+            "name": "totalReserveReleased",
             "type": "u64"
           },
           {
@@ -4597,6 +8626,10 @@ export type BopVault = {
           {
             "name": "nextEpoch",
             "type": "u64"
+          },
+          {
+            "name": "lastEpochPostedAt",
+            "type": "i64"
           },
           {
             "name": "devCliffSecs",
@@ -4620,27 +8653,86 @@ export type BopVault = {
           },
           {
             "name": "devReleasedTokens",
+            "docs": [
+              "What went to the creator."
+            ],
             "type": "u64"
           },
           {
-            "name": "createdAt",
-            "type": "i64"
-          },
-          {
-            "name": "active",
-            "docs": [
-              "True once the program has checked that the coin exists on pump.fun,",
-              "that its creator is this vault's inbox and that it is a coin type the",
-              "vault can serve. Nothing is booked or paid before that."
-            ],
+            "name": "devHasShares",
             "type": "bool"
           },
           {
-            "name": "lastEpochPostedAt",
-            "docs": [
-              "Rate limit for rewards epochs (one per challenge delay)."
-            ],
+            "name": "devHolderAllocTokens",
+            "type": "u64"
+          },
+          {
+            "name": "devDistPendingTokens",
+            "type": "u64"
+          },
+          {
+            "name": "devDistReservedTokens",
+            "type": "u64"
+          },
+          {
+            "name": "devDistClaimedTokens",
+            "type": "u64"
+          },
+          {
+            "name": "devDistBurnedTokens",
+            "type": "u64"
+          },
+          {
+            "name": "nextDevEpoch",
+            "type": "u64"
+          },
+          {
+            "name": "lastDevEpochPostedAt",
             "type": "i64"
+          },
+          {
+            "name": "sampleCommitment",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "samplePeriodIndex",
+            "type": "u64"
+          },
+          {
+            "name": "samplePeriodStartSlot",
+            "type": "u64"
+          },
+          {
+            "name": "samplePeriodSlots",
+            "type": "u64"
+          },
+          {
+            "name": "samplePeriodsRevealed",
+            "type": "u64"
+          },
+          {
+            "name": "lastRevealedEndSlot",
+            "type": "u64"
+          },
+          {
+            "name": "hasMilestones",
+            "type": "bool"
+          },
+          {
+            "name": "msFirstThreshold",
+            "type": "u64"
+          },
+          {
+            "name": "msMinDevThreshold",
+            "docs": [
+              "Lowest threshold among milestones with a dev share (0 = none)."
+            ],
+            "type": "u64"
           },
           {
             "name": "reserved",
@@ -4670,6 +8762,34 @@ export type BopVault = {
           {
             "name": "inbox",
             "type": "pubkey"
+          },
+          {
+            "name": "quoteMint",
+            "type": "pubkey"
+          },
+          {
+            "name": "quoteKind",
+            "type": "u8"
+          },
+          {
+            "name": "quoteDecimals",
+            "type": "u8"
+          },
+          {
+            "name": "seed",
+            "type": "u64"
+          },
+          {
+            "name": "gradCap",
+            "type": "u64"
+          },
+          {
+            "name": "pumpCreatorFeeBpsAtLaunch",
+            "docs": [
+              "The curve's own creator rate when the vault was bound. pump.fun can",
+              "change what is actually charged."
+            ],
+            "type": "u16"
           }
         ]
       }
@@ -4690,6 +8810,46 @@ export type BopVault = {
           {
             "name": "refundedLamports",
             "type": "u64"
+          },
+          {
+            "name": "refundedQuoteTokens",
+            "type": "u64"
+          },
+          {
+            "name": "leftLamports",
+            "docs": [
+              "Left on the inbox for ever (creator fees pump.fun paid a vault that",
+              "never bound): never the launcher's to take."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "leftQuoteTokens",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "vaultDetached",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "creatorNow",
+            "type": "pubkey"
+          },
+          {
+            "name": "isHolderReward",
+            "type": "bool"
+          },
+          {
+            "name": "at",
+            "type": "i64"
           }
         ]
       }
@@ -4724,19 +8884,38 @@ export type BopVault = {
             "type": "u16"
           },
           {
-            "name": "buybackBps",
-            "type": "u16"
+            "name": "quoteMint",
+            "type": "pubkey"
           },
           {
-            "name": "holdersBps",
-            "type": "u16"
+            "name": "quoteKind",
+            "type": "u8"
           },
           {
-            "name": "creatorBps",
-            "type": "u16"
+            "name": "splits",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "split"
+                  }
+                },
+                2
+              ]
+            }
           },
           {
-            "name": "buybackMaxSpendLamports",
+            "name": "team",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "teamMember"
+                }
+              }
+            }
+          },
+          {
+            "name": "buybackMaxSpend",
             "type": "u64"
           },
           {
@@ -4748,11 +8927,31 @@ export type BopVault = {
             "type": "u16"
           },
           {
+            "name": "loyaltyMode",
+            "type": "u8"
+          },
+          {
+            "name": "loyaltyBoostBps",
+            "type": "u16"
+          },
+          {
+            "name": "loyaltyLookbackSecs",
+            "type": "i64"
+          },
+          {
+            "name": "minEligibleBalance",
+            "type": "u64"
+          },
+          {
+            "name": "reserveDeadlineTs",
+            "type": "i64"
+          },
+          {
             "name": "locked",
             "type": "bool"
           },
           {
-            "name": "devBuyLamports",
+            "name": "devBuyAmount",
             "type": "u64"
           },
           {
@@ -4762,6 +8961,22 @@ export type BopVault = {
           {
             "name": "devVestingSecs",
             "type": "i64"
+          },
+          {
+            "name": "devHasShares",
+            "type": "bool"
+          },
+          {
+            "name": "milestoneCount",
+            "type": "u8"
+          },
+          {
+            "name": "milestoneConfirmSecs",
+            "type": "i64"
+          },
+          {
+            "name": "rentPrepaidLamports",
+            "type": "u64"
           }
         ]
       }

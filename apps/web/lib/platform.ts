@@ -7,7 +7,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { isAddress } from "./base58";
 import { CONFIG } from "./config";
 import { IMAGE_EXT, META, cleanText } from "./metadata-rules";
-import { EXAMPLE_COIN, EXAMPLE_EVENTS, type Coin, type VaultEvent } from "./platform-shared";
+import { EXAMPLE_COIN, EXAMPLE_EVENTS, quoteSymbol, type Coin, type Split4, type VaultEvent } from "./platform-shared";
 import { databaseConfigured, query } from "./server/db";
 
 export * from "./platform-shared";
@@ -17,17 +17,35 @@ const EVENT_LIMIT = 100;
 
 type CoinRow = {
   mint: string; name: string | null; symbol: string | null; launcher: string; created_at: Date;
-  platform_fee_bps: number; buyback_bps: number; holders_bps: number; creator_bps: number; locked: boolean; graduated: boolean;
+  platform_fee_bps: number; buyback_bps: number; holders_bps: number; creator_bps: number; reserve_bps: number; locked: boolean; active: boolean; graduated: boolean;
+  quote_kind: number; quote_mint: string; quote_decimals: number; dev_holder_alloc_tokens: string;
+  bonding_buyback_bps: number | null; bonding_holders_bps: number | null; bonding_creator_bps: number | null; bonding_reserve_bps: number | null;
+  graduated_buyback_bps: number | null; graduated_holders_bps: number | null; graduated_creator_bps: number | null; graduated_reserve_bps: number | null;
+  vault_graduated: boolean; detached_at: Date | null; loyalty_mode: number; team_size: number; dev_buy_pending_lamports: string;
   total_collected_lamports: string; total_buyback_spent_lamports: string; total_tokens_burned: string;
   total_rewards_claimed_lamports: string; total_creator_paid_lamports: string;
   dev_buy_done: boolean; dev_lock_start: Date | null; dev_cliff_secs: string; dev_vesting_secs: string; dev_locked_tokens: string;
   bought_tokens: string | null; meta_id: string | null; meta_description: string | null; meta_image_type: string | null; meta_thumb: boolean | null;
 };
 
+// The columns are the keeper's, as of packages/db migration 0003 (version 2 of the vault):
+//   buyback_bps, holders_bps, creator_bps, reserve_bps   the split in force (the bonding one until the vault's graduation latch, then the graduated one)
+//   active                                               the vault is bound to its coin; until then its rules enforce nothing
+//   quote_kind, quote_mint, quote_decimals               what the coin is priced in; every *_lamports column holds that token's units
+//   total_creator_paid_lamports                          paid to the team (one wallet on a coin launched here)
+//   dev_locked_tokens, dev_holder_alloc_tokens           the whole lock, and the part set aside for holders at milestones
+//   bonding_*_bps, graduated_*_bps, vault_graduated      both splits (NULL on a row written before version 2), and the vault's own latch
+//   detached_at                                          set once pump.fun has redirected the coin's creator fees away from the vault
+//   loyalty_mode, team_size                              1 = rewards weighted over time; how many wallets share the creator payout
+//   dev_buy_pending_lamports                             a dev buy deposit waiting in the vault, in quote units
 // The picture and description are joined only when the coin's URI is exactly one this site issued. The id is cut
 // out of the URI first, so the join is one primary-key lookup per coin and never reads a picture.
 const COIN_SQL = `
-  SELECT c.mint, c.name, c.symbol, c.launcher, c.created_at, c.platform_fee_bps, c.buyback_bps, c.holders_bps, c.creator_bps, c.locked, c.graduated,
+  SELECT c.mint, c.name, c.symbol, c.launcher, c.created_at, c.platform_fee_bps, c.buyback_bps, c.holders_bps, c.creator_bps, c.reserve_bps, c.locked, c.active, c.graduated,
+         c.quote_kind, c.quote_mint, c.quote_decimals, c.dev_holder_alloc_tokens,
+         c.bonding_buyback_bps, c.bonding_holders_bps, c.bonding_creator_bps, c.bonding_reserve_bps,
+         c.graduated_buyback_bps, c.graduated_holders_bps, c.graduated_creator_bps, c.graduated_reserve_bps,
+         c.vault_graduated, c.detached_at, c.loyalty_mode, c.team_size, c.dev_buy_pending_lamports,
          c.total_collected_lamports, c.total_buyback_spent_lamports, c.total_tokens_burned, c.total_rewards_claimed_lamports, c.total_creator_paid_lamports,
          c.dev_buy_done, c.dev_lock_start, c.dev_cliff_secs, c.dev_vesting_secs, c.dev_locked_tokens,
          (SELECT COALESCE(sum(e.tokens_bought), 0) FROM vault_events e WHERE e.mint = c.mint AND e.kind = 'buyback_burn') AS bought_tokens,
@@ -38,23 +56,43 @@ const COIN_SQL = `
 const lamports = (v: string | null) => Number(v ?? 0);
 const tokens = (v: string | null) => Number(v ?? 0) / 1e6; // base units to whole tokens (6 decimals, fixed by pump.fun)
 
+/** One of the vault's two splits, or null when the row predates version 2 or does not add up. */
+function phase(buyback: number | null, holders: number | null, creator: number | null, reserve: number | null): Split4 | null {
+  if (buyback === null || holders === null || creator === null) return null;
+  const split = { buybackBurnBps: buyback, holderRewardsBps: holders, creatorPayoutBps: creator, burnReserveBps: reserve ?? 0 };
+  return split.buybackBurnBps + split.holderRewardsBps + split.creatorPayoutBps + split.burnReserveBps === 10_000 ? split : null;
+}
+
 function toCoin(r: CoinRow): Coin {
   const ext = r.meta_image_type ? IMAGE_EXT[r.meta_image_type] : undefined;
+  const bonding = phase(r.bonding_buyback_bps, r.bonding_holders_bps, r.bonding_creator_bps, r.bonding_reserve_bps);
+  const graduated = phase(r.graduated_buyback_bps, r.graduated_holders_bps, r.graduated_creator_bps, r.graduated_reserve_bps);
   const cliff = Number(r.dev_cliff_secs);
+  const kind = Number(r.quote_kind);
   return {
     mint: r.mint,
-    name: cleanText(r.name, META.name) || "unnamed coin",
+    name: cleanText(r.name, META.name) || (r.active ? "unnamed coin" : "vault with no coin"),
     symbol: cleanText(r.symbol, META.symbol) || "?",
     description: cleanText(r.meta_description, META.description, true),
     imageUrl: r.meta_id && ext ? `/m/${r.meta_id}.${ext}` : null,
     thumbUrl: r.meta_id && ext ? (r.meta_thumb ? `/m/${r.meta_id}.t.webp` : `/m/${r.meta_id}.${ext}`) : null,
     launcher: r.launcher,
     createdAt: r.created_at.toISOString(),
-    rules: { buybackBurnBps: r.buyback_bps, holderRewardsBps: r.holders_bps, creatorPayoutBps: r.creator_bps, locked: r.locked },
+    rules: {
+      buybackBurnBps: r.buyback_bps, holderRewardsBps: r.holders_bps, creatorPayoutBps: r.creator_bps, burnReserveBps: r.reserve_bps, locked: r.locked,
+      ...(bonding && graduated ? { phases: { bonding, graduated, graduatedInForce: r.vault_graduated } } : {}),
+    },
+    noCoin: !r.active && !cleanText(r.name, META.name) && !cleanText(r.symbol, META.symbol),
+    devBuyPending: r.dev_buy_done ? 0 : lamports(r.dev_buy_pending_lamports),
+    detachedAt: r.detached_at ? r.detached_at.toISOString() : null,
+    loyalty: Number(r.loyalty_mode) === 1,
+    teamSize: Number(r.team_size) || 1,
     platformFeeBps: r.platform_fee_bps,
+    active: r.active,
+    quote: { kind: kind === 1 || kind === 2 || kind === 3 ? kind : 0, mint: r.quote_mint, decimals: r.quote_decimals, unit: quoteSymbol(kind, r.quote_mint) },
     graduated: r.graduated,
     // the site counts vesting from the start of the lock; the vault counts it after the cliff
-    devLock: r.dev_buy_done && r.dev_lock_start && Number(r.dev_locked_tokens) > 0 ? { tokens: tokens(r.dev_locked_tokens), cliffSeconds: cliff, vestSeconds: cliff + Number(r.dev_vesting_secs), startedAt: r.dev_lock_start.toISOString() } : null,
+    devLock: r.dev_buy_done && r.dev_lock_start && Number(r.dev_locked_tokens) > 0 ? { tokens: tokens(r.dev_locked_tokens), holderTokens: tokens(r.dev_holder_alloc_tokens), cliffSeconds: cliff, vestSeconds: cliff + Number(r.dev_vesting_secs), startedAt: r.dev_lock_start.toISOString() } : null,
     totals: {
       collectedLamports: lamports(r.total_collected_lamports), boughtBackLamports: lamports(r.total_buyback_spent_lamports), burnedTokens: tokens(r.total_tokens_burned),
       toHoldersLamports: lamports(r.total_rewards_claimed_lamports), toCreatorLamports: lamports(r.total_creator_paid_lamports), boughtTokens: tokens(r.bought_tokens),
@@ -73,11 +111,16 @@ const RETRY = { stale: 30, revalidate: 5, expire: 3600 } as const;
 
 type EventRow = { id: string; kind: string; signature: string; block_time: Date | null; inserted_at: Date; lamports: string | null; tokens_bought: string | null; tokens_burned: string | null };
 
+// The kinds the activity table has a row for. Version 2 added more (dev_claim, graduated, milestone, reserve_release,
+// detached): they are left out in the query, so they do not take places among the newest EVENT_LIMIT rows unseen.
+// 'pay_creator' is a payout to a team member (TeamMemberPaid); a coin launched here has one, the creator payout wallet.
+const SHOWN_KINDS = ["collect", "buyback_burn", "pay_creator", "pay_platform", "reward_claim"];
+
 async function readEvents(mint: string): Promise<VaultEvent[]> {
   const rows = await query<EventRow>(
     `SELECT id::text, kind, signature, block_time, inserted_at, lamports, tokens_bought, tokens_burned
-       FROM vault_events WHERE mint = $1 AND kind <> 'other' ORDER BY slot DESC, event_index DESC LIMIT $2`,
-    [mint, EVENT_LIMIT],
+       FROM vault_events WHERE mint = $1 AND kind = ANY($3) ORDER BY slot DESC, event_index DESC LIMIT $2`,
+    [mint, EVENT_LIMIT, SHOWN_KINDS],
   );
   const events: VaultEvent[] = [];
   // oldest first, the order the page's components expect
@@ -107,7 +150,10 @@ export async function getBoard(): Promise<Board> {
     return { coins: [], state: "off" };
   }
   try {
-    const coins = (await query<CoinRow>(`${COIN_SQL} ORDER BY c.created_at DESC LIMIT $2`, [CONFIG.siteUrl, BOARD_LIMIT])).map(toCoin);
+    // The board lists coins. A vault that is not bound and has no coin behind it (the first half of a launch whose
+    // second half never landed) is not one: it has no name and no ticker, and it is left off the board. Its own page
+    // still answers, because that is where its launcher closes it. A coin that exists with an unbound vault is listed, marked.
+    const coins = (await query<CoinRow>(`${COIN_SQL} WHERE c.active OR c.name IS NOT NULL OR c.symbol IS NOT NULL ORDER BY c.created_at DESC LIMIT $2`, [CONFIG.siteUrl, BOARD_LIMIT])).map(toCoin);
     cacheLife(FRESH);
     return { coins, state: "ok" };
   } catch (error) {
@@ -162,17 +208,22 @@ export async function getVaultEvents(mint: string): Promise<VaultEvent[]> {
   return read.state === "ok" ? read.events : [];
 }
 
-export type OpenClaim = { epochId: string; index: number; amountLamports: string; proof: string[]; claimStart: string | null; expiresAt: string | null };
+/** `amount` is in the coin's quote token: lamports for a SOL coin (see QuoteUnit in platform-shared.ts). */
+export type OpenClaim = { epochId: string; index: number; amount: string; proof: string[]; claimStart: string | null; expiresAt: string | null };
 
-/** What one wallet can still claim from a coin's open reward epochs. Never cached: it changes when a claim lands. */
+/**
+ * What one wallet can still claim from a coin's open fee-reward rounds. Never cached: it changes when a claim lands.
+ * Rounds of asset 0 only (the coin's quote token). A version 2 vault can also post rounds of asset 1 (dev tokens
+ * released at a milestone) under the same round numbers; this site has no claim for those, so they are not read.
+ */
 export async function getOpenClaims(mint: string, holder: string): Promise<OpenClaim[]> {
   if (!databaseConfigured() || !isAddress(mint) || !isAddress(holder)) return [];
   const rows = await query<{ epoch_id: string; leaf_index: number; amount_lamports: string; proof: string[]; claim_start: Date | null; expires_at: Date | null }>(
     `SELECT rc.epoch_id::text, rc.leaf_index, rc.amount_lamports::text, rc.proof, re.claim_start, re.expires_at
-       FROM reward_claims rc JOIN reward_epochs re ON re.mint = rc.mint AND re.epoch_id = rc.epoch_id
-      WHERE rc.mint = $1 AND rc.holder = $2 AND NOT rc.claimed AND re.status = 'posted' AND (re.expires_at IS NULL OR re.expires_at > now())
+       FROM reward_claims rc JOIN reward_epochs re ON re.mint = rc.mint AND re.asset = rc.asset AND re.epoch_id = rc.epoch_id
+      WHERE rc.mint = $1 AND rc.asset = 0 AND rc.holder = $2 AND NOT rc.claimed AND re.status = 'posted' AND (re.expires_at IS NULL OR re.expires_at > now())
       ORDER BY rc.epoch_id LIMIT 50`,
     [mint, holder],
   );
-  return rows.map((r) => ({ epochId: r.epoch_id, index: r.leaf_index, amountLamports: r.amount_lamports, proof: r.proof, claimStart: r.claim_start?.toISOString() ?? null, expiresAt: r.expires_at?.toISOString() ?? null }));
+  return rows.map((r) => ({ epochId: r.epoch_id, index: r.leaf_index, amount: r.amount_lamports, proof: r.proof, claimStart: r.claim_start?.toISOString() ?? null, expiresAt: r.expires_at?.toISOString() ?? null }));
 }

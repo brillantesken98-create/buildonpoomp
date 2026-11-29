@@ -1,9 +1,0 @@
-/* A time bar with both ends labelled. The fill is the true share of the lock period that has passed: at zero there is no stub. */
-.progress { display: grid; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
-.track { position: relative; height: var(--space-3); background: var(--raised); }
-.fill { position: absolute; inset: 0 auto 0 0; background: var(--chart-1); }
-.cliff { position: absolute; top: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); width: 2px; margin-left: -1px; background: var(--text); }
-.ends { display: flex; justify-content: space-between; gap: var(--space-4); }
-.end { text-align: right; }
-.state { color: var(--muted); font-size: var(--fs-small); min-height: 2.9em; }
-.none { display: grid; gap: var(--space-1); }

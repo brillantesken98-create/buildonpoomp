@@ -1,0 +1,50 @@
+/* The decoration kit. All of it is drawn (inline SVG or CSS in the palette), aria-hidden, and takes no pointer events.
+   Everything is still under reduced motion. Tokens only. */
+
+/* ---- ConfettiField: soft shapes drifting slowly behind a panel's content. ---- */
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.piece { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); rotate: var(--r); }
+.piece svg { width: 100%; height: 100%; overflow: visible; }
+@keyframes confetti-drift { to { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* A slow loop (28s a leg): the owner asked for drifting decoration. Transform only, and only while on screen. */
+  .confetti[data-live] .piece { animation: confetti-drift calc(var(--t-drift) * var(--k)) ease-in-out var(--delay) infinite alternate; }
+}
+
+/* ---- Burst: confetti bricks thrown once when a step is done. ---- */
+.burst { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.burstBit { position: absolute; left: -0.3rem; top: -0.2rem; width: 0.6rem; height: 0.4rem; border-radius: var(--radius-round); border: 1.5px solid var(--outline); opacity: 0; }
+.burstBit[data-kind="dot"] { width: 0.45rem; height: 0.45rem; }
+@keyframes burst-fly { 0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(0.6); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(1); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* 480ms: one-off feedback for a finished step (500ms cap). */
+  .burstBit { animation: burst-fly var(--t-burst) var(--ease-out) forwards; }
+}
+
+/* ---- PanelEdge: a trim along the edge of a panel card. ---- */
+.edge { position: absolute; left: 0; right: 0; width: 100%; height: var(--edge-h); pointer-events: none; overflow: visible; }
+.edge[data-side="top"] { top: 0; }
+.edge[data-side="bottom"] { bottom: 0; transform: scaleY(-1); }
+
+/* ---- Doodle: a hand-drawn mark that draws itself when its panel (or dialog) is shown. ---- */
+.doodle { display: block; overflow: visible; pointer-events: none; color: var(--doodle); }
+.doodle path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+@keyframes doodle-draw { 0% { stroke-dashoffset: 1; opacity: 0; } 6% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* 900ms: a drawn line needs the time to read as drawn (a reveal). It starts after the words it marks have arrived. */
+  .doodle path { animation: doodle-draw var(--t-draw) var(--ease-in-out) backwards; animation-delay: calc(var(--t-fade) + var(--i, 0) * var(--stagger-line)); }
+}
+/* Doodled: words with a mark under, around or through them. */
+.doodled { position: relative; display: inline-block; white-space: nowrap; }
+.doodled > .doodle { position: absolute; }
+.doodled[data-kind="underline"] > .doodle, .doodled[data-kind="squiggle"] > .doodle { left: -2%; width: 104%; bottom: -0.28em; height: 0.36em; }
+.doodled[data-kind="strike"] > .doodle { left: -4%; width: 108%; top: 50%; height: 0.4em; margin-top: -0.2em; }
+.doodled[data-kind="circle"] > .doodle { left: -0.5em; top: -0.3em; width: calc(100% + 1em); height: calc(100% + 0.6em); }
+
+/* ---- Scene: drawn props. The crane's brick swings a little. ---- */
+.scene { display: block; overflow: visible; pointer-events: none; }
+.sway { transform-box: fill-box; transform-origin: 50% 0%; }
+@keyframes scene-sway { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .sway { animation: scene-sway 3.2s var(--ease-in-out) infinite alternate; }
+}

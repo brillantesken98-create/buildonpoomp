@@ -1,0 +1,11 @@
+/* The 404: one deep soft card on the cream ground. An ordinary page: it may scroll on a small screen. */
+.page { display: grid; min-height: 100dvh; padding: var(--frame-gap); background: var(--cream); }
+.page:focus-visible { outline: none; }
+.card { position: relative; display: grid; place-items: center; border-radius: var(--radius-panel); overflow: clip; }
+.inner { position: relative; display: grid; justify-items: center; gap: var(--space-5); padding: max(var(--panel-pad), 15dvh) var(--panel-pad); text-align: center; }
+.inner p { max-width: 34ch; }
+.art { position: relative; width: min(18rem, 60vw); }
+.poomp { width: 100%; height: auto; rotate: 9deg; }
+.sticker { position: absolute; right: -1.5rem; top: -0.5rem; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+.status { color: var(--muted); }

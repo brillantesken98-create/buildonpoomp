@@ -13,6 +13,11 @@
     "spike:04": "tsx spike/04-fee-sharing-fallback.ts",
     "spike:05": "tsx spike/05-pda-signer.ts",
     "spike:06": "tsx spike/06-block0-tax.ts",
+    "spike:patch-quote-mint": "tsx spike/patch-usdc-mint.ts",
+    "spike:07": "tsx spike/07-quote-state.ts",
+    "spike:08": "tsx spike/08-usdc-pair.ts",
+    "spike:09": "tsx spike/09-custom-pair.ts",
+    "spike:10": "tsx spike/10-spike-cost.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

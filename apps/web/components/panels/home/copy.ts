@@ -1,0 +1,68 @@
+// The home panel's copy deck. Everything a visitor reads on home at rest is in this file, so it can be counted
+// (the card's budget is about 350 visible words for the whole page) and checked for facts in one place.
+// Voice: poomp's jokes are lowercase and misspelled on purpose; labels, figures and facts are spelled right.
+
+/** The page's one h1: plainly what this is. */
+export const TITLE = "pump.fun coins, with fee rules you lock";
+
+/** The one action. It switches to the launch panel. */
+export const ACTION = "launch a coin";
+
+/** The phone toggle between the two sub-views of home. */
+export const VIEWS = { pitch: "wat is this", coins: "the coins" } as const;
+
+/** Poomp's handwritten line above the badges. */
+export const POKE = "poke these";
+
+/** What poomp says when he is poked, in turn. Jokes only: no facts live here. */
+export const OUCH = ["ow. am brick, not buton", "hehe. do it agen", "i felt that in my 1 brain cel", "stop. am werking", "poke the badges. not me"] as const;
+
+export type FeatureId = "split" | "burn" | "holders" | "lock" | "devbuy";
+
+export type Feature = {
+  id: FeatureId;
+  /** Two or three words, spelled right: the badge's label and the pop-up's title. */
+  name: string;
+  /** One plain sentence (two for the dev buy). Facts: correctly spelled, nothing invented. */
+  plain: string;
+  /** One line from poomp. */
+  goofy: string;
+  /** The small print under the demo, when the demo uses made-up example numbers. */
+  demoNote?: string;
+};
+
+export const FEATURES: readonly Feature[] = [
+  {
+    id: "split",
+    name: "split the fees",
+    plain: "You choose how the vault splits your coin's creator fees between buyback and burn, holder rewards and your own payout, and the three always add up to 100%.",
+    goofy: "three bricks. always 100%. i counted. twise.",
+    demoNote: "Example splits.",
+  },
+  {
+    id: "burn",
+    name: "buyback and burn",
+    plain: "The vault uses its buyback share of the fees to buy your coin back and burn it, so the supply only goes down.",
+    goofy: "number go down. the suply one. thats on purpose.",
+  },
+  {
+    id: "holders",
+    name: "pay holders",
+    plain: "The vault pays holder rewards in SOL, pro rata: each holder's share of the rewards matches their share of the coins held.",
+    goofy: "no lottery. no wheel to spin. i ate the wheel.",
+    demoNote: "Example holders.",
+  },
+  {
+    id: "lock",
+    name: "lock the rules",
+    plain: "One switch at launch writes your split into the vault, and after that it can never be changed, not by you and not by us.",
+    goofy: "no undo. not even for me. especialy not for me.",
+  },
+  {
+    id: "devbuy",
+    name: "locked dev buy",
+    plain: "Optional: buy some of your own coin at launch, and it sits in the vault until a cliff, then unlocks evenly where everyone can watch. The buyer is the coin's own vault, so this buy does not pay pump.fun's first-block fee.",
+    goofy: "buy ur own bag in public. then wait. am brick, i can wait.",
+    demoNote: "Example: a 30 day cliff, 180 days in all.",
+  },
+];

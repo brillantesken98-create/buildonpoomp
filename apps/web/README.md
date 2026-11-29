@@ -44,7 +44,7 @@ With no environment the site is the preview: the launch form checks itself and s
 | `NEXT_PUBLIC_CLUSTER` | `localnet`, `devnet` or `mainnet-beta`. Anything else switches nothing on. |
 | `NEXT_PUBLIC_RPC_URL` | RPC of that cluster. `localnet` needs one on this machine; the others refuse one on this machine. Before anything is signed the RPC's genesis hash is checked against the cluster. |
 | `NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID` | The vault program on that cluster. |
-| `NEXT_PUBLIC_LOOKUP_TABLE` | The platform's launch lookup table. Without it a launch with a dev buy is two transactions. |
+| `NEXT_PUBLIC_LOOKUP_TABLE` | The platform's launch lookup table (since version 2 of the vault: one table holding what a SOL launch and a USDC launch always touch; the site accepts exactly those addresses). Without it a launch with no dev buy is two transactions, and a launch with a dev buy does not fit at all: it is refused when it is priced, before any wallet opens. |
 | `NEXT_PUBLIC_LAUNCH_ENABLED` | Exactly `true` lets the launch form sign and send. |
 | `NEXT_PUBLIC_MAINNET_APPROVED` | `mainnet-beta` is refused unless this holds the phrase in `lib/config.ts` (`MAINNET_APPROVAL_PHRASE`). The owner has not approved mainnet: do not set it. |
 | `NEXT_PUBLIC_SITE_URL` | Public origin of this site. Metadata URIs are built from it and are permanent, so set it before the first launch. |
@@ -70,9 +70,11 @@ A localnet build served from this machine also has a test wallet in the wallet m
 |---|---|
 | Types, lint | `npm run typecheck`, `npx eslint` |
 | Unit tests (config, validation, error decoding, upload rules) | `npm test` (with no `NEXT_PUBLIC_*` in the environment) |
-| Launch end to end on the dev stack, site on 3331 | `set -a && . ../../.dev-stack/web.env && set +a && npm run test:e2e` |
+| Launch end to end on the dev stack, site on 3331 (or wherever `NEXT_PUBLIC_SITE_URL` in that env block points) | `set -a && . ../../.dev-stack/web.env && set +a && npm run test:e2e` |
 | Upload guards and abuse cases against the running site (exits 1 if one is not held) | `node test/e2e/upload-guards.mjs some.jpg` |
 
-Database: apply `packages/db/migrations/0002_metadata_limits.sql` as well as `0001` (`DATABASE_URL=... node packages/db/migrate.ts`).
+Database: every migration in `packages/db/migrations` must be applied (`DATABASE_URL=... node packages/db/migrate.ts`). The board, the coin dialog and the claims route read the version 2 columns of `0003_vault_v2.sql` (`active`, `quote_*`, `reserve_bps`, `dev_holder_alloc_tokens`, and `asset` on the reward tables), so they fail against a database that stops at `0002`.
+
+The launch form asks what it always asked (one split, one payout wallet, a lock, an optional locked dev buy on a SOL coin) and maps it onto version 2 of the vault in `lib/chain/launch.ts`: the one split is sent as both the bonding-curve split and the after-graduation split, with no team list, burn reserve, milestones or loyalty weighting. The launch is the SDK's: one transaction (`launch`) when it fits, otherwise `init-vault` then `create`, both signed by the wallet and the mint key before either is sent. If the first lands and the second does not, no coin exists; the form can send the second again while its page is open, and the vault's page lets the launching wallet close the vault and take everything back.
 
 Every page sends a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` and a referrer policy (`next.config.ts`). `connect-src` is this site plus the origin of `NEXT_PUBLIC_RPC_URL` and its websocket, so an RPC on a different host for websockets needs adding there.

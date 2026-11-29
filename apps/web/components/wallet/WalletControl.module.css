@@ -1,30 +1,34 @@
-/* The wallet control. Every value is a token from globals.css; the trigger is a quiet brick so the
-   header's one accent button stays "launch a coin". */
+/* The wallet control: a quiet round button that opens a native popover. Every value is a token from globals.css. */
 .wrap { position: relative; display: inline-flex; }
 .wrap[data-variant="panel"] { display: flex; }
-.trigger { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 2.75rem; min-width: 2.75rem; padding: 0 var(--space-4); background: var(--surface); color: var(--ink); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease, transform var(--t-press) var(--ease-out); }
-.wrap[data-variant="panel"] .trigger { width: 100%; background: var(--raised); color: var(--text); border: 1px solid var(--control); }
+.trigger { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--target); min-width: var(--target); padding: 0 var(--space-5); border-radius: var(--radius-round); background: var(--soft); color: var(--soft-ink); font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease, transform var(--t-spring) var(--ease-spring); }
+.wrap[data-variant="panel"] .trigger { width: 100%; min-height: 3rem; }
 .trigger:disabled { color: var(--muted); cursor: default; }
-@media (prefers-reduced-motion: no-preference) { .trigger:active:not(:disabled) { transform: scale(var(--press)); } }
-@media (hover: hover) and (pointer: fine) { .trigger:hover:not(:disabled) { background: var(--ink); color: var(--bg); } .wrap[data-variant="panel"] .trigger:hover:not(:disabled) { background: var(--active); color: var(--text); } }
-.dot { flex: none; width: var(--space-2); height: var(--space-2); background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .trigger:active:not(:disabled) { transform: scale(var(--press)); transition-duration: var(--t-hover), var(--t-hover), var(--t-press); transition-timing-function: ease, ease, var(--ease-out); } }
+@media (hover: hover) and (pointer: fine) { .trigger:hover:not(:disabled) { background: var(--button); color: var(--button-ink); } }
+.dot { flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-round); background: var(--green); border: 1.5px solid var(--outline); }
 .address { font-variant-numeric: tabular-nums; }
 
 /* The popover sits in the top layer. Where the browser can anchor it, it hangs under its button; elsewhere it sits near the top of the screen. */
-.menu { position: fixed; inset: auto; top: calc(var(--header-h) + var(--space-6)); right: var(--margin); margin: 0; width: min(22rem, calc(100vw - 2 * var(--margin))); padding: var(--space-4); background: var(--surface); color: var(--ink); border: 1px solid var(--control, #4a5348); font-size: var(--step-small); line-height: 1.45; }
-.menu:popover-open { display: grid; gap: var(--space-3); }
+/* taste-skill-ignore: a popover floats over the page; it carries the same lift as the site's other popovers. */ .menu { position: fixed; inset: auto; top: var(--space-8); right: var(--margin); margin: 0; width: min(22rem, calc(100vw - 2 * var(--margin))); padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius-tile); background: var(--paper); color: var(--deep); font-size: var(--step-small); line-height: 1.45; box-shadow: 0 0.5rem 1.75rem color-mix(in srgb, var(--deep) 22%, transparent); opacity: 0; transform: scale(var(--enter-scale)); transform-origin: 100% 0; transition: opacity var(--t-pop-out) var(--ease-out), transform var(--t-pop-out) var(--ease-out), overlay var(--t-pop-out) allow-discrete, display var(--t-pop-out) allow-discrete; }
+.menu:popover-open { display: grid; gap: var(--space-3); opacity: 1; transform: none; transition-duration: var(--t-pop); }
+@starting-style { .menu:popover-open { opacity: 0; transform: scale(var(--enter-scale)); } }
 .menu::backdrop { background: transparent; }
 @supports (position-anchor: --wallet) {
   .menu { top: calc(anchor(bottom) + var(--space-2)); right: anchor(right); left: auto; position-try-fallbacks: flip-inline, flip-block; }
 }
-.title { font-weight: 600; }
-.note { color: var(--muted); max-width: none; }
+.title { font-weight: 600; font-size: var(--step-body); }
+.note { color: var(--muted-light); max-width: none; }
 .full { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; max-width: none; }
-.error { color: var(--danger); font-weight: 500; max-width: none; }
+.error { color: var(--danger-light); font-weight: 600; max-width: none; }
 .list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 2.75rem; padding: 0 var(--space-3); background: var(--bg); color: var(--ink); font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
-.item:disabled { color: var(--muted); cursor: progress; }
-.item img, .blank { flex: none; width: 1.25rem; height: 1.25rem; }
-@media (hover: hover) and (pointer: fine) { .item:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); } }
+.item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target); padding: 0 var(--space-4); border-radius: var(--radius-round); background: var(--mint-pale); color: var(--deep); font-weight: 600; text-align: left; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.item:disabled { color: var(--muted-light); cursor: progress; }
+.item img, .blank { flex: none; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-round); }
+@media (hover: hover) and (pointer: fine) { .item:hover:not(:disabled) { background: var(--deep); color: var(--cream); } }
 @media (max-width: 35.99em) { .wrap[data-variant="header"] { display: flex; width: 100%; } .wrap[data-variant="header"] .trigger { width: 100%; } }
-@media (prefers-reduced-motion: reduce) { .trigger, .item { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .trigger { transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+  .menu { transform: none; transition: opacity var(--t-pop-out) ease, overlay var(--t-pop-out) allow-discrete, display var(--t-pop-out) allow-discrete; }
+  @starting-style { .menu:popover-open { transform: none; } }
+}

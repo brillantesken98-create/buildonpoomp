@@ -1,0 +1,2456 @@
+{
+  "globalDataLen": 1104,
+  "global": {
+    "initialized": "true",
+    "authority": "FFWtrEQ4B4PKQoVuHYzZq8FabGkVatYzDpEVHsK5rrhF",
+    "initialVirtualTokenReserves": "1073000000000000",
+    "initialVirtualSolReserves": "30000000000",
+    "initialRealTokenReserves": "793100000000000",
+    "tokenTotalSupply": "1000000000000000",
+    "feeBasisPoints": "95",
+    "withdrawAuthority": "39azUYFWPz3VHgKCf3VChUwbpURdCHRxjWVowf5jUJjg",
+    "enableMigrate": "true",
+    "poolMigrationFee": "15000001",
+    "creatorFeeBasisPoints": "5",
+    "setCreatorAuthority": "39azUYFWPz3VHgKCf3VChUwbpURdCHRxjWVowf5jUJjg",
+    "adminSetCreatorAuthority": "UqN2p5bAzBqYdHXcgB6WLtuVrdvmy9JSAtgqZb3CMKw",
+    "createV2Enabled": "true",
+    "whitelistPda": "BwWK17cbHxwWBKZkUYvzxLcNQ1YVyaFezduWbtm2de6s",
+    "mayhemModeEnabled": "true",
+    "isCashbackEnabled": "true",
+    "buybackBasisPoints": "5000",
+    "initialVirtualQuoteReserves": "4292000000",
+    "whitelistedQuoteMints": [
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    ],
+    "creatorFeeConfigurable": "true",
+    "maxConfigurableCreatorFeeBps": "100",
+    "holderRewardClaimAuthority": "HckQ93Xqjjo8mwt5pNPWvyCTZXQZ858rvzmm7ZRrZg9t",
+    "isHolderRewardEnabled": "true",
+    "maxCurveDepth": "5"
+  },
+  "quoteControlDataLen": 9588,
+  "quoteControl": {
+    "admin": "2fAEoCqd6c4tX8s9sMoXTvGnmuzoczFyJsHr72Xq4YyQ",
+    "reservesAdmin": "9D6H6Yp65TtwUUW7h5xwPDRzD3USvG9n3qjusYCLgz5h",
+    "mints": [
+      {
+        "mint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+        "ivqr": "5543525"
+      },
+      {
+        "mint": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+        "ivqr": "197814506"
+      },
+      {
+        "mint": "MUxEsUKSMACyw5fZf68wxf5FLnZVhtU9CwH8uNNGay1",
+        "ivqr": "5126462"
+      },
+      {
+        "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+        "ivqr": "445975415"
+      },
+      {
+        "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+        "ivqr": "6715673035"
+      },
+      {
+        "mint": "SKHYhSjuRWHgikq8eRKbtBbpABgJSkd7ytQV14i9EQ3",
+        "ivqr": "27583042"
+      },
+      {
+        "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+        "ivqr": "823741942"
+      },
+      {
+        "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+        "ivqr": "508183117"
+      },
+      {
+        "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+        "ivqr": "2202964867"
+      },
+      {
+        "mint": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+        "ivqr": "24996773"
+      },
+      {
+        "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+        "ivqr": "4088637725"
+      },
+      {
+        "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+        "ivqr": "3079109539"
+      },
+      {
+        "mint": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+        "ivqr": "980612843"
+      },
+      {
+        "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+        "ivqr": "4874199003"
+      },
+      {
+        "mint": "XsfCC9VL4DamVGNgdJpfLXB3sBVa158Gbx8sh7NzmTk",
+        "ivqr": "611849467040"
+      },
+      {
+        "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+        "ivqr": "918967072"
+      },
+      {
+        "mint": "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2",
+        "ivqr": "1136514661"
+      },
+      {
+        "mint": "NKEda5nHhNGgjrE9nDdMvaEmkmJ96qqxzBVZEcKmjSg",
+        "ivqr": "88468420"
+      },
+      {
+        "mint": "DRAMjSWR7HRfJKjRkvQWYL2bcaejaVhuxEcjf4pAY4Cw",
+        "ivqr": "87327158"
+      },
+      {
+        "mint": "XsoBhf2ufR8fTyNSjqfU71DYGaE6Z3SUGAidpzriAA4",
+        "ivqr": "1909552732"
+      },
+      {
+        "mint": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+        "ivqr": "662357769"
+      },
+      {
+        "mint": "BoTx8y9ynfdxf5ZjWtCoBVkff52qKA82ysaLU8ZM6d8T",
+        "ivqr": "181353023"
+      },
+      {
+        "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+        "ivqr": "1194428909"
+      },
+      {
+        "mint": "TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo",
+        "ivqr": "14281940"
+      },
+      {
+        "mint": "GPRR2u6NS5yBQHWGauoJ9HXgjrTH8dDsrBfTV5zAYvDH",
+        "ivqr": "6189601932"
+      },
+      {
+        "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+        "ivqr": "523515779"
+      },
+      {
+        "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+        "ivqr": "1294727939"
+      },
+      {
+        "mint": "XsaBXg8dU5cPM6ehmVctMkVqoiRG2ZjMo1cyBJ3AykQ",
+        "ivqr": "3284417268"
+      },
+      {
+        "mint": "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc",
+        "ivqr": "12407567807"
+      },
+      {
+        "mint": "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
+        "ivqr": "566015526"
+      },
+      {
+        "mint": "SNDKbwMUQvZhnLnxLduradgLHG5KrPuKwpnrkkGRhfH",
+        "ivqr": "4834263"
+      },
+      {
+        "mint": "AMC1qwR9KhiyrQBRPrxnfo4JfMeMZqEBvt5tgTytNNoc",
+        "ivqr": "1025907018"
+      },
+      {
+        "mint": "MRNAzXzhNcaEXJPibHEn8cd4vyekCDiivTyEwswLUCT",
+        "ivqr": "14446714"
+      },
+      {
+        "mint": "XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo",
+        "ivqr": "1050051484"
+      },
+      {
+        "mint": "LLYuwZ33keFihgwoxXsBawy31AiRFLFSva32TYq5TvD",
+        "ivqr": "2347053"
+      },
+      {
+        "mint": "iNTCy1qTsUEZQe3DSocLz1ZXXai34Gdw8THQh5rxFaF",
+        "ivqr": "57818515"
+      },
+      {
+        "mint": "98sMhvDwXj1RQi5c5Mndm3vPe9cBqPrbLaufMXFNMh5g",
+        "ivqr": "52665454806"
+      },
+      {
+        "mint": "6UpQcMAb5xMzxc7ZfPaVMgx3KqsvKZdT5U718BzD5We2",
+        "ivqr": "3513899773"
+      },
+      {
+        "mint": "WXMRyRZhsa19ety5erZhHg4N3xj3EVN92u94422teJp",
+        "ivqr": "7433374692171"
+      },
+      {
+        "mint": "NBiSF3UaVUFtRzHwAfxyHsBCAZWGEKnMpewAE4oh7BG",
+        "ivqr": "36911514"
+      },
+      {
+        "mint": "MRVLSjkR2ceUBukujaD3xCyHP1H3B2SzpsNTZF546jo",
+        "ivqr": "23376502"
+      },
+      {
+        "mint": "BArimz1PcKZr8PcPh3tcZ2dg4S7FJLk3cw6R5F8GsHKg",
+        "ivqr": "19638781"
+      },
+      {
+        "mint": "DJTu7vi8norVzdVAffgvb39VP7wjKeTsgaMBJrzfxvoF",
+        "ivqr": "837939000"
+      },
+      {
+        "mint": "HiMSSzzwkZkrXJ4PGVJRdtfLaANeAztjjcgk5Dxe7Lwx",
+        "ivqr": "217074664"
+      },
+      {
+        "mint": "BMKdM4yUxX12moFqVk195k7coMbaybd4RUKCUdm7D1Sk",
+        "ivqr": "13229445"
+      },
+      {
+        "mint": "JNJg1znKdF712Phe7L7z52AATAvEjEytBdN2w8Lnh1Y",
+        "ivqr": "11973656"
+      },
+      {
+        "mint": "LULUmT9VMttkfAJE236LXJcYJ2tTP7nunrSWR5G1BdS",
+        "ivqr": "30484547"
+      },
+      {
+        "mint": "MGMuubtUEirmkhfEQdmGUh4pr7HuUdMWcZXFtpPbVJD",
+        "ivqr": "94624406"
+      },
+      {
+        "mint": "PFER6ENqP8r8NF3CqVt4mFowxsin3V5MLidBNQFCC3x",
+        "ivqr": "114189804"
+      },
+      {
+        "mint": "QUBTAD8C9bMU9LvmMNgKPhrmBGbHvxpu6vfWQtThxxw",
+        "ivqr": "682572909"
+      },
+      {
+        "mint": "RDDTGbhHwVXfyCvQMXzzowKjf5qrYBZAnehoXW83ooh",
+        "ivqr": "35262394"
+      },
+      {
+        "mint": "RcZmt84VMJv9bDhKqmw1uWDahYrUT468VwAChTnfD8p",
+        "ivqr": "270569618"
+      },
+      {
+        "mint": "SH55hfaipFAbwT42nQYhRoM5o5t61QpkmJ6p62vXB3m",
+        "ivqr": "23318246"
+      },
+      {
+        "mint": "SNAPcESrvnH8yUdgeMF6xm1hym9b6hW6s8YeqeHdZFz",
+        "ivqr": "635057024"
+      },
+      {
+        "mint": "UPSqUeMHcWbkdg784XuBUEF9DtySSnW9ur5LAVdcuB9",
+        "ivqr": "28903611"
+      },
+      {
+        "mint": "EicWvteVi2fWepEzS3FYWsnuPoP6caZfjnKqNvydLjCH",
+        "ivqr": "126995734003"
+      },
+      {
+        "mint": "taoC6xyv2v8tDLcev4uaGUgV4vdQsWJrGft2kcBRrBY",
+        "ivqr": "17916637405"
+      },
+      {
+        "mint": "DoGEV7LASBkQbibMc5k5vKnTZoMg423GpJ5QtJEGfm7R",
+        "ivqr": "5799282620112"
+      },
+      {
+        "mint": "Morpho2VPeTr2E1Jx6monxCzF7mqwUnjz74RdwLXYyP",
+        "ivqr": "204035049500"
+      },
+      {
+        "mint": "SV151D5pjygAKA8aJJcKzm4wFnRX5G92Fye94jQJk7g",
+        "ivqr": "15050919083"
+      },
+      {
+        "mint": "PEAQjk7SRS6rXHVFFmpRr7zrC4g5ZuEebpwTxvaLr3b",
+        "ivqr": "164033804542560"
+      },
+      {
+        "mint": "5eyib4qghYGHNh7VvxSFGYLFJSanjq9hug9fR52kksnm",
+        "ivqr": "11073818200428"
+      },
+      {
+        "mint": "poNSfquKq512ApeYjVghwViSun4x1MhCqHVH2Paq4jN",
+        "ivqr": "3209793700916"
+      },
+      {
+        "mint": "SLXdx4BUt2v9uJQNzWqSfzTJ9UKLUDsvxHFMEEdrfgq",
+        "ivqr": "96393016786"
+      },
+      {
+        "mint": "chipCAT7vi5CZtbZsn9z7iMPXvFwyAnKz3QFu8XVuHm",
+        "ivqr": "120742239927132"
+      },
+      {
+        "mint": "Bi11Je4MH3PpyCNiuTAepRbsA5U6DK3DJy79ZFthddX",
+        "ivqr": "85783715703554"
+      },
+      {
+        "mint": "CashcatZMRn4Jv8sPQZUSsbTLi2PcPe1ssqbHcnaJqSS",
+        "ivqr": "7690380710494"
+      },
+      {
+        "mint": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+        "ivqr": "1285713328456"
+      },
+      {
+        "mint": "BULL151gUXcFV5wXEUqu9Am2L7Qt4bTJRLRuAUjkcspC",
+        "ivqr": "810115759"
+      },
+      {
+        "mint": "CZEB3WNZuF2Yz1z2H81RcCk8T7fsw82KB33zqamASVsg",
+        "ivqr": "2930572"
+      },
+      {
+        "mint": "DELL2aRKQz7DMq5DrKLtkn47ZCnbxXPZXrSGbkmd13wy",
+        "ivqr": "10581447"
+      },
+      {
+        "mint": "9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump",
+        "ivqr": "186463370188"
+      },
+      {
+        "mint": "DKNGQFNGQmoBdXSRGKJ8tTu7uPDasw5JDcfMmWniNfow",
+        "ivqr": "183782631"
+      },
+      {
+        "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+        "ivqr": "4200900552491"
+      },
+      {
+        "mint": "GRNDYDpqwpCm6jVxpbh4xT5AM4r3p391qYsKTHqgaET2",
+        "ivqr": "226974877"
+      },
+      {
+        "mint": "DNUTsCvKbKwu2RM72cUuW3TD9YpzArzACcqYQssjPLSk",
+        "ivqr": "1042770373"
+      },
+      {
+        "mint": "WENAZ2WyPbmgvUcKfQ8hyMDfBQP9bZ65hsZ5KTFrRGZ",
+        "ivqr": "377086711"
+      },
+      {
+        "mint": "HTZsLG4zqaNvWMwXSLHH3GG5KyJpKwpBRsKVdMG6hvzP",
+        "ivqr": "2907375750"
+      },
+      {
+        "mint": "SPHRp8cZaSQBTp1KMNP4V1X821SXhXWt4Q2yLdyHzju",
+        "ivqr": "24968546"
+      },
+      {
+        "mint": "CrAr4RRJMBVwRsZtT62pEhfA9H5utymC2mVx8e7FreP2",
+        "ivqr": "34054724730886"
+      },
+      {
+        "mint": "Xs2yquAgsHByNzx68WJC55WHjHBvG9JsMB7CWjTLyPy",
+        "ivqr": "143635108175"
+      },
+      {
+        "mint": "AavE1kKKnesPw4MuRJmJ9jZs9QzEE8CPxQ3ViczUDfc1",
+        "ivqr": "3500453544"
+      },
+      {
+        "mint": "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump",
+        "ivqr": "124537415681"
+      },
+      {
+        "mint": "ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY",
+        "ivqr": "113903069408"
+      },
+      {
+        "mint": "8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn",
+        "ivqr": "167064053244"
+      },
+      {
+        "mint": "HNg5PYJmtqcmzXrv6S9zP1CDKk5BgDuyFBxbvNApump",
+        "ivqr": "114315739309"
+      },
+      {
+        "mint": "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump",
+        "ivqr": "171511536731"
+      },
+      {
+        "mint": "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump",
+        "ivqr": "195944444176"
+      },
+      {
+        "mint": "Eg2ymQ2aQqjMcibnmTt8erC6Tvk9PVpJZCxvVPJz2agu",
+        "ivqr": "236055132137"
+      },
+      {
+        "mint": "MukLDtJ8Cx9DxLbeyLRSWPSposTMWuwHANbuaudpump",
+        "ivqr": "2037226428806"
+      },
+      {
+        "mint": "HgBRWfYxEfvPhtqkaeymCQtHCrKE46qQ43pKe8HCpump",
+        "ivqr": "408820278478"
+      },
+      {
+        "mint": "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump",
+        "ivqr": "293155848514"
+      },
+      {
+        "mint": "DtR4D9FtVoTX2569gaL837ZgrB6wNjj6tkmnX9Rdk9B2",
+        "ivqr": "745610234657"
+      },
+      {
+        "mint": "Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump",
+        "ivqr": "437881927782"
+      },
+      {
+        "mint": "CTPoyCwkjMvoJwU4xvZZqoD8tiYk6yDchySiN5gGpump",
+        "ivqr": "5477620767906"
+      },
+      {
+        "mint": "Cm6fNnMk7NfzStP9CZpsQA2v3jjzbcYGAxdJySmHpump",
+        "ivqr": "580773905534"
+      },
+      {
+        "mint": "GJAFwWjJ3vnTsrQVabjBVK2TYB1YtRCQXRDfDgUnpump",
+        "ivqr": "347903937734"
+      },
+      {
+        "mint": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump",
+        "ivqr": "2093909616713"
+      },
+      {
+        "mint": "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump",
+        "ivqr": "352932968232"
+      },
+      {
+        "mint": "6NwarBvDkXhByqVp2Qkq5i9XbtA2B3Bwe8SWGu9vpump",
+        "ivqr": "1716100605721"
+      },
+      {
+        "mint": "he1iusmfkpAdwvxLNGV8Y1iSbj4rUy6yMhEA3fotn9A",
+        "ivqr": "38452387483"
+      },
+      {
+        "mint": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+        "ivqr": "364750872542"
+      },
+      {
+        "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+        "ivqr": "155585554541564"
+      },
+      {
+        "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+        "ivqr": "23509727873"
+      },
+      {
+        "mint": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+        "ivqr": "4291108032"
+      },
+      {
+        "mint": "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL",
+        "ivqr": "17607191671"
+      },
+      {
+        "mint": "8XtRWb4uAAJFMP4QQhoYYCWR6XXb7ybcCdiqPwz9s5WS",
+        "ivqr": "1943434604080"
+      },
+      {
+        "mint": "GkyPYa7NnCFbduLknCfBfP7p8564X1VZhwZYJ6CZpump",
+        "ivqr": "7722775234329"
+      },
+      {
+        "mint": "J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr",
+        "ivqr": "1215138451928"
+      },
+      {
+        "mint": "63LfDmNb3MQ8mw9MtZ2To9bEA2M71kZUUGq5tiJxcqj9",
+        "ivqr": "248707562249"
+      },
+      {
+        "mint": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+        "ivqr": "755970789133"
+      },
+      {
+        "mint": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+        "ivqr": "2542068074"
+      },
+      {
+        "mint": "A13oRB9FFaiUjfi6LdCg6p9ka1u8SfGkUFs4SKvPpump",
+        "ivqr": "7782987243717"
+      },
+      {
+        "mint": "CB9dDufT3ZuQXqqSfa1c5kY935TEreyBw9XJXxHKpump",
+        "ivqr": "2225586927779"
+      },
+      {
+        "mint": "H8xQ6poBjB9DTPMDTKWzWPrnxu4bDEhybxiouF8Ppump",
+        "ivqr": "3276323402336"
+      },
+      {
+        "mint": "9AvytnUKsLxPxFHFqS6VLxaxt5p6BhYNr53SD2Chpump",
+        "ivqr": "3143303939010"
+      },
+      {
+        "mint": "76EDL5qNcte2ZH29quTaFzagXjWAEY83CATEjyA6pump",
+        "ivqr": "2987302307499"
+      },
+      {
+        "mint": "Tqj8yFmagrg7oorpQkVGYR52r96RFTamvWfth9bpump",
+        "ivqr": "8249292339588"
+      },
+      {
+        "mint": "8PzFWyLpCVEmbZmVJcaRTU5r69XKJx1rd7YGpWvnpump",
+        "ivqr": "23422773697070"
+      },
+      {
+        "mint": "BcHEaaTCvycPwwsJ9yQTXdHP9X2gCLkznDbZ8VySpump",
+        "ivqr": "1977710399952"
+      },
+      {
+        "mint": "HcRLc9VDgjLeK154xDawfb1dmVJ98DoSqcwTHGqiDeJR",
+        "ivqr": "207389513536674"
+      },
+      {
+        "mint": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx",
+        "ivqr": "105237187261714"
+      },
+      {
+        "mint": "FLWSojG1gB5VStYR3Sb4nQFRt43UBYkqih1j2CpVLqgd",
+        "ivqr": "1755895458"
+      },
+      {
+        "mint": "LinkhB3afbBKb2EQQu7s7umdZceV3wcvAUJhQAfQ23L",
+        "ivqr": "359858426583"
+      },
+      {
+        "mint": "SCHHJ3jRdSjeFEVAaLrnYdx3Brphn92Ys7z1qkiCtPX",
+        "ivqr": "138725734"
+      },
+      {
+        "mint": "8wxkvAfEns76yBzu4MnbV7VnXWjg3iDPA9uwAQ6cpump",
+        "ivqr": "10034829498019"
+      },
+      {
+        "mint": "PTNzAfFAB4LvoUQEUUGrFMyUoRLExMYjH6CcfyQfsVP",
+        "ivqr": "614763121"
+      },
+      {
+        "mint": "FLYRq3en8r2Z69gN3KyAnDrvnitEJNkwPYY7favinHeD",
+        "ivqr": "167119806"
+      },
+      {
+        "mint": "BRVaZKg6J9iF2BEsdpsxJ9NyvN9PPxPZuoQUX2v8qqkk",
+        "ivqr": "91805645"
+      },
+      {
+        "mint": "AMD8XwJXgQ9WV45Wyj9yFLejxzf2J6VM1PJY8bJEjeES",
+        "ivqr": "7783888"
+      },
+      {
+        "mint": "LUV9GB51PNZNRyzzyYK3rtqFfvDvWtRiXZ34wVq2HrX",
+        "ivqr": "69669069"
+      },
+      {
+        "mint": "WULFeyfrj1VJKD9HhRTcW8R4g5HefUA11HDEdBv2WxD",
+        "ivqr": "311055703"
+      },
+      {
+        "mint": "RUMsPfFZFnN1ZmGANwP7FNMJMjKH4m9RiMePrtVtLe7",
+        "ivqr": "825392788"
+      },
+      {
+        "mint": "98kfF7rmsg1QDUEoCqNE7g7M1FdrTt92TEp2CLzypump",
+        "ivqr": "3055859789365"
+      },
+      {
+        "mint": "USNv3NkKA27Dh4nsHJDPhW4VoEcTQmjoZyJt2dqdwFu",
+        "ivqr": "23756488"
+      },
+      {
+        "mint": "PEPEqnuuCDbBC89p1u9vpnP1KQ2oj1xTcQBsjt9X55m",
+        "ivqr": "9493941438527"
+      },
+      {
+        "mint": "BBosJLw8ZzoATiEyywiifx7AgmrD2Cm3XjFWbhbRhChy",
+        "ivqr": "368006123"
+      },
+      {
+        "mint": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+        "ivqr": "186346375963"
+      },
+      {
+        "mint": "GTBxUiw6wJdmmkCGZgRHLyYxqu1vG4KtRpeox6yDpump",
+        "ivqr": "1867408381656"
+      },
+      {
+        "mint": "Hg5Ja55T5wESq4vyFoiVCMeHXtGyVA69X2UHq8hgpump",
+        "ivqr": "760180683963"
+      },
+      {
+        "mint": "DvdmEnztCmXwBnAbedD48XVGZJSxq31zNvnyftXdpump",
+        "ivqr": "9199962114180"
+      },
+      {
+        "mint": "69LjZUUzxj3Cb3Fxeo1X4QpYEQTboApkhXTysPpbpump",
+        "ivqr": "966079848184"
+      },
+      {
+        "mint": "3ZLekZYq2qkZiSpnSvabjit34tUkjSwD1JFuW9as9wBG",
+        "ivqr": "1098818611890"
+      },
+      {
+        "mint": "BCdwQBAn8dYB5YjTsoB6TdHAWokxv28k2oZUodERpump",
+        "ivqr": "1128831688623"
+      },
+      {
+        "mint": "1NJMqVM4PadjuzYmeB7zV7q7DV8oB3ExaQCd9x6KsLz",
+        "ivqr": "529231585088"
+      },
+      {
+        "mint": "AywAYdNJnSLSXwKWYxDciPjqGRnwp4iZdQptuuQTpump",
+        "ivqr": "1326131489629"
+      },
+      {
+        "mint": "BPxxfRCXkUVhig4HS1Lh7kZqV6SPJhzfEk4x6fVBjPCy",
+        "ivqr": "4293630780762"
+      },
+      {
+        "mint": "uniHfuPhEQSrtpzXpJZDCSq53yaejKKpNhFUiKoHKHV",
+        "ivqr": "69400093485"
+      },
+      {
+        "mint": "FWDtiB5fXHdVAewPqvHPL2dh4aBC1C6GacQbePoQXKjz",
+        "ivqr": "933920726"
+      },
+      {
+        "mint": "BABANGA4JE7Kkam4nTrALAwAVgsNJUuFJnnkF7S16BZp",
+        "ivqr": "36423256"
+      },
+      {
+        "mint": "4nV5gNwwP68zUDat26ySChREqVaQaLudfJBkSgEzpump",
+        "ivqr": "984222875565"
+      },
+      {
+        "mint": "CYPHuMmCL1GxJWa2tsPhLKykC7GrHJTCHwbXD4g5uawK",
+        "ivqr": "2034573066"
+      },
+      {
+        "mint": "ARBzQTYDCW2KnVEjs1Mc81LekB1ibVFZKbSVmorkoT9d",
+        "ivqr": "2953680938147"
+      },
+      {
+        "mint": "H74CYmXgMkYHYuSRsZt6RJb4NYp2u72Vw8BS5huApump",
+        "ivqr": "6417585360020"
+      },
+      {
+        "mint": "DNhQZ1CE9qZ2FNrVhsCXwQJ2vZG8ufZkcYakTS5Jpump",
+        "ivqr": "2424638848033"
+      },
+      {
+        "mint": "Ge87EtsjwRQbHaqQmKRno69RFTwh9bfSsm99XNxTpump",
+        "ivqr": "2659106817086"
+      },
+      {
+        "mint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+        "ivqr": "455854203"
+      },
+      {
+        "mint": "LMT3i1BHgixFqPUgcyteJhnEz2dpy9i3cYy4pi9BoeV",
+        "ivqr": "5459477"
+      },
+      {
+        "mint": "CARDSccUMFKoPRZxt5vt3ksUbxEFEcnZ3H2pd3dKxYjp",
+        "ivqr": "19791623093"
+      },
+      {
+        "mint": "RBLXDGRD64AtRamHMFVcjqne3Ar7NLWtFtYNtsrf1cE",
+        "ivqr": "56750786"
+      },
+      {
+        "mint": "suifhC9gU1VbJAPYPTBkHJyyyStKGLLYPVDTmPoqbvA",
+        "ivqr": "497203766425"
+      },
+      {
+        "mint": "URARfsinxCRw4JpvQhuT4CxavdZXZEMjv9ZwWmWpwag",
+        "ivqr": "114057542"
+      },
+      {
+        "mint": "CzLTZppPdZtTjyq3WGpHLstoc3GLhu7zH5Zg6xUa6Gv5",
+        "ivqr": "54657151"
+      },
+      {
+        "mint": "NQ5hSuXQZrbnrwcDVk2qN73njjd3E3v3badYHnj5thF",
+        "ivqr": "132140597"
+      },
+      {
+        "mint": "C1MHyoTJpRTeS9AQCyspNVu2EWAYCZwmJ1jNkEArFP1f",
+        "ivqr": "47473378374875"
+      },
+      {
+        "mint": "ARMbSB1MBRQrY6PNMao1HdQ431VafC6JRJCsGZ2Yv3iJ",
+        "ivqr": "19421956"
+      },
+      {
+        "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+        "ivqr": "45121367243"
+      },
+      {
+        "mint": "739dnZEG4yaBWFsY8L8ZwrfhGG6dhtCSercW8Umspump",
+        "ivqr": "581071237824"
+      },
+      {
+        "mint": "CbyTNf7UPzvewHh4Zp6umogM2RWahhmGRJWLJnPwpump",
+        "ivqr": "32211673283044"
+      },
+      {
+        "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+        "ivqr": "41889461130"
+      },
+      {
+        "mint": "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
+        "ivqr": "152547423154"
+      },
+      {
+        "mint": "CRWVJeR2yEZuDUKYfGuKCHvLz8ywn4LGvovHfy5WiFmi",
+        "ivqr": "75081914"
+      },
+      {
+        "mint": "4Zp52aF4hZi9fzH19xpbWKYKQvgLyCN67KFbrQDqeTKh",
+        "ivqr": "62394130538104"
+      },
+      {
+        "mint": "RENzhrJQgmAnfcLhU1U5XwAMc6TC15UA6jCbPBaasnj",
+        "ivqr": "238522667"
+      },
+      {
+        "mint": "SQQQAa3gUxgnqcEsdjPA4RQNQBgB97TnG2hJhk2WaGE",
+        "ivqr": "71461194"
+      },
+      {
+        "mint": "7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump",
+        "ivqr": "237475600411576"
+      },
+      {
+        "mint": "cbLTC4T5NpzSUtQ7ekgEMZGaUPVJY1ko6BUikqa4gGf",
+        "ivqr": "7505671507"
+      },
+      {
+        "mint": "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump",
+        "ivqr": "3394525502386"
+      },
+      {
+        "mint": "CbcyNo7m1amFWqEQm2m4PLv1UNvpcL3C1Ujm6AkzpKoU",
+        "ivqr": "15076884565963"
+      },
+      {
+        "mint": "Hh3oTaqDCKKfdBgsQEvxp9sUwyNf8x9qmKqEMLBWpump",
+        "ivqr": "1915157473974"
+      },
+      {
+        "mint": "EWY4owSJYMpwN33qGDu5gGxpkQkpMJu8ZUsQJaNZG5dv",
+        "ivqr": "24636017"
+      },
+      {
+        "mint": "N7Q5fYX7YRnDQksfdBKnoUb3awm92n7QNAD35X3Rq1X",
+        "ivqr": "435310667"
+      },
+      {
+        "mint": "cbADAmv9issuPfhFwyQG3xac4DGPd1LDSt1oz7vwJsg",
+        "ivqr": "22431324835"
+      },
+      {
+        "mint": "RKLBnAXGqv31iZomqsuAWkQm1aqC7JwwvbCfzGdqAhz",
+        "ivqr": "65428965"
+      },
+      {
+        "mint": "NFLX7qV57zuVxCoHy3s1jiGZyALraLNwttbxdvmYJLJ",
+        "ivqr": "54065354"
+      },
+      {
+        "mint": "BEBVfXZ8uCxRBuunEbW9wcq9r7W9ySNo14oJBJkDgpZx",
+        "ivqr": "20318577"
+      },
+      {
+        "mint": "qntUzPUsJ51abNP7VYNxkmsQ4RnvEZAhavUxsCxpxH4",
+        "ivqr": "2335127315"
+      },
+      {
+        "mint": "ondohH8Vssxiqcy5u6Efi4AYN17KZrzQtv2a91dnrgW",
+        "ivqr": "1170103885862"
+      },
+      {
+        "mint": "PUSAG1stksTcAoK9MjinEHUwAYRJsbovywYCk37m6hy",
+        "ivqr": "2442477544"
+      },
+      {
+        "mint": "BLKKYfF41c6xRPrtX1rdYbxLE1xxEdZUnxQsB5hcZ8Nf",
+        "ivqr": "2843150"
+      },
+      {
+        "mint": "7VertkgF9KLhxxJXHX6uaWuoYZTP9LdGj2bWmVXVpump",
+        "ivqr": "46535071091912"
+      },
+      {
+        "mint": "H7TuvDxEKygh27zGfGcjKG8JGWgrbyKpPtvJEpGosfas",
+        "ivqr": "255804473550969"
+      },
+      {
+        "mint": "shib5gSoVKPjwkXrxRk7SbQFzb2R9rQB3TgQWYX4RwW",
+        "ivqr": "9048585425583"
+      },
+      {
+        "mint": "EWZzCki1igp2y73UyUM4RCG4QUVMQAtnrQUVNaDHzDxJ",
+        "ivqr": "100105188"
+      },
+      {
+        "mint": "5tCju6YNxHq5zrA6tGndr6F7TK42mpUFmeE31cSFpump",
+        "ivqr": "6187982605695"
+      },
+      {
+        "mint": "CscZaq5twomhUkvCY8Jdd1tge32L4Yj9FbkFFEZQpump",
+        "ivqr": "252703881560835"
+      },
+      {
+        "mint": "CBRSFBbQPpp77NpMcwbTN6fhBHmZM94oFLJvruytw4Fi",
+        "ivqr": "35386796"
+      },
+      {
+        "mint": "VVV4UdRywr7SLafPHzqXwRCw7myXkmgCtitXUvj8g8c",
+        "ivqr": "12180941447"
+      },
+      {
+        "mint": "RACEyWiM2ztEZcJx2AHXU2eWjhxU57x3vXn92b39dLD",
+        "ivqr": "7988055"
+      },
+      {
+        "mint": "WLDTE73PPdfFFjhpBz8Yuhvx5N45gvgEgyMXqwa3rFn",
+        "ivqr": "1380566742392"
+      },
+      {
+        "mint": "ASTERYpc2EhivYWSbtuWPuCMdXtZGmHwtH93NqYVw45Z",
+        "ivqr": "659284764571"
+      },
+      {
+        "mint": "RUKx7nBgm94pwRPbVm99xYVdcTDTUyGs8Cw3VSYQXHf",
+        "ivqr": "190994937"
+      },
+      {
+        "mint": "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ",
+        "ivqr": "366635218425"
+      },
+      {
+        "mint": "HsRpHQn6VbyMs5b5j5SV6xQ2VvpvvCCzu19GjytVSCoz",
+        "ivqr": "107706297465698"
+      },
+      {
+        "mint": "pSo1f9nQXWgXibFtKf7NWYxb5enAM4qfP6UJSiXRQfL",
+        "ivqr": "41941116779"
+      },
+      {
+        "mint": "CMGi497VQA9RiHVWpQi5B847vN8RLaEwcMhB5kEUhkAQ",
+        "ivqr": "87979753"
+      },
+      {
+        "mint": "TSM2Hiuf7Z9REcwZFQvsBEekBYCYziWBABfFnj6V6gQ",
+        "ivqr": "9418804"
+      },
+      {
+        "mint": "AVGoo4BQGsEfAmu4HU2deZTaTmLoqB3q3EzKXqAANGYD",
+        "ivqr": "10660189"
+      },
+      {
+        "mint": "UVXY4ojmAMTaPwUmrRmcuxWHjMHCbz3BxX2RBMzjYKx",
+        "ivqr": "144230669"
+      },
+      {
+        "mint": "CHWYHz2zfKajomqPV9it26n7vu7AgZZfqGHXCWtGWuJg",
+        "ivqr": "162932494"
+      },
+      {
+        "mint": "Pre9atBqkocK1QngFy7Q7zvyQictEFpXdLi6bZ2qnYy",
+        "ivqr": "54526124541"
+      },
+      {
+        "mint": "Pre8AREmFPtoJFT8mQSXQLh56cwJmM7CFDRuoGBZiUP",
+        "ivqr": "26758384561"
+      },
+      {
+        "mint": "PreLWGkkeqG1s4HEfFZSy9moCrJ7btsHuUtfcCeoRua",
+        "ivqr": "3654814271"
+      },
+      {
+        "mint": "PreZad18qfPtbxNpMtMuAuX2zVpvkEU8DnJx56faCWd",
+        "ivqr": "20721771146"
+      },
+      {
+        "mint": "PrekqLJvJ3qVdXmBGDiexvwUTF4rLFDa6HWS4HJbw9S",
+        "ivqr": "8251295870"
+      },
+      {
+        "mint": "PresTj4Yc2bAR197Er7wz4UUKSfqt6FryBEdAriBoQB",
+        "ivqr": "24759433531"
+      },
+      {
+        "mint": "Pren1FvFX6J3E4kXhJuCiAD5aDmGEb7qJRncwA8Lkhw",
+        "ivqr": "5039158217"
+      },
+      {
+        "mint": "PreweJYECqtQwBtpxHL171nL2K6umo692gTm7Q3rpgF",
+        "ivqr": "3111717895"
+      },
+      {
+        "mint": "WLFinEv6ypjkczcS83FZqFpgFZYwQXutRbxGe7oC16g",
+        "ivqr": "168319072557"
+      },
+      {
+        "mint": "ABNB56TteaTZG1S3DY2W8VMncQmHMvNCGaZgAba49CLP",
+        "ivqr": "18706702"
+      },
+      {
+        "mint": "AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B",
+        "ivqr": "12922590"
+      },
+      {
+        "mint": "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv",
+        "ivqr": "22100955"
+      },
+      {
+        "mint": "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8",
+        "ivqr": "9227452"
+      },
+      {
+        "mint": "CEQnejxG1FPzMS6UiLbcxNiMKrZM3x6GTZucpJoSeByy",
+        "ivqr": "18625014"
+      },
+      {
+        "mint": "SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi",
+        "ivqr": "4522089"
+      },
+      {
+        "mint": "MNSTy46haEN7sEaeXAWBXG6zHaRikCvqf3krAEDzxr2",
+        "ivqr": "76839670"
+      },
+      {
+        "mint": "oPNWKYTYJyEs2RbpjUXfCTxrNtiTjTcz3ipvUvBBAH2",
+        "ivqr": "6586795166"
+      },
+      {
+        "mint": "QQQvDYxG7g11Rr4rnaJqDddmP9ocH74YhE3mDaG37R9",
+        "ivqr": "5091990"
+      },
+      {
+        "mint": "ANTBTZQ1EUuTxUs3tfeampxdqTWPHmwyJmcWj4xoAyNe",
+        "ivqr": "36078488"
+      }
+    ]
+  },
+  "supportedQuoteMints": [
+    {
+      "mint": "So11111111111111111111111111111111111111112",
+      "source": "sol",
+      "ivqr": "30000000000"
+    },
+    {
+      "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "source": "global",
+      "ivqr": "4292000000"
+    },
+    {
+      "mint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+      "source": "quoteControl",
+      "ivqr": "5543525"
+    },
+    {
+      "mint": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+      "source": "quoteControl",
+      "ivqr": "197814506"
+    },
+    {
+      "mint": "MUxEsUKSMACyw5fZf68wxf5FLnZVhtU9CwH8uNNGay1",
+      "source": "quoteControl",
+      "ivqr": "5126462"
+    },
+    {
+      "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+      "source": "quoteControl",
+      "ivqr": "445975415"
+    },
+    {
+      "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+      "source": "quoteControl",
+      "ivqr": "6715673035"
+    },
+    {
+      "mint": "SKHYhSjuRWHgikq8eRKbtBbpABgJSkd7ytQV14i9EQ3",
+      "source": "quoteControl",
+      "ivqr": "27583042"
+    },
+    {
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "source": "quoteControl",
+      "ivqr": "823741942"
+    },
+    {
+      "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+      "source": "quoteControl",
+      "ivqr": "508183117"
+    },
+    {
+      "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "source": "quoteControl",
+      "ivqr": "2202964867"
+    },
+    {
+      "mint": "SPCXxcqXj6e5dJDVNovHN8744zkbhM2bYudU45BimGb",
+      "source": "quoteControl",
+      "ivqr": "24996773"
+    },
+    {
+      "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+      "source": "quoteControl",
+      "ivqr": "4088637725"
+    },
+    {
+      "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+      "source": "quoteControl",
+      "ivqr": "3079109539"
+    },
+    {
+      "mint": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+      "source": "quoteControl",
+      "ivqr": "980612843"
+    },
+    {
+      "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+      "source": "quoteControl",
+      "ivqr": "4874199003"
+    },
+    {
+      "mint": "XsfCC9VL4DamVGNgdJpfLXB3sBVa158Gbx8sh7NzmTk",
+      "source": "quoteControl",
+      "ivqr": "611849467040"
+    },
+    {
+      "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+      "source": "quoteControl",
+      "ivqr": "918967072"
+    },
+    {
+      "mint": "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2",
+      "source": "quoteControl",
+      "ivqr": "1136514661"
+    },
+    {
+      "mint": "NKEda5nHhNGgjrE9nDdMvaEmkmJ96qqxzBVZEcKmjSg",
+      "source": "quoteControl",
+      "ivqr": "88468420"
+    },
+    {
+      "mint": "DRAMjSWR7HRfJKjRkvQWYL2bcaejaVhuxEcjf4pAY4Cw",
+      "source": "quoteControl",
+      "ivqr": "87327158"
+    },
+    {
+      "mint": "XsoBhf2ufR8fTyNSjqfU71DYGaE6Z3SUGAidpzriAA4",
+      "source": "quoteControl",
+      "ivqr": "1909552732"
+    },
+    {
+      "mint": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+      "source": "quoteControl",
+      "ivqr": "662357769"
+    },
+    {
+      "mint": "BoTx8y9ynfdxf5ZjWtCoBVkff52qKA82ysaLU8ZM6d8T",
+      "source": "quoteControl",
+      "ivqr": "181353023"
+    },
+    {
+      "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+      "source": "quoteControl",
+      "ivqr": "1194428909"
+    },
+    {
+      "mint": "TTWofwAge91oFhZs7kpQdyrVRkmevgM88xijGvQFbKo",
+      "source": "quoteControl",
+      "ivqr": "14281940"
+    },
+    {
+      "mint": "GPRR2u6NS5yBQHWGauoJ9HXgjrTH8dDsrBfTV5zAYvDH",
+      "source": "quoteControl",
+      "ivqr": "6189601932"
+    },
+    {
+      "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+      "source": "quoteControl",
+      "ivqr": "523515779"
+    },
+    {
+      "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+      "source": "quoteControl",
+      "ivqr": "1294727939"
+    },
+    {
+      "mint": "XsaBXg8dU5cPM6ehmVctMkVqoiRG2ZjMo1cyBJ3AykQ",
+      "source": "quoteControl",
+      "ivqr": "3284417268"
+    },
+    {
+      "mint": "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc",
+      "source": "quoteControl",
+      "ivqr": "12407567807"
+    },
+    {
+      "mint": "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
+      "source": "quoteControl",
+      "ivqr": "566015526"
+    },
+    {
+      "mint": "SNDKbwMUQvZhnLnxLduradgLHG5KrPuKwpnrkkGRhfH",
+      "source": "quoteControl",
+      "ivqr": "4834263"
+    },
+    {
+      "mint": "AMC1qwR9KhiyrQBRPrxnfo4JfMeMZqEBvt5tgTytNNoc",
+      "source": "quoteControl",
+      "ivqr": "1025907018"
+    },
+    {
+      "mint": "MRNAzXzhNcaEXJPibHEn8cd4vyekCDiivTyEwswLUCT",
+      "source": "quoteControl",
+      "ivqr": "14446714"
+    },
+    {
+      "mint": "XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo",
+      "source": "quoteControl",
+      "ivqr": "1050051484"
+    },
+    {
+      "mint": "LLYuwZ33keFihgwoxXsBawy31AiRFLFSva32TYq5TvD",
+      "source": "quoteControl",
+      "ivqr": "2347053"
+    },
+    {
+      "mint": "iNTCy1qTsUEZQe3DSocLz1ZXXai34Gdw8THQh5rxFaF",
+      "source": "quoteControl",
+      "ivqr": "57818515"
+    },
+    {
+      "mint": "98sMhvDwXj1RQi5c5Mndm3vPe9cBqPrbLaufMXFNMh5g",
+      "source": "quoteControl",
+      "ivqr": "52665454806"
+    },
+    {
+      "mint": "6UpQcMAb5xMzxc7ZfPaVMgx3KqsvKZdT5U718BzD5We2",
+      "source": "quoteControl",
+      "ivqr": "3513899773"
+    },
+    {
+      "mint": "WXMRyRZhsa19ety5erZhHg4N3xj3EVN92u94422teJp",
+      "source": "quoteControl",
+      "ivqr": "7433374692171"
+    },
+    {
+      "mint": "NBiSF3UaVUFtRzHwAfxyHsBCAZWGEKnMpewAE4oh7BG",
+      "source": "quoteControl",
+      "ivqr": "36911514"
+    },
+    {
+      "mint": "MRVLSjkR2ceUBukujaD3xCyHP1H3B2SzpsNTZF546jo",
+      "source": "quoteControl",
+      "ivqr": "23376502"
+    },
+    {
+      "mint": "BArimz1PcKZr8PcPh3tcZ2dg4S7FJLk3cw6R5F8GsHKg",
+      "source": "quoteControl",
+      "ivqr": "19638781"
+    },
+    {
+      "mint": "DJTu7vi8norVzdVAffgvb39VP7wjKeTsgaMBJrzfxvoF",
+      "source": "quoteControl",
+      "ivqr": "837939000"
+    },
+    {
+      "mint": "HiMSSzzwkZkrXJ4PGVJRdtfLaANeAztjjcgk5Dxe7Lwx",
+      "source": "quoteControl",
+      "ivqr": "217074664"
+    },
+    {
+      "mint": "BMKdM4yUxX12moFqVk195k7coMbaybd4RUKCUdm7D1Sk",
+      "source": "quoteControl",
+      "ivqr": "13229445"
+    },
+    {
+      "mint": "JNJg1znKdF712Phe7L7z52AATAvEjEytBdN2w8Lnh1Y",
+      "source": "quoteControl",
+      "ivqr": "11973656"
+    },
+    {
+      "mint": "LULUmT9VMttkfAJE236LXJcYJ2tTP7nunrSWR5G1BdS",
+      "source": "quoteControl",
+      "ivqr": "30484547"
+    },
+    {
+      "mint": "MGMuubtUEirmkhfEQdmGUh4pr7HuUdMWcZXFtpPbVJD",
+      "source": "quoteControl",
+      "ivqr": "94624406"
+    },
+    {
+      "mint": "PFER6ENqP8r8NF3CqVt4mFowxsin3V5MLidBNQFCC3x",
+      "source": "quoteControl",
+      "ivqr": "114189804"
+    },
+    {
+      "mint": "QUBTAD8C9bMU9LvmMNgKPhrmBGbHvxpu6vfWQtThxxw",
+      "source": "quoteControl",
+      "ivqr": "682572909"
+    },
+    {
+      "mint": "RDDTGbhHwVXfyCvQMXzzowKjf5qrYBZAnehoXW83ooh",
+      "source": "quoteControl",
+      "ivqr": "35262394"
+    },
+    {
+      "mint": "RcZmt84VMJv9bDhKqmw1uWDahYrUT468VwAChTnfD8p",
+      "source": "quoteControl",
+      "ivqr": "270569618"
+    },
+    {
+      "mint": "SH55hfaipFAbwT42nQYhRoM5o5t61QpkmJ6p62vXB3m",
+      "source": "quoteControl",
+      "ivqr": "23318246"
+    },
+    {
+      "mint": "SNAPcESrvnH8yUdgeMF6xm1hym9b6hW6s8YeqeHdZFz",
+      "source": "quoteControl",
+      "ivqr": "635057024"
+    },
+    {
+      "mint": "UPSqUeMHcWbkdg784XuBUEF9DtySSnW9ur5LAVdcuB9",
+      "source": "quoteControl",
+      "ivqr": "28903611"
+    },
+    {
+      "mint": "EicWvteVi2fWepEzS3FYWsnuPoP6caZfjnKqNvydLjCH",
+      "source": "quoteControl",
+      "ivqr": "126995734003"
+    },
+    {
+      "mint": "taoC6xyv2v8tDLcev4uaGUgV4vdQsWJrGft2kcBRrBY",
+      "source": "quoteControl",
+      "ivqr": "17916637405"
+    },
+    {
+      "mint": "DoGEV7LASBkQbibMc5k5vKnTZoMg423GpJ5QtJEGfm7R",
+      "source": "quoteControl",
+      "ivqr": "5799282620112"
+    },
+    {
+      "mint": "Morpho2VPeTr2E1Jx6monxCzF7mqwUnjz74RdwLXYyP",
+      "source": "quoteControl",
+      "ivqr": "204035049500"
+    },
+    {
+      "mint": "SV151D5pjygAKA8aJJcKzm4wFnRX5G92Fye94jQJk7g",
+      "source": "quoteControl",
+      "ivqr": "15050919083"
+    },
+    {
+      "mint": "PEAQjk7SRS6rXHVFFmpRr7zrC4g5ZuEebpwTxvaLr3b",
+      "source": "quoteControl",
+      "ivqr": "164033804542560"
+    },
+    {
+      "mint": "5eyib4qghYGHNh7VvxSFGYLFJSanjq9hug9fR52kksnm",
+      "source": "quoteControl",
+      "ivqr": "11073818200428"
+    },
+    {
+      "mint": "poNSfquKq512ApeYjVghwViSun4x1MhCqHVH2Paq4jN",
+      "source": "quoteControl",
+      "ivqr": "3209793700916"
+    },
+    {
+      "mint": "SLXdx4BUt2v9uJQNzWqSfzTJ9UKLUDsvxHFMEEdrfgq",
+      "source": "quoteControl",
+      "ivqr": "96393016786"
+    },
+    {
+      "mint": "chipCAT7vi5CZtbZsn9z7iMPXvFwyAnKz3QFu8XVuHm",
+      "source": "quoteControl",
+      "ivqr": "120742239927132"
+    },
+    {
+      "mint": "Bi11Je4MH3PpyCNiuTAepRbsA5U6DK3DJy79ZFthddX",
+      "source": "quoteControl",
+      "ivqr": "85783715703554"
+    },
+    {
+      "mint": "CashcatZMRn4Jv8sPQZUSsbTLi2PcPe1ssqbHcnaJqSS",
+      "source": "quoteControl",
+      "ivqr": "7690380710494"
+    },
+    {
+      "mint": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+      "source": "quoteControl",
+      "ivqr": "1285713328456"
+    },
+    {
+      "mint": "BULL151gUXcFV5wXEUqu9Am2L7Qt4bTJRLRuAUjkcspC",
+      "source": "quoteControl",
+      "ivqr": "810115759"
+    },
+    {
+      "mint": "CZEB3WNZuF2Yz1z2H81RcCk8T7fsw82KB33zqamASVsg",
+      "source": "quoteControl",
+      "ivqr": "2930572"
+    },
+    {
+      "mint": "DELL2aRKQz7DMq5DrKLtkn47ZCnbxXPZXrSGbkmd13wy",
+      "source": "quoteControl",
+      "ivqr": "10581447"
+    },
+    {
+      "mint": "9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump",
+      "source": "quoteControl",
+      "ivqr": "186463370188"
+    },
+    {
+      "mint": "DKNGQFNGQmoBdXSRGKJ8tTu7uPDasw5JDcfMmWniNfow",
+      "source": "quoteControl",
+      "ivqr": "183782631"
+    },
+    {
+      "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
+      "source": "quoteControl",
+      "ivqr": "4200900552491"
+    },
+    {
+      "mint": "GRNDYDpqwpCm6jVxpbh4xT5AM4r3p391qYsKTHqgaET2",
+      "source": "quoteControl",
+      "ivqr": "226974877"
+    },
+    {
+      "mint": "DNUTsCvKbKwu2RM72cUuW3TD9YpzArzACcqYQssjPLSk",
+      "source": "quoteControl",
+      "ivqr": "1042770373"
+    },
+    {
+      "mint": "WENAZ2WyPbmgvUcKfQ8hyMDfBQP9bZ65hsZ5KTFrRGZ",
+      "source": "quoteControl",
+      "ivqr": "377086711"
+    },
+    {
+      "mint": "HTZsLG4zqaNvWMwXSLHH3GG5KyJpKwpBRsKVdMG6hvzP",
+      "source": "quoteControl",
+      "ivqr": "2907375750"
+    },
+    {
+      "mint": "SPHRp8cZaSQBTp1KMNP4V1X821SXhXWt4Q2yLdyHzju",
+      "source": "quoteControl",
+      "ivqr": "24968546"
+    },
+    {
+      "mint": "CrAr4RRJMBVwRsZtT62pEhfA9H5utymC2mVx8e7FreP2",
+      "source": "quoteControl",
+      "ivqr": "34054724730886"
+    },
+    {
+      "mint": "Xs2yquAgsHByNzx68WJC55WHjHBvG9JsMB7CWjTLyPy",
+      "source": "quoteControl",
+      "ivqr": "143635108175"
+    },
+    {
+      "mint": "AavE1kKKnesPw4MuRJmJ9jZs9QzEE8CPxQ3ViczUDfc1",
+      "source": "quoteControl",
+      "ivqr": "3500453544"
+    },
+    {
+      "mint": "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump",
+      "source": "quoteControl",
+      "ivqr": "124537415681"
+    },
+    {
+      "mint": "ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY",
+      "source": "quoteControl",
+      "ivqr": "113903069408"
+    },
+    {
+      "mint": "8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn",
+      "source": "quoteControl",
+      "ivqr": "167064053244"
+    },
+    {
+      "mint": "HNg5PYJmtqcmzXrv6S9zP1CDKk5BgDuyFBxbvNApump",
+      "source": "quoteControl",
+      "ivqr": "114315739309"
+    },
+    {
+      "mint": "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump",
+      "source": "quoteControl",
+      "ivqr": "171511536731"
+    },
+    {
+      "mint": "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump",
+      "source": "quoteControl",
+      "ivqr": "195944444176"
+    },
+    {
+      "mint": "Eg2ymQ2aQqjMcibnmTt8erC6Tvk9PVpJZCxvVPJz2agu",
+      "source": "quoteControl",
+      "ivqr": "236055132137"
+    },
+    {
+      "mint": "MukLDtJ8Cx9DxLbeyLRSWPSposTMWuwHANbuaudpump",
+      "source": "quoteControl",
+      "ivqr": "2037226428806"
+    },
+    {
+      "mint": "HgBRWfYxEfvPhtqkaeymCQtHCrKE46qQ43pKe8HCpump",
+      "source": "quoteControl",
+      "ivqr": "408820278478"
+    },
+    {
+      "mint": "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump",
+      "source": "quoteControl",
+      "ivqr": "293155848514"
+    },
+    {
+      "mint": "DtR4D9FtVoTX2569gaL837ZgrB6wNjj6tkmnX9Rdk9B2",
+      "source": "quoteControl",
+      "ivqr": "745610234657"
+    },
+    {
+      "mint": "Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump",
+      "source": "quoteControl",
+      "ivqr": "437881927782"
+    },
+    {
+      "mint": "CTPoyCwkjMvoJwU4xvZZqoD8tiYk6yDchySiN5gGpump",
+      "source": "quoteControl",
+      "ivqr": "5477620767906"
+    },
+    {
+      "mint": "Cm6fNnMk7NfzStP9CZpsQA2v3jjzbcYGAxdJySmHpump",
+      "source": "quoteControl",
+      "ivqr": "580773905534"
+    },
+    {
+      "mint": "GJAFwWjJ3vnTsrQVabjBVK2TYB1YtRCQXRDfDgUnpump",
+      "source": "quoteControl",
+      "ivqr": "347903937734"
+    },
+    {
+      "mint": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump",
+      "source": "quoteControl",
+      "ivqr": "2093909616713"
+    },
+    {
+      "mint": "6AJcP7wuLwmRYLBNbi825wgguaPsWzPBEHcHndpRpump",
+      "source": "quoteControl",
+      "ivqr": "352932968232"
+    },
+    {
+      "mint": "6NwarBvDkXhByqVp2Qkq5i9XbtA2B3Bwe8SWGu9vpump",
+      "source": "quoteControl",
+      "ivqr": "1716100605721"
+    },
+    {
+      "mint": "he1iusmfkpAdwvxLNGV8Y1iSbj4rUy6yMhEA3fotn9A",
+      "source": "quoteControl",
+      "ivqr": "38452387483"
+    },
+    {
+      "mint": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3",
+      "source": "quoteControl",
+      "ivqr": "364750872542"
+    },
+    {
+      "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "source": "quoteControl",
+      "ivqr": "155585554541564"
+    },
+    {
+      "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+      "source": "quoteControl",
+      "ivqr": "23509727873"
+    },
+    {
+      "mint": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "source": "quoteControl",
+      "ivqr": "4291108032"
+    },
+    {
+      "mint": "METvsvVRapdj9cFLzq4Tr43xK4tAjQfwX76z3n6mWQL",
+      "source": "quoteControl",
+      "ivqr": "17607191671"
+    },
+    {
+      "mint": "8XtRWb4uAAJFMP4QQhoYYCWR6XXb7ybcCdiqPwz9s5WS",
+      "source": "quoteControl",
+      "ivqr": "1943434604080"
+    },
+    {
+      "mint": "GkyPYa7NnCFbduLknCfBfP7p8564X1VZhwZYJ6CZpump",
+      "source": "quoteControl",
+      "ivqr": "7722775234329"
+    },
+    {
+      "mint": "J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr",
+      "source": "quoteControl",
+      "ivqr": "1215138451928"
+    },
+    {
+      "mint": "63LfDmNb3MQ8mw9MtZ2To9bEA2M71kZUUGq5tiJxcqj9",
+      "source": "quoteControl",
+      "ivqr": "248707562249"
+    },
+    {
+      "mint": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+      "source": "quoteControl",
+      "ivqr": "755970789133"
+    },
+    {
+      "mint": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+      "source": "quoteControl",
+      "ivqr": "2542068074"
+    },
+    {
+      "mint": "A13oRB9FFaiUjfi6LdCg6p9ka1u8SfGkUFs4SKvPpump",
+      "source": "quoteControl",
+      "ivqr": "7782987243717"
+    },
+    {
+      "mint": "CB9dDufT3ZuQXqqSfa1c5kY935TEreyBw9XJXxHKpump",
+      "source": "quoteControl",
+      "ivqr": "2225586927779"
+    },
+    {
+      "mint": "H8xQ6poBjB9DTPMDTKWzWPrnxu4bDEhybxiouF8Ppump",
+      "source": "quoteControl",
+      "ivqr": "3276323402336"
+    },
+    {
+      "mint": "9AvytnUKsLxPxFHFqS6VLxaxt5p6BhYNr53SD2Chpump",
+      "source": "quoteControl",
+      "ivqr": "3143303939010"
+    },
+    {
+      "mint": "76EDL5qNcte2ZH29quTaFzagXjWAEY83CATEjyA6pump",
+      "source": "quoteControl",
+      "ivqr": "2987302307499"
+    },
+    {
+      "mint": "Tqj8yFmagrg7oorpQkVGYR52r96RFTamvWfth9bpump",
+      "source": "quoteControl",
+      "ivqr": "8249292339588"
+    },
+    {
+      "mint": "8PzFWyLpCVEmbZmVJcaRTU5r69XKJx1rd7YGpWvnpump",
+      "source": "quoteControl",
+      "ivqr": "23422773697070"
+    },
+    {
+      "mint": "BcHEaaTCvycPwwsJ9yQTXdHP9X2gCLkznDbZ8VySpump",
+      "source": "quoteControl",
+      "ivqr": "1977710399952"
+    },
+    {
+      "mint": "HcRLc9VDgjLeK154xDawfb1dmVJ98DoSqcwTHGqiDeJR",
+      "source": "quoteControl",
+      "ivqr": "207389513536674"
+    },
+    {
+      "mint": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx",
+      "source": "quoteControl",
+      "ivqr": "105237187261714"
+    },
+    {
+      "mint": "FLWSojG1gB5VStYR3Sb4nQFRt43UBYkqih1j2CpVLqgd",
+      "source": "quoteControl",
+      "ivqr": "1755895458"
+    },
+    {
+      "mint": "LinkhB3afbBKb2EQQu7s7umdZceV3wcvAUJhQAfQ23L",
+      "source": "quoteControl",
+      "ivqr": "359858426583"
+    },
+    {
+      "mint": "SCHHJ3jRdSjeFEVAaLrnYdx3Brphn92Ys7z1qkiCtPX",
+      "source": "quoteControl",
+      "ivqr": "138725734"
+    },
+    {
+      "mint": "8wxkvAfEns76yBzu4MnbV7VnXWjg3iDPA9uwAQ6cpump",
+      "source": "quoteControl",
+      "ivqr": "10034829498019"
+    },
+    {
+      "mint": "PTNzAfFAB4LvoUQEUUGrFMyUoRLExMYjH6CcfyQfsVP",
+      "source": "quoteControl",
+      "ivqr": "614763121"
+    },
+    {
+      "mint": "FLYRq3en8r2Z69gN3KyAnDrvnitEJNkwPYY7favinHeD",
+      "source": "quoteControl",
+      "ivqr": "167119806"
+    },
+    {
+      "mint": "BRVaZKg6J9iF2BEsdpsxJ9NyvN9PPxPZuoQUX2v8qqkk",
+      "source": "quoteControl",
+      "ivqr": "91805645"
+    },
+    {
+      "mint": "AMD8XwJXgQ9WV45Wyj9yFLejxzf2J6VM1PJY8bJEjeES",
+      "source": "quoteControl",
+      "ivqr": "7783888"
+    },
+    {
+      "mint": "LUV9GB51PNZNRyzzyYK3rtqFfvDvWtRiXZ34wVq2HrX",
+      "source": "quoteControl",
+      "ivqr": "69669069"
+    },
+    {
+      "mint": "WULFeyfrj1VJKD9HhRTcW8R4g5HefUA11HDEdBv2WxD",
+      "source": "quoteControl",
+      "ivqr": "311055703"
+    },
+    {
+      "mint": "RUMsPfFZFnN1ZmGANwP7FNMJMjKH4m9RiMePrtVtLe7",
+      "source": "quoteControl",
+      "ivqr": "825392788"
+    },
+    {
+      "mint": "98kfF7rmsg1QDUEoCqNE7g7M1FdrTt92TEp2CLzypump",
+      "source": "quoteControl",
+      "ivqr": "3055859789365"
+    },
+    {
+      "mint": "USNv3NkKA27Dh4nsHJDPhW4VoEcTQmjoZyJt2dqdwFu",
+      "source": "quoteControl",
+      "ivqr": "23756488"
+    },
+    {
+      "mint": "PEPEqnuuCDbBC89p1u9vpnP1KQ2oj1xTcQBsjt9X55m",
+      "source": "quoteControl",
+      "ivqr": "9493941438527"
+    },
+    {
+      "mint": "BBosJLw8ZzoATiEyywiifx7AgmrD2Cm3XjFWbhbRhChy",
+      "source": "quoteControl",
+      "ivqr": "368006123"
+    },
+    {
+      "mint": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+      "source": "quoteControl",
+      "ivqr": "186346375963"
+    },
+    {
+      "mint": "GTBxUiw6wJdmmkCGZgRHLyYxqu1vG4KtRpeox6yDpump",
+      "source": "quoteControl",
+      "ivqr": "1867408381656"
+    },
+    {
+      "mint": "Hg5Ja55T5wESq4vyFoiVCMeHXtGyVA69X2UHq8hgpump",
+      "source": "quoteControl",
+      "ivqr": "760180683963"
+    },
+    {
+      "mint": "DvdmEnztCmXwBnAbedD48XVGZJSxq31zNvnyftXdpump",
+      "source": "quoteControl",
+      "ivqr": "9199962114180"
+    },
+    {
+      "mint": "69LjZUUzxj3Cb3Fxeo1X4QpYEQTboApkhXTysPpbpump",
+      "source": "quoteControl",
+      "ivqr": "966079848184"
+    },
+    {
+      "mint": "3ZLekZYq2qkZiSpnSvabjit34tUkjSwD1JFuW9as9wBG",
+      "source": "quoteControl",
+      "ivqr": "1098818611890"
+    },
+    {
+      "mint": "BCdwQBAn8dYB5YjTsoB6TdHAWokxv28k2oZUodERpump",
+      "source": "quoteControl",
+      "ivqr": "1128831688623"
+    },
+    {
+      "mint": "1NJMqVM4PadjuzYmeB7zV7q7DV8oB3ExaQCd9x6KsLz",
+      "source": "quoteControl",
+      "ivqr": "529231585088"
+    },
+    {
+      "mint": "AywAYdNJnSLSXwKWYxDciPjqGRnwp4iZdQptuuQTpump",
+      "source": "quoteControl",
+      "ivqr": "1326131489629"
+    },
+    {
+      "mint": "BPxxfRCXkUVhig4HS1Lh7kZqV6SPJhzfEk4x6fVBjPCy",
+      "source": "quoteControl",
+      "ivqr": "4293630780762"
+    },
+    {
+      "mint": "uniHfuPhEQSrtpzXpJZDCSq53yaejKKpNhFUiKoHKHV",
+      "source": "quoteControl",
+      "ivqr": "69400093485"
+    },
+    {
+      "mint": "FWDtiB5fXHdVAewPqvHPL2dh4aBC1C6GacQbePoQXKjz",
+      "source": "quoteControl",
+      "ivqr": "933920726"
+    },
+    {
+      "mint": "BABANGA4JE7Kkam4nTrALAwAVgsNJUuFJnnkF7S16BZp",
+      "source": "quoteControl",
+      "ivqr": "36423256"
+    },
+    {
+      "mint": "4nV5gNwwP68zUDat26ySChREqVaQaLudfJBkSgEzpump",
+      "source": "quoteControl",
+      "ivqr": "984222875565"
+    },
+    {
+      "mint": "CYPHuMmCL1GxJWa2tsPhLKykC7GrHJTCHwbXD4g5uawK",
+      "source": "quoteControl",
+      "ivqr": "2034573066"
+    },
+    {
+      "mint": "ARBzQTYDCW2KnVEjs1Mc81LekB1ibVFZKbSVmorkoT9d",
+      "source": "quoteControl",
+      "ivqr": "2953680938147"
+    },
+    {
+      "mint": "H74CYmXgMkYHYuSRsZt6RJb4NYp2u72Vw8BS5huApump",
+      "source": "quoteControl",
+      "ivqr": "6417585360020"
+    },
+    {
+      "mint": "DNhQZ1CE9qZ2FNrVhsCXwQJ2vZG8ufZkcYakTS5Jpump",
+      "source": "quoteControl",
+      "ivqr": "2424638848033"
+    },
+    {
+      "mint": "Ge87EtsjwRQbHaqQmKRno69RFTwh9bfSsm99XNxTpump",
+      "source": "quoteControl",
+      "ivqr": "2659106817086"
+    },
+    {
+      "mint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+      "source": "quoteControl",
+      "ivqr": "455854203"
+    },
+    {
+      "mint": "LMT3i1BHgixFqPUgcyteJhnEz2dpy9i3cYy4pi9BoeV",
+      "source": "quoteControl",
+      "ivqr": "5459477"
+    },
+    {
+      "mint": "CARDSccUMFKoPRZxt5vt3ksUbxEFEcnZ3H2pd3dKxYjp",
+      "source": "quoteControl",
+      "ivqr": "19791623093"
+    },
+    {
+      "mint": "RBLXDGRD64AtRamHMFVcjqne3Ar7NLWtFtYNtsrf1cE",
+      "source": "quoteControl",
+      "ivqr": "56750786"
+    },
+    {
+      "mint": "suifhC9gU1VbJAPYPTBkHJyyyStKGLLYPVDTmPoqbvA",
+      "source": "quoteControl",
+      "ivqr": "497203766425"
+    },
+    {
+      "mint": "URARfsinxCRw4JpvQhuT4CxavdZXZEMjv9ZwWmWpwag",
+      "source": "quoteControl",
+      "ivqr": "114057542"
+    },
+    {
+      "mint": "CzLTZppPdZtTjyq3WGpHLstoc3GLhu7zH5Zg6xUa6Gv5",
+      "source": "quoteControl",
+      "ivqr": "54657151"
+    },
+    {
+      "mint": "NQ5hSuXQZrbnrwcDVk2qN73njjd3E3v3badYHnj5thF",
+      "source": "quoteControl",
+      "ivqr": "132140597"
+    },
+    {
+      "mint": "C1MHyoTJpRTeS9AQCyspNVu2EWAYCZwmJ1jNkEArFP1f",
+      "source": "quoteControl",
+      "ivqr": "47473378374875"
+    },
+    {
+      "mint": "ARMbSB1MBRQrY6PNMao1HdQ431VafC6JRJCsGZ2Yv3iJ",
+      "source": "quoteControl",
+      "ivqr": "19421956"
+    },
+    {
+      "mint": "Dz9mQ9NzkBcCsuGPFJ3r1bS4wgqKMHBPiVuniW8Mbonk",
+      "source": "quoteControl",
+      "ivqr": "45121367243"
+    },
+    {
+      "mint": "739dnZEG4yaBWFsY8L8ZwrfhGG6dhtCSercW8Umspump",
+      "source": "quoteControl",
+      "ivqr": "581071237824"
+    },
+    {
+      "mint": "CbyTNf7UPzvewHh4Zp6umogM2RWahhmGRJWLJnPwpump",
+      "source": "quoteControl",
+      "ivqr": "32211673283044"
+    },
+    {
+      "mint": "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump",
+      "source": "quoteControl",
+      "ivqr": "41889461130"
+    },
+    {
+      "mint": "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
+      "source": "quoteControl",
+      "ivqr": "152547423154"
+    },
+    {
+      "mint": "CRWVJeR2yEZuDUKYfGuKCHvLz8ywn4LGvovHfy5WiFmi",
+      "source": "quoteControl",
+      "ivqr": "75081914"
+    },
+    {
+      "mint": "4Zp52aF4hZi9fzH19xpbWKYKQvgLyCN67KFbrQDqeTKh",
+      "source": "quoteControl",
+      "ivqr": "62394130538104"
+    },
+    {
+      "mint": "RENzhrJQgmAnfcLhU1U5XwAMc6TC15UA6jCbPBaasnj",
+      "source": "quoteControl",
+      "ivqr": "238522667"
+    },
+    {
+      "mint": "SQQQAa3gUxgnqcEsdjPA4RQNQBgB97TnG2hJhk2WaGE",
+      "source": "quoteControl",
+      "ivqr": "71461194"
+    },
+    {
+      "mint": "7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump",
+      "source": "quoteControl",
+      "ivqr": "237475600411576"
+    },
+    {
+      "mint": "cbLTC4T5NpzSUtQ7ekgEMZGaUPVJY1ko6BUikqa4gGf",
+      "source": "quoteControl",
+      "ivqr": "7505671507"
+    },
+    {
+      "mint": "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump",
+      "source": "quoteControl",
+      "ivqr": "3394525502386"
+    },
+    {
+      "mint": "CbcyNo7m1amFWqEQm2m4PLv1UNvpcL3C1Ujm6AkzpKoU",
+      "source": "quoteControl",
+      "ivqr": "15076884565963"
+    },
+    {
+      "mint": "Hh3oTaqDCKKfdBgsQEvxp9sUwyNf8x9qmKqEMLBWpump",
+      "source": "quoteControl",
+      "ivqr": "1915157473974"
+    },
+    {
+      "mint": "EWY4owSJYMpwN33qGDu5gGxpkQkpMJu8ZUsQJaNZG5dv",
+      "source": "quoteControl",
+      "ivqr": "24636017"
+    },
+    {
+      "mint": "N7Q5fYX7YRnDQksfdBKnoUb3awm92n7QNAD35X3Rq1X",
+      "source": "quoteControl",
+      "ivqr": "435310667"
+    },
+    {
+      "mint": "cbADAmv9issuPfhFwyQG3xac4DGPd1LDSt1oz7vwJsg",
+      "source": "quoteControl",
+      "ivqr": "22431324835"
+    },
+    {
+      "mint": "RKLBnAXGqv31iZomqsuAWkQm1aqC7JwwvbCfzGdqAhz",
+      "source": "quoteControl",
+      "ivqr": "65428965"
+    },
+    {
+      "mint": "NFLX7qV57zuVxCoHy3s1jiGZyALraLNwttbxdvmYJLJ",
+      "source": "quoteControl",
+      "ivqr": "54065354"
+    },
+    {
+      "mint": "BEBVfXZ8uCxRBuunEbW9wcq9r7W9ySNo14oJBJkDgpZx",
+      "source": "quoteControl",
+      "ivqr": "20318577"
+    },
+    {
+      "mint": "qntUzPUsJ51abNP7VYNxkmsQ4RnvEZAhavUxsCxpxH4",
+      "source": "quoteControl",
+      "ivqr": "2335127315"
+    },
+    {
+      "mint": "ondohH8Vssxiqcy5u6Efi4AYN17KZrzQtv2a91dnrgW",
+      "source": "quoteControl",
+      "ivqr": "1170103885862"
+    },
+    {
+      "mint": "PUSAG1stksTcAoK9MjinEHUwAYRJsbovywYCk37m6hy",
+      "source": "quoteControl",
+      "ivqr": "2442477544"
+    },
+    {
+      "mint": "BLKKYfF41c6xRPrtX1rdYbxLE1xxEdZUnxQsB5hcZ8Nf",
+      "source": "quoteControl",
+      "ivqr": "2843150"
+    },
+    {
+      "mint": "7VertkgF9KLhxxJXHX6uaWuoYZTP9LdGj2bWmVXVpump",
+      "source": "quoteControl",
+      "ivqr": "46535071091912"
+    },
+    {
+      "mint": "H7TuvDxEKygh27zGfGcjKG8JGWgrbyKpPtvJEpGosfas",
+      "source": "quoteControl",
+      "ivqr": "255804473550969"
+    },
+    {
+      "mint": "shib5gSoVKPjwkXrxRk7SbQFzb2R9rQB3TgQWYX4RwW",
+      "source": "quoteControl",
+      "ivqr": "9048585425583"
+    },
+    {
+      "mint": "EWZzCki1igp2y73UyUM4RCG4QUVMQAtnrQUVNaDHzDxJ",
+      "source": "quoteControl",
+      "ivqr": "100105188"
+    },
+    {
+      "mint": "5tCju6YNxHq5zrA6tGndr6F7TK42mpUFmeE31cSFpump",
+      "source": "quoteControl",
+      "ivqr": "6187982605695"
+    },
+    {
+      "mint": "CscZaq5twomhUkvCY8Jdd1tge32L4Yj9FbkFFEZQpump",
+      "source": "quoteControl",
+      "ivqr": "252703881560835"
+    },
+    {
+      "mint": "CBRSFBbQPpp77NpMcwbTN6fhBHmZM94oFLJvruytw4Fi",
+      "source": "quoteControl",
+      "ivqr": "35386796"
+    },
+    {
+      "mint": "VVV4UdRywr7SLafPHzqXwRCw7myXkmgCtitXUvj8g8c",
+      "source": "quoteControl",
+      "ivqr": "12180941447"
+    },
+    {
+      "mint": "RACEyWiM2ztEZcJx2AHXU2eWjhxU57x3vXn92b39dLD",
+      "source": "quoteControl",
+      "ivqr": "7988055"
+    },
+    {
+      "mint": "WLDTE73PPdfFFjhpBz8Yuhvx5N45gvgEgyMXqwa3rFn",
+      "source": "quoteControl",
+      "ivqr": "1380566742392"
+    },
+    {
+      "mint": "ASTERYpc2EhivYWSbtuWPuCMdXtZGmHwtH93NqYVw45Z",
+      "source": "quoteControl",
+      "ivqr": "659284764571"
+    },
+    {
+      "mint": "RUKx7nBgm94pwRPbVm99xYVdcTDTUyGs8Cw3VSYQXHf",
+      "source": "quoteControl",
+      "ivqr": "190994937"
+    },
+    {
+      "mint": "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ",
+      "source": "quoteControl",
+      "ivqr": "366635218425"
+    },
+    {
+      "mint": "HsRpHQn6VbyMs5b5j5SV6xQ2VvpvvCCzu19GjytVSCoz",
+      "source": "quoteControl",
+      "ivqr": "107706297465698"
+    },
+    {
+      "mint": "pSo1f9nQXWgXibFtKf7NWYxb5enAM4qfP6UJSiXRQfL",
+      "source": "quoteControl",
+      "ivqr": "41941116779"
+    },
+    {
+      "mint": "CMGi497VQA9RiHVWpQi5B847vN8RLaEwcMhB5kEUhkAQ",
+      "source": "quoteControl",
+      "ivqr": "87979753"
+    },
+    {
+      "mint": "TSM2Hiuf7Z9REcwZFQvsBEekBYCYziWBABfFnj6V6gQ",
+      "source": "quoteControl",
+      "ivqr": "9418804"
+    },
+    {
+      "mint": "AVGoo4BQGsEfAmu4HU2deZTaTmLoqB3q3EzKXqAANGYD",
+      "source": "quoteControl",
+      "ivqr": "10660189"
+    },
+    {
+      "mint": "UVXY4ojmAMTaPwUmrRmcuxWHjMHCbz3BxX2RBMzjYKx",
+      "source": "quoteControl",
+      "ivqr": "144230669"
+    },
+    {
+      "mint": "CHWYHz2zfKajomqPV9it26n7vu7AgZZfqGHXCWtGWuJg",
+      "source": "quoteControl",
+      "ivqr": "162932494"
+    },
+    {
+      "mint": "Pre9atBqkocK1QngFy7Q7zvyQictEFpXdLi6bZ2qnYy",
+      "source": "quoteControl",
+      "ivqr": "54526124541"
+    },
+    {
+      "mint": "Pre8AREmFPtoJFT8mQSXQLh56cwJmM7CFDRuoGBZiUP",
+      "source": "quoteControl",
+      "ivqr": "26758384561"
+    },
+    {
+      "mint": "PreLWGkkeqG1s4HEfFZSy9moCrJ7btsHuUtfcCeoRua",
+      "source": "quoteControl",
+      "ivqr": "3654814271"
+    },
+    {
+      "mint": "PreZad18qfPtbxNpMtMuAuX2zVpvkEU8DnJx56faCWd",
+      "source": "quoteControl",
+      "ivqr": "20721771146"
+    },
+    {
+      "mint": "PrekqLJvJ3qVdXmBGDiexvwUTF4rLFDa6HWS4HJbw9S",
+      "source": "quoteControl",
+      "ivqr": "8251295870"
+    },
+    {
+      "mint": "PresTj4Yc2bAR197Er7wz4UUKSfqt6FryBEdAriBoQB",
+      "source": "quoteControl",
+      "ivqr": "24759433531"
+    },
+    {
+      "mint": "Pren1FvFX6J3E4kXhJuCiAD5aDmGEb7qJRncwA8Lkhw",
+      "source": "quoteControl",
+      "ivqr": "5039158217"
+    },
+    {
+      "mint": "PreweJYECqtQwBtpxHL171nL2K6umo692gTm7Q3rpgF",
+      "source": "quoteControl",
+      "ivqr": "3111717895"
+    },
+    {
+      "mint": "WLFinEv6ypjkczcS83FZqFpgFZYwQXutRbxGe7oC16g",
+      "source": "quoteControl",
+      "ivqr": "168319072557"
+    },
+    {
+      "mint": "ABNB56TteaTZG1S3DY2W8VMncQmHMvNCGaZgAba49CLP",
+      "source": "quoteControl",
+      "ivqr": "18706702"
+    },
+    {
+      "mint": "AMZNw7cwU9L9c7ewZXxTws2PwQYxBGm2Rxg3FLDBJz9B",
+      "source": "quoteControl",
+      "ivqr": "12922590"
+    },
+    {
+      "mint": "NVDAVuiB7hwd3m5Wa1JuHNovPaPG6BH1QNztbKFxNjv",
+      "source": "quoteControl",
+      "ivqr": "22100955"
+    },
+    {
+      "mint": "AAPLEDt8RpzPgXyhvFzkMBofvFSQw9gpeMCoUdPdLnB8",
+      "source": "quoteControl",
+      "ivqr": "9227452"
+    },
+    {
+      "mint": "CEQnejxG1FPzMS6UiLbcxNiMKrZM3x6GTZucpJoSeByy",
+      "source": "quoteControl",
+      "ivqr": "18625014"
+    },
+    {
+      "mint": "SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi",
+      "source": "quoteControl",
+      "ivqr": "4522089"
+    },
+    {
+      "mint": "MNSTy46haEN7sEaeXAWBXG6zHaRikCvqf3krAEDzxr2",
+      "source": "quoteControl",
+      "ivqr": "76839670"
+    },
+    {
+      "mint": "oPNWKYTYJyEs2RbpjUXfCTxrNtiTjTcz3ipvUvBBAH2",
+      "source": "quoteControl",
+      "ivqr": "6586795166"
+    },
+    {
+      "mint": "QQQvDYxG7g11Rr4rnaJqDddmP9ocH74YhE3mDaG37R9",
+      "source": "quoteControl",
+      "ivqr": "5091990"
+    },
+    {
+      "mint": "ANTBTZQ1EUuTxUs3tfeampxdqTWPHmwyJmcWj4xoAyNe",
+      "source": "quoteControl",
+      "ivqr": "36078488"
+    }
+  ],
+  "pumpFeeConfig": {
+    "flat": {
+      "lp": "0",
+      "protocol": "95",
+      "creator": "30"
+    },
+    "exoticFlat": {
+      "lp": "0",
+      "protocol": "95",
+      "creator": "30"
+    },
+    "feeTiers": [
+      {
+        "mcapThreshold": "0",
+        "lp": "0",
+        "protocol": "95",
+        "creator": "30"
+      }
+    ],
+    "stableFeeTiers": [
+      {
+        "mcapThreshold": "0",
+        "lp": "0",
+        "protocol": "95",
+        "creator": "30"
+      }
+    ]
+  },
+  "ammFeeConfig": {
+    "flat": {
+      "lp": "25",
+      "protocol": "5",
+      "creator": "0"
+    },
+    "exoticFlat": {
+      "lp": "20",
+      "protocol": "5",
+      "creator": "5"
+    },
+    "feeTiers": [
+      {
+        "mcapThreshold": "0",
+        "lp": "2",
+        "protocol": "93",
+        "creator": "30"
+      },
+      {
+        "mcapThreshold": "420000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "95"
+      },
+      {
+        "mcapThreshold": "1470000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "90"
+      },
+      {
+        "mcapThreshold": "2460000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "85"
+      },
+      {
+        "mcapThreshold": "3440000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "80"
+      },
+      {
+        "mcapThreshold": "4420000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "75"
+      },
+      {
+        "mcapThreshold": "9820000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "70"
+      },
+      {
+        "mcapThreshold": "14740000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "65"
+      },
+      {
+        "mcapThreshold": "19650000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "60"
+      },
+      {
+        "mcapThreshold": "24560000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "55"
+      },
+      {
+        "mcapThreshold": "29470000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "50"
+      },
+      {
+        "mcapThreshold": "34380000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "45"
+      },
+      {
+        "mcapThreshold": "39300000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "40"
+      },
+      {
+        "mcapThreshold": "44210000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "35"
+      },
+      {
+        "mcapThreshold": "49120000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "30"
+      },
+      {
+        "mcapThreshold": "54030000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "28"
+      },
+      {
+        "mcapThreshold": "58940000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "25"
+      },
+      {
+        "mcapThreshold": "63860000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "23"
+      },
+      {
+        "mcapThreshold": "68770000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "20"
+      },
+      {
+        "mcapThreshold": "73681000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "18"
+      },
+      {
+        "mcapThreshold": "78590000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "15"
+      },
+      {
+        "mcapThreshold": "83500000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "13"
+      },
+      {
+        "mcapThreshold": "88400000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "10"
+      },
+      {
+        "mcapThreshold": "93330000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "8"
+      },
+      {
+        "mcapThreshold": "98240000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "5"
+      }
+    ],
+    "stableFeeTiers": [
+      {
+        "mcapThreshold": "0",
+        "lp": "2",
+        "protocol": "93",
+        "creator": "30"
+      },
+      {
+        "mcapThreshold": "59000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "95"
+      },
+      {
+        "mcapThreshold": "300000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "90"
+      },
+      {
+        "mcapThreshold": "500000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "85"
+      },
+      {
+        "mcapThreshold": "700000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "80"
+      },
+      {
+        "mcapThreshold": "900000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "75"
+      },
+      {
+        "mcapThreshold": "2000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "70"
+      },
+      {
+        "mcapThreshold": "3000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "65"
+      },
+      {
+        "mcapThreshold": "4000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "60"
+      },
+      {
+        "mcapThreshold": "5000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "55"
+      },
+      {
+        "mcapThreshold": "6000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "50"
+      },
+      {
+        "mcapThreshold": "7000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "45"
+      },
+      {
+        "mcapThreshold": "8000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "40"
+      },
+      {
+        "mcapThreshold": "9000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "35"
+      },
+      {
+        "mcapThreshold": "10000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "30"
+      },
+      {
+        "mcapThreshold": "11000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "28"
+      },
+      {
+        "mcapThreshold": "12000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "25"
+      },
+      {
+        "mcapThreshold": "13000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "23"
+      },
+      {
+        "mcapThreshold": "14000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "20"
+      },
+      {
+        "mcapThreshold": "15000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "18"
+      },
+      {
+        "mcapThreshold": "16000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "15"
+      },
+      {
+        "mcapThreshold": "17000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "13"
+      },
+      {
+        "mcapThreshold": "18000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "10"
+      },
+      {
+        "mcapThreshold": "19000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "8"
+      },
+      {
+        "mcapThreshold": "20000000000000",
+        "lp": "20",
+        "protocol": "5",
+        "creator": "5"
+      }
+    ]
+  }
+}

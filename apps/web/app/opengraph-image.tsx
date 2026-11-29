@@ -1,46 +1,57 @@
 import { ImageResponse } from "next/og";
-import { OG, OgMark } from "@/components/landing/og";
+import { OG, OgMark } from "@/components/og";
 
-export const alt = "build on poomp: pump.fun, plus one extra brain cell. A brick with googly eyes.";
+export const alt = "build on poomp: pump.fun, plus one extra brain cell. Poomp, a two-tone brick with googly eyes, beside three soft bricks in green, peach and butter.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// The site's display face (Chillax 600, the same Fontshare file the pages load). If it cannot be fetched at build
-// time the image still renders, in the renderer's default face.
-const CHILLAX_600 = "https://cdn.fontshare.com/wf/2T24MWUOKZU65SZJ33GPRGNOKE4KPOBX/T6LIXZJIPB23UDPMTIKURYWSZLXZBJ3A/THF5L6EHVL4N4NNE3GYDZNZSHABL5CH5.ttf";
+// The site's display face, League Spartan 700. The image renderer needs a TTF, which next/font does not keep, so it
+// is fetched from Google Fonts at build time. If that fails the image still renders, in the renderer's default face.
 async function displayFont(): Promise<ArrayBuffer | null> {
   try {
-    const res = await fetch(CHILLAX_600, { cache: "force-cache" });
+    const css = await fetch("https://fonts.googleapis.com/css2?family=League+Spartan:wght@700", { cache: "force-cache", headers: { "user-agent": "curl" } });
+    if (!css.ok) return null;
+    const url = (await css.text()).match(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+\.ttf)\)/)?.[1];
+    if (!url) return null;
+    const res = await fetch(url, { cache: "force-cache" });
     return res.ok ? await res.arrayBuffer() : null;
   } catch {
     return null;
   }
 }
 
-// From the hero: the headline on the ground, one giant accent brick cropped by the frame, the mark on top.
+const brick = (background: string, width: number) => ({ display: "flex", width, height: 56, borderRadius: 28, background, border: `6px solid ${OG.outline}` }) as const;
+
+// From the home panel: the pill green field as one big soft card on the cream ground, the headline, the three fee
+// colours as round bricks, poomp on the right.
 export default async function OpengraphImage() {
   const font = await displayFont();
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", background: OG.bg, color: OG.ink, fontFamily: font ? "Chillax" : undefined }}>
-        <svg width="680" height="425" viewBox="0 0 160 100" style={{ position: "absolute", right: -110, bottom: -80, transform: "rotate(-6deg)" }}>
-          <path d="M0 0h141l19 19v81H0z" fill={OG.accent} />
-        </svg>
-        <div style={{ position: "absolute", right: 130, bottom: 90, display: "flex" }}>
-          <OgMark width={300} />
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: 64, width: "100%", height: "100%" }}>
-          <div style={{ display: "flex", flexDirection: "column", fontSize: 84, fontWeight: 600, lineHeight: 1, letterSpacing: -3 }}>
-            <span>pump.fun, plus one</span>
-            <span>extra brain cell.</span>
+      <div style={{ width: "100%", height: "100%", display: "flex", padding: 28, background: OG.cream, fontFamily: font ? "League Spartan" : undefined }}>
+        <div style={{ display: "flex", position: "relative", width: "100%", height: "100%", borderRadius: 64, background: OG.green, color: OG.ink, overflow: "hidden" }}>
+          <div style={{ position: "absolute", right: 30, top: 96, display: "flex" }}>
+            <OgMark width={420} />
           </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ display: "flex", fontSize: 34, fontWeight: 600, letterSpacing: -1 }}>build on poomp</div>
-            <div style={{ display: "flex", marginTop: 12, fontSize: 24, color: OG.muted }}>Devnet preview. Not affiliated with pump.fun.</div>
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "56px 64px", width: "100%", height: "100%" }}>
+            <div style={{ display: "flex", flexDirection: "column", fontSize: 92, fontWeight: 700, lineHeight: 0.92, letterSpacing: -4 }}>
+              <span>pump.fun, plus</span>
+              <span>one extra</span>
+              <span>brain cell.</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", gap: 10, marginBottom: 26 }}>
+                <div style={brick(OG.cream, 250)} />
+                <div style={brick(OG.peach, 120)} />
+                <div style={brick(OG.butter, 80)} />
+              </div>
+              <div style={{ display: "flex", fontSize: 38, fontWeight: 700, letterSpacing: -1 }}>build on poomp</div>
+              <div style={{ display: "flex", marginTop: 10, fontSize: 25, color: OG.muted }}>Devnet preview. Not affiliated with pump.fun.</div>
+            </div>
           </div>
         </div>
       </div>
     ),
-    { ...size, fonts: font ? [{ name: "Chillax", data: font, style: "normal" as const, weight: 600 as const }] : undefined },
+    { ...size, fonts: font ? [{ name: "League Spartan", data: font, style: "normal" as const, weight: 700 as const }] : undefined },
   );
 }

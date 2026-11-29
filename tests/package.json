@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "tsx --test --test-concurrency=1 vault.test.ts",
+    "test": "tsx --test --test-concurrency=1 *.test.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

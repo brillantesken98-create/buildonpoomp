@@ -14,13 +14,19 @@ export type Status =
   | { kind: "pricing" }
   | { kind: "quoted"; quote: Quote; wallet: string }
   | { kind: "submitting"; stage: Stage }
-  | { kind: "success"; mint: string; signature: string; devBuySignature: string | null }
+  /** `signature` created the coin. `vaultSignature` is the vault's own transaction when the launch took two. */
+  | { kind: "success"; mint: string; signature: string; vaultSignature: string | null }
   /** Nothing was created. `certain` is false only when the page itself broke and cannot vouch for that. */
   | { kind: "failure"; reason: string; detail?: string; certain: boolean }
   /** The launch transaction was sent and nobody knows yet whether it landed. The priced session is kept so it can be asked about. */
   | { kind: "unknown"; mint: string; pending: Pending; reason: string; checking: boolean }
-  /** A two-transaction launch: the coin and vault exist, the dev buy after them did not go through. */
-  | { kind: "partial"; mint: string; signature: string; reason: string; working: "retry" | "refund" | null; done: { what: "retry" | "refund"; signature: string } | null };
+  /**
+   * A two-transaction launch stopped between the two: the vault exists (`signature` made it) and holds what the launch
+   * put in, and no coin exists. "retry" sends the coin's transaction again; "refund" closes the vault and returns everything.
+   * `restored`: found again after a reload, from the note this browser kept (lib/launch-memory.ts) and a read of the
+   * chain. The coin's key is gone with the old page, so only "refund" is left, and `signature` may not be known.
+   */
+  | { kind: "partial"; mint: string; signature: string | null; reason: string; working: "retry" | "refund" | null; done: { what: "retry" | "refund"; signature: string } | null; restored?: boolean };
 
 export const isBusy = (status: Status) =>
   status.kind === "submitting" || status.kind === "pricing" || (status.kind === "partial" && status.working !== null) || (status.kind === "unknown" && status.checking);
@@ -28,7 +34,7 @@ export const isBusy = (status: Status) =>
 /**
  * What an edit to the form does to the result on screen. A list of things to fix stays while they are fixed.
  * A half-done launch, a launch whose fate is not known and a finished launch stay too: they hold the coin's
- * address, the signature and (for a half-done one) the only buttons that reach the deposit. Everything else
+ * address, the signature and (for a half-done one) the buttons that finish it or empty its vault. Everything else
  * described the old values and is cleared.
  */
 export function statusAfterEdit(status: Status): Status {

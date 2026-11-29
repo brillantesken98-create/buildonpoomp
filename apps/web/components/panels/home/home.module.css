@@ -1,0 +1,244 @@
+/* Home (#top): poomp's handmade pitch beside the coin grid. Tokens only (app/globals.css); the few local values
+   below are derived from tokens. Hovers sit inside (hover: hover) and (pointer: fine); motion is transform, opacity,
+   clip-path and stroke only; everything is still under reduced motion. */
+
+.body { align-items: stretch; }
+
+/* ---- Layout. Phone first: the title, a toggle, ONE of the two sub-views, the credit. ---- */
+.home {
+  --home-gap: clamp(var(--space-2), 1.6vh, var(--space-4));
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(auto, 1fr) auto;
+  grid-template-areas: "head" "toggle" "view" "foot"; gap: var(--home-gap); min-width: 0; min-height: 0;
+}
+.head { grid-area: head; container-type: inline-size; min-width: 0; }
+.toggle { grid-area: toggle; }
+.pitchArea, .coinsArea { grid-area: view; min-width: 0; min-height: 0; }
+.foot { grid-area: foot; min-width: 0; }
+.pitchArea { container-type: inline-size; display: grid; }
+/* The coin grid fills what is left and never sets the height: it shows as many coins as fit. */
+.coinsArea { container-type: size; display: grid; min-block-size: 14rem; }
+
+/* The h1 is sized by its own column, so it is two lines or fewer at every width. */
+.head .title { font-size: clamp(1.75rem, 9.4cqi, var(--step-head)); }
+
+/* The toggle: small, round, two options. Phones only. */
+.toggle { display: inline-flex; justify-self: start; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-round); background: var(--soft); }
+.toggleOption { min-height: var(--target); padding: 0 var(--space-4); border-radius: var(--radius-round); color: var(--soft-ink); font-weight: 600; line-height: 1.1; white-space: nowrap; -webkit-user-select: none; user-select: none; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.toggleOption[aria-pressed="true"] { background: var(--button); color: var(--button-ink); }
+.toggleOption:focus-visible { border-radius: var(--radius-round); }
+
+@media (max-width: 47.999rem) {
+  :global(html.js) .home[data-view="coins"] .pitchArea,
+  :global(html.js) .home[data-view="pitch"] .coinsArea { display: none; }
+  /* Scripts off: no toggle, both parts stacked. */
+  :global(html:not(.js)) .toggle { display: none; }
+  :global(html:not(.js)) .home { grid-template-areas: "head" "pitch" "coins" "foot"; grid-template-rows: auto; }
+  :global(html:not(.js)) .pitchArea { grid-area: pitch; }
+  :global(html:not(.js)) .coinsArea { grid-area: coins; }
+}
+/* Tablets: the pitch above, the coins below. */
+@media (min-width: 48rem) {
+  .toggle { display: none; }
+  .home { grid-template-rows: auto auto minmax(auto, 1fr) auto; grid-template-areas: "head" "pitch" "coins" "foot"; }
+  .pitchArea { grid-area: pitch; }
+  .coinsArea { grid-area: coins; }
+}
+/* Wide: the pitch takes about 40% of the width, the coin grid the rest, full height. */
+@media (min-width: 64rem) {
+  .home { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto minmax(auto, 1fr); grid-template-areas: "head head" "pitch coins"; column-gap: var(--space-6); }
+  /* The title runs across both parts on one line, at the size every other panel's title has. */
+  .head .title { font-size: min(5.4cqi, var(--step-head)); }
+}
+
+/* ---- The pitch. ---- */
+.pitch { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "note" "act" "features"; align-content: space-between; gap: var(--home-gap); min-width: 0; }
+.noteWrap { grid-area: note; position: relative; justify-self: start; max-width: 34rem; rotate: -1.2deg; }
+.act { grid-area: act; }
+.features { grid-area: features; }
+.popups { display: contents; }
+
+/* The note he taped up. Paper, a little crooked, his own handwriting. */
+.note { position: relative; z-index: 1; padding: var(--space-5) var(--space-5) var(--space-4); border-radius: var(--radius-tile); }
+.words { max-width: none; font-size: clamp(1.1875rem, 2.9vh, var(--step-hand)); line-height: 1.3; text-wrap: pretty; }
+.struck { text-decoration: none; color: var(--muted); }
+.tape { position: absolute; top: calc(var(--space-3) * -1); width: 4.5rem; height: var(--space-5); border-radius: var(--space-1); background: color-mix(in srgb, var(--butter) 86%, transparent); pointer-events: none; }
+.tape[data-at="left"] { left: var(--space-4); rotate: -7deg; }
+.tape[data-at="right"] { right: var(--space-7); rotate: 5deg; background: color-mix(in srgb, var(--blush) 86%, transparent); }
+.crayon { position: absolute; z-index: 0; left: calc(var(--space-4) * -1); bottom: calc(var(--space-5) * -1); width: 8rem; rotate: -6deg; overflow: visible; pointer-events: none; }
+.crayon path { fill: none; stroke: var(--peach); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.noteSticker { position: absolute; z-index: 2; right: calc(var(--space-3) * -1); top: calc(var(--space-4) * -1); }
+
+/* The one action, and the author. */
+.act { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; }
+.go { flex: none; }
+.me { position: relative; flex: none; margin-inline-end: var(--space-2); }
+.poomp { width: clamp(5.5rem, min(100cqi - 15.5rem, 20vh), 12rem); height: auto; overflow: visible; rotate: 5deg; margin-block: calc(var(--space-4) * -1); transition: transform var(--t-ui) var(--ease-out), opacity var(--t-fade) ease; }
+/* Poomp is a button: poke him and he squishes and says a line. */
+/* His box is shorter than he looks (he overlaps the rows around him), so the hit area is stretched to 44px and more. */
+.pokeMe::after { content: ""; position: absolute; inset: calc(var(--space-4) * -1) 0; }
+.pokeMe { position: relative; display: block; border-radius: var(--radius-tile); cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pokeMe:focus-visible { border-radius: var(--radius-tile); }
+.said { position: absolute; z-index: 3; right: 0; bottom: calc(100% + var(--space-1)); max-width: none; margin: 0; white-space: nowrap; pointer-events: none; }
+.said > span { display: block; padding: var(--space-2) var(--space-4); border-radius: var(--radius-tile); background: var(--paper); color: var(--deep); border: var(--stroke) solid var(--outline); rotate: -3deg; transform-origin: 80% 100%; }
+@keyframes home-squish { 0% { transform: scale(1); } 30% { transform: scale(1.12, 0.84); } 62% { transform: scale(0.95, 1.07); } 100% { transform: scale(1); } }
+@keyframes home-said { from { opacity: 0; transform: scale(0.9); } }
+@keyframes home-said-fade { from { opacity: 0; } }
+@keyframes home-squish-b { 0% { transform: scale(1); } 30% { transform: scale(1.12, 0.84); } 62% { transform: scale(0.95, 1.07); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* One-off feedback on a poke (320ms): the squish the owner asked for, and his line popping up. */
+  .pokeMe[data-squish="a"] .poomp { animation: home-squish var(--t-spring) var(--ease-out); transform-origin: 50% 100%; }
+  .pokeMe[data-squish="b"] .poomp { animation: home-squish-b var(--t-spring) var(--ease-out); transform-origin: 50% 100%; }
+  .said > span { animation: home-said var(--t-spring) var(--ease-spring) backwards; }
+}
+@media (prefers-reduced-motion: reduce) { .said > span { animation: home-said-fade var(--t-fade) ease backwards; } }
+.meArrow { position: absolute; width: 3rem; right: 96%; top: -35%; rotate: -8deg; }
+.meSpark { position: absolute; width: 1.75rem; left: 78%; bottom: 82%; rotate: 24deg; }
+
+/* The five badges. */
+.features { display: grid; gap: var(--space-1); min-width: 0; }
+.pokeRow { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.poke { display: flex; align-items: flex-end; gap: var(--space-2); max-width: none; line-height: 1; rotate: -2deg; margin-inline-start: var(--space-2); white-space: nowrap; }
+.pokeSticker { position: absolute; right: 0; bottom: var(--space-1); }
+.pokeArrow { width: 2.25rem; rotate: 28deg; translate: 0 35%; }
+.badges { --loop: calc(var(--t-draw) * 3); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.badgeItem { display: grid; min-width: 0; }
+.badge { display: grid; justify-items: center; align-content: start; gap: var(--space-1); min-width: 0; min-height: var(--target); padding: 0; border-radius: var(--radius-tile); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.badge:focus-visible { border-radius: var(--radius-tile); }
+.badgeArt { width: min(100%, 5.75rem); height: auto; overflow: visible; rotate: var(--tilt, 0deg); transition: transform var(--t-spring) var(--ease-spring); }
+.badgeName { font-size: var(--step-small); font-weight: 600; line-height: 1.15; text-align: center; text-wrap: balance; }
+
+@keyframes home-wobble { 30% { rotate: calc(var(--tilt, 0deg) - 8deg); } 65% { rotate: calc(var(--tilt, 0deg) + 6deg); } }
+@keyframes home-stretch-a { to { transform: scaleX(0.55); } }
+@keyframes home-stretch-b { to { transform: scaleX(1.3); } }
+@keyframes home-stretch-c { to { transform: scaleX(1.6); } }
+@keyframes home-flame { to { transform: scale(0.9, 1.14); } }
+@keyframes home-coin { 0% { transform: translateY(-4px); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateY(20px); opacity: 1; } 85%, 100% { transform: translateY(20px); opacity: 0; } }
+@keyframes home-shackle { 0%, 38% { transform: translateY(-7px); } 52%, 100% { transform: none; } }
+@keyframes home-hand { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .badge:active .badgeArt { transform: scale(var(--press)); transition-duration: var(--t-press); transition-timing-function: var(--ease-out); }
+  /* The tiny loops the owner asked for on each badge: slow, small, transform and opacity only. They stop while a
+     pop-up is open, and a hidden panel does not run them at all. */
+  .loopA, .loopB, .loopC { transform-box: fill-box; transform-origin: 0 50%; animation: home-stretch-a var(--loop) var(--ease-in-out) infinite alternate; }
+  .loopB { animation-name: home-stretch-b; }
+  .loopC { animation-name: home-stretch-c; }
+  .loopFlame { transform-box: fill-box; transform-origin: 50% 100%; animation: home-flame calc(var(--loop) / 4) var(--ease-in-out) infinite alternate; }
+  .loopCoin { animation: home-coin var(--loop) var(--ease-in-out) infinite; }
+  .loopShackle { animation: home-shackle var(--loop) var(--ease-out) infinite; }
+  .loopHand { transform-origin: 50px 54px; animation: home-hand calc(var(--loop) * 3) linear infinite; }
+  :global(html):has(dialog[open]) .badgeArt * { animation-play-state: paused; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* 480ms: one-off feedback, the wobble the owner asked for (500ms cap). */
+  .badge:hover .badgeArt { animation: home-wobble var(--t-burst) var(--ease-in-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .poomp { transition: none; }
+  .badgeArt { transition: none; }
+}
+
+/* A roomy pitch (the tablet's full-width one): the note and the action on the left, bigger badges on the right. */
+@container (min-width: 38rem) {
+  .pitch { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); grid-template-areas: "note features" "act features"; column-gap: var(--space-6); align-content: start; }
+  .features { align-self: center; }
+  .badges { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: var(--space-3); }
+  .badgeItem { grid-column: span 2; }
+  .badgeItem:nth-child(4) { grid-column: 2 / span 2; }
+  .badgeArt { width: min(100%, 6.5rem); }
+  .poomp { width: clamp(6rem, 16cqi, 9rem); }
+}
+
+.credit { row-gap: 0; }
+/* From 64rem the rail's foot already carries the credit. */
+@media (min-width: 64rem) { .foot { display: none; } }
+
+/* ---- Confetti, kept to the card's own margins: a strip along the top, one down the right side, one along the foot. ---- */
+.confettiTop.confettiTop, .confettiSide.confettiSide, .confettiFoot.confettiFoot { display: none; overflow: visible; }
+@media (min-width: 48rem) {
+  .confettiTop.confettiTop { display: block; inset: 0 0 auto 0; height: var(--panel-pad); }
+  .confettiFoot.confettiFoot { display: block; inset: auto 0 0 0; height: var(--panel-pad); }
+  .confettiSide.confettiSide { display: block; inset: var(--panel-pad) 0 var(--panel-pad) auto; width: var(--panel-pad); }
+}
+
+/* ---- The pop-ups: a demo, one plain sentence, one line from poomp. ---- */
+.plain { max-width: none; }
+.goofy { margin-top: var(--space-3); max-width: none; color: var(--doodle); rotate: -1deg; }
+.demo { margin: 0 0 var(--space-4); }
+.demoStage { display: grid; place-items: center; min-height: 10rem; padding: var(--space-4) var(--space-5); border-radius: var(--radius-tile); background: var(--tile); color: var(--tile-ink); overflow: hidden; }
+.demoNote { margin-top: var(--space-2); color: var(--muted); }
+.demoCol { display: grid; justify-items: center; gap: var(--space-3); width: 100%; min-width: 0; }
+.demoLine { max-width: none; font-size: var(--step-small); line-height: 1.3; text-align: center; }
+
+/* Split: three bricks in one slot. Each brick's share of the row is its share of the fees, so the picture can
+   never disagree with the figures under it. */
+.splitTrack { display: flex; gap: var(--space-1); width: 100%; height: 2.75rem; padding: var(--space-1); border-radius: var(--radius-round); border: var(--stroke) solid var(--outline); background: var(--paper); }
+.splitPart { flex: 1 1 0; min-width: var(--space-4); border-radius: var(--radius-round); }
+.splitPart[data-part="burn"] { background: var(--fee-burn); }
+.splitPart[data-part="holders"] { background: var(--fee-holders); }
+.splitPart[data-part="creator"] { background: var(--fee-creator); }
+.readout { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-4); margin: 0; font-size: var(--step-small); line-height: 1.3; }
+.readout li { display: inline-flex; align-items: center; gap: var(--space-1); }
+.readout i { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-round); border: 1.5px solid var(--outline); }
+.readout i[data-part="burn"] { background: var(--fee-burn); }
+.readout i[data-part="holders"] { background: var(--fee-holders); }
+.readout i[data-part="creator"] { background: var(--fee-creator); }
+
+/* Burn: a small wall. A burned brick pops up and off. */
+.wall { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); width: min(100%, 15rem); padding-top: var(--space-4); }
+.wallBrick { height: 1.75rem; border-radius: var(--radius-round); border: var(--stroke) solid var(--outline); background: var(--green); }
+.wallBrick[data-tone="1"] { background: var(--butter); }
+.wallBrick[data-tone="2"] { background: var(--peach); }
+.wallBrick[data-gone] { opacity: 0; transform: translateY(calc(var(--space-5) * -1)) rotate(16deg) scale(0.8); }
+
+/* Holders: three piles, coins land by share. */
+.holders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); width: min(100%, 17rem); }
+.holder { display: grid; justify-items: center; gap: var(--space-2); }
+.pile { display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; height: 5.25rem; }
+.coin { flex: none; width: 2.25rem; height: 0.875rem; border-radius: var(--radius-round); border: var(--stroke) solid var(--outline); background: var(--butter); opacity: 0; transform: translateY(calc(var(--space-7) * -1)); }
+.coin[data-in] { opacity: 1; transform: none; }
+.holderName { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); background: var(--paper); font-size: var(--step-small); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+
+/* Lock: the shackle drops and clicks. */
+.padlock { width: 5.5rem; height: auto; overflow: visible; }
+.shackle { transform: translateY(-11px); }
+.padlock[data-shut] .shackle { transform: none; }
+
+/* Dev buy: tokens wait behind the cliff, then come free one by one. */
+.tokens { display: flex; gap: var(--space-2); }
+.token { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-inner); border: var(--stroke) dashed color-mix(in srgb, var(--ink) 45%, transparent); color: var(--muted); }
+.token svg { width: 1.125rem; height: 1.125rem; }
+.token[data-free] { border: var(--stroke) solid var(--outline); background: var(--green); transform: translateY(calc(var(--space-2) * -1)); }
+.token[data-free] svg { opacity: 0; }
+.timeline { position: relative; width: 100%; height: var(--space-4); border-radius: var(--radius-round); border: var(--stroke) solid var(--outline); background: var(--paper); overflow: hidden; }
+.timeFill { position: absolute; inset: 0; background: var(--butter); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
+.cliff { position: absolute; top: 0; bottom: 0; left: calc(100% / 6); width: var(--stroke); background: var(--outline); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Three small bars sharing one row: their share is the thing that changes, so it is the thing that moves
+     (360ms; nothing else on the page lays out with them). */
+  .splitPart { transition: flex-grow var(--t-step) var(--ease-in-out); }
+  .wallBrick { transition: transform var(--t-step) var(--ease-out), opacity var(--t-step) var(--ease-out); }
+  .coin { transition: transform var(--t-swap) var(--ease-out), opacity var(--t-fade) ease; }
+  /* A small click with a little overshoot: feedback on a small thing. */
+  .shackle { transition: transform var(--t-spring) var(--ease-spring); }
+  .token { transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-fade) ease; }
+  .token svg { transition: opacity var(--t-fade) ease; }
+  .timeFill { transition: transform var(--t-step) var(--ease-in-out); }
+  /* When a demo starts over it resets at once: the supply never visibly grows back, coins never fly up. */
+  [data-reset] .wallBrick, [data-reset] .coin, [data-reset] .token, [data-reset] .token svg, [data-reset] .timeFill, .wall[data-reset] .wallBrick, .holders[data-reset] .coin { transition: none; }
+}
+
+/* ---- The stand-in for the coin grid (CoinShowcaseSlot): dashed empty slots, as many as fit. ---- */
+.slot { position: relative; display: grid; min-width: 0; min-height: 0; }
+.slotGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr)); grid-template-rows: repeat(auto-fill, minmax(8rem, 1fr)); grid-auto-rows: 0; gap: var(--space-3); height: 100cqb; min-height: 14rem; overflow: hidden; }
+/* The dashes are drawn inside each slot, so a slot in a row that did not fit shows nothing at all. */
+.slotTile { display: grid; min-height: 0; overflow: hidden; border-radius: var(--radius-tile); }
+.slotTile::before { content: ""; border-radius: inherit; border: var(--stroke) dashed color-mix(in srgb, var(--ink) 38%, transparent); }
+
+/* A wide and tall screen leaves room beside the button: poomp grows into it. */
+@media (min-width: 64rem) and (min-height: 50rem) {
+  .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); }
+  /* The note is the pitch: on a tall screen it is written larger, so the column reads as one group, not three islands. */
+  .words { font-size: clamp(1.1875rem, 3vh, 1.75rem); }
+}

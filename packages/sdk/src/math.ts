@@ -1,5 +1,5 @@
-// Pure arithmetic that mirrors the on-chain program (programs/vault/src/lib.rs).
-// Everything is bigint lamports / base units; nothing here touches the network.
+// Pure arithmetic that mirrors the on-chain program (programs/vault/src).
+// Everything is bigint quote units (lamports for SOL) / coin base units; nothing here touches the network.
 import {
   BPS_DENOMINATOR,
   CURVE_MARKET_CAP_SUPPLY,
@@ -15,6 +15,20 @@ import {
   MIN_BUYBACK_MAX_SPEND_LAMPORTS,
   MIN_BUYBACK_SLIPPAGE_BPS,
   MIN_BUYBACK_SPEND_LAMPORTS,
+  FIXED_SUPPLY,
+  MAX_CONFIRM_SECS,
+  MAX_DEV_RELEASE_BPS,
+  MAX_LOYALTY_LOOKBACK_SECS,
+  MAX_MILESTONES,
+  MAX_TEAM,
+  MILESTONE_INTERVAL_SECS,
+  MIN_CONFIRM_SECS,
+  MIN_CONFIRM_SECS_DEV,
+  MIN_ELIGIBLE_BALANCE_CEIL,
+  MIN_ELIGIBLE_BALANCE_FLOOR,
+  MIN_LOYALTY_LOOKBACK_SECS,
+  SEED_MAX_SPEND_DIVISOR,
+  SEED_MIN_SPEND_DIVISOR,
 } from "./constants.js";
 
 export const minBig = (...v: bigint[]): bigint => v.reduce((a, b) => (b < a ? b : a));
@@ -39,74 +53,193 @@ export function lamportsToSol(lamports: bigint): string {
 }
 
 // ---- fee split -----------------------------------------------------------------
-export interface SplitRules {
-  /** Taken first, from the whole amount. */
-  platformFeeBps: number;
-  /** The three shares of what is left after the platform fee. They sum to 10000. */
+export interface Split {
   buybackBps: number;
   holdersBps: number;
   creatorBps: number;
+  reserveBps: number;
+}
+export interface SplitRules {
+  /** Taken first, from the whole amount. */
+  platformFeeBps: number;
+  /** The four shares of what is left after the platform fee (the split in force). They sum to 10000. */
+  split: Split;
+  /** Basis points of each team member, summing to 10000. Default: one member with everything. */
+  teamBps?: readonly number[];
+  /** Share of the reserve that goes straight to buybacks: the fired milestones' cumulative release (10000 after the deadline or on a detached vault). Default 0. */
+  reserveCumBps?: number;
 }
 export interface FeeSplit {
   platform: bigint;
+  /** The buyback share alone; `reserveToBuyback` is added to the buyback bucket on top. */
   buyback: bigint;
   holders: bigint;
+  /** Sum of `team`: what the team members are credited. */
   creator: bigint;
-  /** Rounding remainder. It stays unbooked on the inbox and is part of the next collection. */
+  team: bigint[];
+  /** What stays in the burn reserve. */
+  reserve: bigint;
+  /** The part of the reserve share released at once to the buyback bucket. */
+  reserveToBuyback: bigint;
+  /** Rounding remainder. It stays unbooked and is part of the next collection. */
   dust: bigint;
-  /** platform + buyback + holders + creator. */
+  /** Everything booked: platform + buyback + holders + creator + reserve + reserveToBuyback. */
   booked: bigint;
 }
 
-/** What the program's `allocate` books for `fresh` unbooked lamports. Each share is rounded down. */
+/** What the program's `allocate` books for `fresh` unbooked quote units. Each share is rounded down. */
 export function splitFees(fresh: bigint, r: SplitRules): FeeSplit {
   if (fresh < 0n) throw new Error("fresh must not be negative");
   const platform = (fresh * BigInt(r.platformFeeBps)) / BPS_DENOMINATOR;
   const rest = fresh - platform;
-  const buyback = (rest * BigInt(r.buybackBps)) / BPS_DENOMINATOR;
-  const holders = (rest * BigInt(r.holdersBps)) / BPS_DENOMINATOR;
-  const creator = (rest * BigInt(r.creatorBps)) / BPS_DENOMINATOR;
-  const booked = platform + buyback + holders + creator;
-  return { platform, buyback, holders, creator, dust: fresh - booked, booked };
+  const buyback = (rest * BigInt(r.split.buybackBps)) / BPS_DENOMINATOR;
+  const holders = (rest * BigInt(r.split.holdersBps)) / BPS_DENOMINATOR;
+  const creatorShare = (rest * BigInt(r.split.creatorBps)) / BPS_DENOMINATOR;
+  const reserveShare = (rest * BigInt(r.split.reserveBps)) / BPS_DENOMINATOR;
+  const team = (r.teamBps ?? [10_000]).map((bps) => (creatorShare * BigInt(bps)) / BPS_DENOMINATOR);
+  const creator = team.reduce((x, y) => x + y, 0n);
+  const cum = BigInt(Math.min(r.reserveCumBps ?? 0, 10_000));
+  const reserveToBuyback = (reserveShare * cum) / BPS_DENOMINATOR;
+  const booked = platform + buyback + holders + creator + reserveShare;
+  return { platform, buyback, holders, creator, team, reserve: reserveShare - reserveToBuyback, reserveToBuyback, dust: fresh - booked, booked };
 }
 
-/** Effective share of every collected lamport, in basis points of the total (platform fee included). */
-export function effectiveShares(r: SplitRules) {
+/** Effective share of every collected unit, in basis points of the total (platform fee included). */
+export function effectiveShares(r: Pick<SplitRules, "platformFeeBps" | "split">) {
   const after = 10_000 - r.platformFeeBps;
   return {
     platformBps: r.platformFeeBps,
-    buybackBps: (r.buybackBps * after) / 10_000,
-    holdersBps: (r.holdersBps * after) / 10_000,
-    creatorBps: (r.creatorBps * after) / 10_000,
+    buybackBps: (r.split.buybackBps * after) / 10_000,
+    holdersBps: (r.split.holdersBps * after) / 10_000,
+    creatorBps: (r.split.creatorBps * after) / 10_000,
+    reserveBps: (r.split.reserveBps * after) / 10_000,
   };
 }
 
+const isBps = (n: number) => Number.isInteger(n) && n >= 0 && n <= 10_000;
+
+/** One split: four whole basis-point shares summing to 10000. */
+export function validateSplit(s: Split, label = "the split"): string[] {
+  const parts = [s.buybackBps, s.holdersBps, s.creatorBps, s.reserveBps];
+  if (parts.some((p) => !isBps(p))) return [`${label}: each share must be a whole number of basis points between 0 and 10000`];
+  const sum = parts.reduce((x, y) => x + y, 0);
+  return sum === 10_000 ? [] : [`${label}: the shares must sum to 10000 basis points, got ${sum}`];
+}
+
 export interface RulesInput {
-  buybackBps: number;
-  holdersBps: number;
-  creatorBps: number;
-  buybackMaxSpendLamports: bigint;
+  splits: readonly [Split, Split];
+  /** 0 SOL, 1 USDC, 2 quote-control token, 3 pump.fun coin. */
+  quoteKind: number;
+  /** In quote units. */
+  buybackMaxSpend: bigint;
   buybackMinIntervalSecs: number;
   buybackMaxSlippageBps: number;
 }
 
-/** The checks of the program's `validate_rules`. Returns one message per problem; empty means valid. */
+/** The split and buyback checks of the program's `validate_rules`. Returns one message per problem; empty means valid. */
 export function validateRules(r: RulesInput): string[] {
-  const out: string[] = [];
-  const parts = [r.buybackBps, r.holdersBps, r.creatorBps];
-  if (parts.some((p) => !Number.isInteger(p) || p < 0 || p > 10_000)) out.push("each share must be a whole number of basis points between 0 and 10000");
-  else if (parts.reduce((a, b) => a + b, 0) !== 10_000) out.push(`the three shares must sum to 10000 basis points, got ${parts.reduce((a, b) => a + b, 0)}`);
-  if (r.buybackMaxSpendLamports < MIN_BUYBACK_MAX_SPEND_LAMPORTS) out.push(`buyback per-call maximum must be at least ${MIN_BUYBACK_MAX_SPEND_LAMPORTS} lamports`);
+  const out = [...validateSplit(r.splits[0], "split while on the bonding curve"), ...validateSplit(r.splits[1], "split after graduation")];
+  if (r.quoteKind === 0 && r.buybackMaxSpend < MIN_BUYBACK_MAX_SPEND_LAMPORTS) out.push(`buyback per-call maximum must be at least ${MIN_BUYBACK_MAX_SPEND_LAMPORTS} lamports`);
+  if (r.quoteKind !== 0 && r.buybackMaxSpend <= 0n) out.push("buyback per-call maximum must be more than 0");
   if (!Number.isInteger(r.buybackMaxSlippageBps) || r.buybackMaxSlippageBps < MIN_BUYBACK_SLIPPAGE_BPS || r.buybackMaxSlippageBps > MAX_BUYBACK_SLIPPAGE_BPS)
     out.push(`buyback slippage must be ${MIN_BUYBACK_SLIPPAGE_BPS} to ${MAX_BUYBACK_SLIPPAGE_BPS} basis points`);
   if (!Number.isInteger(r.buybackMinIntervalSecs) || r.buybackMinIntervalSecs < MIN_BUYBACK_INTERVAL_SECS || r.buybackMinIntervalSecs > MAX_BUYBACK_INTERVAL_SECS)
     out.push(`buyback interval must be ${MIN_BUYBACK_INTERVAL_SECS} to ${MAX_BUYBACK_INTERVAL_SECS} seconds`);
+  if ((r.quoteKind === 2 || r.quoteKind === 3) && r.splits.some((x) => x.reserveBps > 0)) out.push("a burn reserve is not available on a custom pair");
   return out;
 }
 
 export function validateDevLock(cliffSecs: number, vestingSecs: number): string[] {
   const ok = (n: number) => Number.isInteger(n) && n >= 0 && n <= MAX_DEV_LOCK_SECS;
   return ok(cliffSecs) && ok(vestingSecs) ? [] : [`cliff and vesting must be whole seconds between 0 and ${MAX_DEV_LOCK_SECS}`];
+}
+
+/** F3: 1 to 8 distinct wallets (base58) whose basis points sum to 10000. */
+export function validateTeam(team: readonly { wallet: string; bps: number }[]): string[] {
+  const out: string[] = [];
+  if (team.length < 1 || team.length > MAX_TEAM) return [`the team needs 1 to ${MAX_TEAM} wallets`];
+  if (team.some((t) => !isBps(t.bps))) out.push("each team share must be a whole number of basis points between 0 and 10000");
+  const sum = team.reduce((x, t) => x + t.bps, 0);
+  if (sum !== 10_000) out.push(`the team shares must sum to 10000 basis points, got ${sum}`);
+  if (new Set(team.map((t) => t.wallet)).size !== team.length) out.push("a wallet appears twice in the team");
+  if (team.some((t) => t.wallet === "11111111111111111111111111111111")) out.push("a team wallet is the zero address");
+  return out;
+}
+
+export interface MilestoneInput {
+  /** Price x 1,000,000,000 coins, in quote units. */
+  threshold: bigint;
+  reserveReleaseBps: number;
+  devReleaseBps: number;
+}
+export interface MilestoneTableInput {
+  items: readonly MilestoneInput[];
+  confirmSecs: number;
+  quoteKind: number;
+  hasDevBuy: boolean;
+  splits: readonly [Split, Split];
+  /** Production limits unless the caller is on a test build. */
+  limits?: { intervalSecs: number; minConfirmSecs: number; minConfirmSecsDev: number; maxConfirmSecs: number };
+}
+/** The milestone table checks `init_vault` makes (V2 spec 6.2). The two floors against the seed and the graduation market cap are checked at binding: see `milestoneFloors`. */
+export function validateMilestones(t: MilestoneTableInput): string[] {
+  const out: string[] = [];
+  const lim = t.limits ?? { intervalSecs: MILESTONE_INTERVAL_SECS, minConfirmSecs: MIN_CONFIRM_SECS, minConfirmSecsDev: MIN_CONFIRM_SECS_DEV, maxConfirmSecs: MAX_CONFIRM_SECS };
+  const hasReserve = t.splits.some((s) => s.reserveBps > 0);
+  if (t.items.length === 0) {
+    if (hasReserve) out.push("a burn reserve share needs at least one milestone");
+    return out;
+  }
+  if (t.quoteKind !== 0 && t.quoteKind !== 1) return ["milestones are available on SOL and USDC coins only"];
+  if (t.items.length > MAX_MILESTONES) out.push(`at most ${MAX_MILESTONES} milestones`);
+  let prev = 0n;
+  let dev = 0;
+  let res = 0;
+  for (const [i, m] of t.items.entries()) {
+    if (m.threshold <= prev) out.push(`milestone ${i + 1}: thresholds must be above zero and strictly ascending`);
+    prev = m.threshold;
+    if (!isBps(m.reserveReleaseBps) || !isBps(m.devReleaseBps)) out.push(`milestone ${i + 1}: shares must be whole basis points`);
+    if (m.devReleaseBps > MAX_DEV_RELEASE_BPS) out.push(`milestone ${i + 1}: at most ${MAX_DEV_RELEASE_BPS} bps (25%) of the dev tokens per milestone`);
+    dev += m.devReleaseBps;
+    res += m.reserveReleaseBps;
+  }
+  if (dev > 10_000) out.push("the dev-token shares of all milestones sum to more than 10000 bps");
+  if (res > 10_000) out.push("the burn-reserve shares of all milestones sum to more than 10000 bps");
+  if (dev > 0 && !t.hasDevBuy) out.push("dev-token milestones need a dev buy");
+  const min = dev > 0 ? lim.minConfirmSecsDev : lim.minConfirmSecs;
+  if (!Number.isInteger(t.confirmSecs) || t.confirmSecs % lim.intervalSecs !== 0 || t.confirmSecs < min || t.confirmSecs > lim.maxConfirmSecs)
+    out.push(`the confirmation time must be a multiple of ${lim.intervalSecs} seconds between ${min} and ${lim.maxConfirmSecs}`);
+  return out;
+}
+/** Graduation reading of a fresh curve: where the price x 1e9 coins stands when the curve completes. */
+export function gradCapOf(c: { virtualToken: bigint; virtualQuote: bigint; realToken: bigint }): bigint {
+  const vtEnd = c.virtualToken - c.realToken;
+  if (vtEnd <= 0n) return 0n;
+  const vqEnd = (c.virtualQuote * c.virtualToken) / vtEnd;
+  return (vqEnd * FIXED_SUPPLY) / vtEnd;
+}
+/** The two binding floors: the first threshold must be at least 2 x seed, every dev-token threshold at least 1.5 x the graduation reading. */
+export function milestoneFloors(seed: bigint, gradCap: bigint): { firstThresholdMin: bigint; devThresholdMin: bigint } {
+  return { firstThresholdMin: 2n * seed, devThresholdMin: (gradCap * 3n + 1n) / 2n };
+}
+
+export interface LoyaltyInput {
+  loyaltyMode: number;
+  loyaltyBoostBps: number;
+  loyaltyLookbackSecs: number;
+  minEligibleBalance: bigint;
+  devHasShares: boolean;
+}
+export function validateLoyalty(l: LoyaltyInput): string[] {
+  const out: string[] = [];
+  if (l.loyaltyMode !== 0 && l.loyaltyMode !== 1) out.push("loyalty mode must be 0 or 1");
+  if (!isBps(l.loyaltyBoostBps)) out.push("the loyalty boost must be 0 to 10000 basis points");
+  if (!(l.loyaltyMode === 0 && l.loyaltyBoostBps === 0 && l.loyaltyLookbackSecs === 0) && (!Number.isInteger(l.loyaltyLookbackSecs) || l.loyaltyLookbackSecs < MIN_LOYALTY_LOOKBACK_SECS || l.loyaltyLookbackSecs > MAX_LOYALTY_LOOKBACK_SECS))
+    out.push(`the loyalty lookback must be ${MIN_LOYALTY_LOOKBACK_SECS} to ${MAX_LOYALTY_LOOKBACK_SECS} seconds (1 to 30 days)`);
+  if (l.minEligibleBalance === 0n) {
+    if (l.loyaltyMode !== 0 || l.devHasShares) out.push("a minimum eligible balance is required with loyalty weighting or dev-token milestones");
+  } else if (l.minEligibleBalance < MIN_ELIGIBLE_BALANCE_FLOOR || l.minEligibleBalance > MIN_ELIGIBLE_BALANCE_CEIL) out.push("the minimum eligible balance must be 10,000 to 1,000,000 coins");
+  return out;
 }
 
 // ---- buyback bounds --------------------------------------------------------------
@@ -131,9 +264,30 @@ export function minOutFloor(tokenReserves: bigint, quoteReserves: bigint, spend:
   return (quote * keep) / BPS_DENOMINATOR;
 }
 
-/** Share of the quote reserves one buyback may spend: min(venue constant, half of pump's protocol + creator fee). */
-export function impactCapBps(fees: PumpFees, venue: "curve" | "pool"): bigint {
-  return minBig(nonLpFeeBps(fees) / IMPACT_CAP_FEE_DIVISOR, venue === "curve" ? MAX_BUYBACK_IMPACT_BPS : MAX_AMM_BUYBACK_IMPACT_BPS);
+/**
+ * The creator share the program's impact cap assumes: an unlocked vault counts
+ * as 100% (its rules can still change before a sandwich's fees are collected);
+ * a locked one uses the graduated split after the latch and the larger of the
+ * two splits before it.
+ */
+export function capCreatorShare(v: { locked: boolean; graduated: boolean; splits: readonly [Split, Split] | readonly Split[] }): bigint {
+  if (!v.locked) return BPS_DENOMINATOR;
+  if (v.graduated) return BigInt(v.splits[1]!.creatorBps);
+  return BigInt(Math.max(v.splits[0]!.creatorBps, v.splits[1]!.creatorBps));
+}
+
+/**
+ * Fee awareness (V2 spec 5.3). `fees` is pump.fun's schedule view, `coinRate`
+ * the coin's own stored creator rate (0 = schedule). Returns the fee the
+ * min-out floor assumes (bps) and the impact cap in hundredths of a basis point.
+ */
+export function feeAwareness(fees: PumpFees, coinRate: bigint, creatorShareBps: bigint, venue: "curve" | "pool"): { feeForFloorBps: bigint; capCentiBps: bigint } {
+  const hi = maxBig(fees.creatorBps, coinRate);
+  const lo = coinRate === 0n ? fees.creatorBps : minBig(fees.creatorBps, coinRate);
+  const notReturned = maxBig(BPS_DENOMINATOR - creatorShareBps, 0n);
+  const feeCenti = fees.protocolBps * 100n + (lo * notReturned) / 100n;
+  const max = (venue === "curve" ? MAX_BUYBACK_IMPACT_BPS : MAX_AMM_BUYBACK_IMPACT_BPS) * 100n;
+  return { feeForFloorBps: fees.lpBps + fees.protocolBps + hi, capCentiBps: minBig(feeCenti / IMPACT_CAP_FEE_DIVISOR, max) };
 }
 
 export interface CurveReserves {
@@ -153,22 +307,33 @@ export function curveRemainingCost(c: CurveReserves): bigint {
 }
 
 export interface BuybackLimits {
-  buybackLamports: bigint;
-  buybackMaxSpendLamports: bigint;
+  locked: boolean;
+  graduated: boolean;
+  splits: readonly [Split, Split];
+  /** 0 = SOL. */
+  quote: { kind: number };
+  seed: bigint;
+  buybackAmount: bigint;
+  buybackMaxSpend: bigint;
   buybackMaxSlippageBps: number;
 }
 export interface BuybackPlan {
   venue: "curve" | "pool";
   fees: PumpFees;
-  capBps: bigint;
+  /** The impact cap in hundredths of a basis point of the quote reserves. */
+  capCentiBps: bigint;
   impactCap: bigint;
+  /** Fee (bps) the program's min-out floor assumes. */
+  feeForFloorBps: bigint;
   /** Curve only: spend must stay below this. */
   toComplete: bigint | null;
-  /** The most one call may spend right now. */
+  /** The most one call may spend right now, in quote units. */
   allowed: bigint;
   /** The least one call may spend (90% of `allowed`). */
   minSpend: bigint;
-  /** False when the bucket or the venue allows less than the program's 0.001 SOL minimum. */
+  /** The program's minimum spend: 0.001 SOL, or seed / 30000 for a token quote. */
+  minCallSpend: bigint;
+  /** False when the bucket or the venue allows less than `minCallSpend`. */
   available: boolean;
   /** The program's floor for `min_tokens_out` at a given spend (vault slippage). */
   floor: (spend: bigint) => bigint;
@@ -176,40 +341,48 @@ export interface BuybackPlan {
   minTokensOut: (spend: bigint, slippageBps: number) => bigint;
 }
 
-function plan(venue: "curve" | "pool", tokenRes: bigint, quoteRes: bigint, toComplete: bigint | null, fees: PumpFees, v: BuybackLimits): BuybackPlan {
-  const capBps = impactCapBps(fees, venue);
-  const impactCap = (quoteRes * capBps) / BPS_DENOMINATOR;
-  let allowed = minBig(v.buybackLamports, v.buybackMaxSpendLamports, impactCap);
+/** The program's per-call minimum and maximum buyback spend for this vault. */
+export function buybackSpendBounds(v: Pick<BuybackLimits, "quote" | "seed" | "buybackMaxSpend">): { min: bigint; max: bigint } {
+  if (v.quote.kind === 0) return { min: MIN_BUYBACK_SPEND_LAMPORTS, max: v.buybackMaxSpend };
+  return { min: maxBig(v.seed / SEED_MIN_SPEND_DIVISOR, 1n), max: maxBig(v.buybackMaxSpend, v.seed / SEED_MAX_SPEND_DIVISOR) };
+}
+
+function plan(venue: "curve" | "pool", tokenRes: bigint, quoteRes: bigint, toComplete: bigint | null, fees: PumpFees, coinRate: bigint, v: BuybackLimits): BuybackPlan {
+  const { feeForFloorBps, capCentiBps } = feeAwareness(fees, coinRate, capCreatorShare(v), venue);
+  const impactCap = (quoteRes * capCentiBps) / (BPS_DENOMINATOR * 100n);
+  const bounds = buybackSpendBounds(v);
+  let allowed = minBig(v.buybackAmount, bounds.max, impactCap);
   if (toComplete !== null) allowed = minBig(allowed, toComplete - 1n);
   if (allowed < 0n) allowed = 0n;
-  const fee = totalFeeBps(fees);
   const vaultSlip = BigInt(v.buybackMaxSlippageBps);
   return {
     venue,
     fees,
-    capBps,
+    capCentiBps,
     impactCap,
+    feeForFloorBps,
     toComplete,
     allowed,
     minSpend: (allowed * MIN_BUYBACK_FILL_BPS) / BPS_DENOMINATOR,
-    available: v.buybackLamports >= MIN_BUYBACK_SPEND_LAMPORTS && allowed >= MIN_BUYBACK_SPEND_LAMPORTS,
-    floor: (spend) => minOutFloor(tokenRes, quoteRes, spend, fee, vaultSlip),
+    minCallSpend: bounds.min,
+    available: v.buybackAmount >= bounds.min && allowed >= bounds.min,
+    floor: (spend) => minOutFloor(tokenRes, quoteRes, spend, feeForFloorBps, vaultSlip),
     minTokensOut: (spend, slippageBps) => {
       const s = minBig(BigInt(Math.max(0, Math.trunc(slippageBps))), vaultSlip);
-      const out = minOutFloor(tokenRes, quoteRes, spend, fee, s);
+      const out = minOutFloor(tokenRes, quoteRes, spend, feeForFloorBps, s);
       return out > 0n ? out : 1n;
     },
   };
 }
 
-/** Everything the program derives for a bonding-curve buyback, from the same inputs. */
-export function curveBuybackPlan(curve: CurveReserves, fees: PumpFees, vault: BuybackLimits): BuybackPlan {
-  return plan("curve", curve.virtualToken, curve.virtualQuote, curveRemainingCost(curve), fees, vault);
+/** Everything the program derives for a bonding-curve buyback, from the same inputs. `fees` must be fetched with the coin's quote mint. */
+export function curveBuybackPlan(curve: CurveReserves & { creatorFeeBps?: bigint }, fees: PumpFees, vault: BuybackLimits): BuybackPlan {
+  return plan("curve", curve.virtualToken, curve.virtualQuote, curveRemainingCost(curve), fees, curve.creatorFeeBps ?? 0n, vault);
 }
-/** The same for the canonical PumpSwap pool. `quoteReserves` = pool quote token account + the pool's virtual quote reserves. */
-export function poolBuybackPlan(baseReserves: bigint, quoteReserves: bigint, fees: PumpFees, vault: BuybackLimits): BuybackPlan {
+/** The same for the canonical PumpSwap pool. `quoteReserves` = pool quote token account + the pool's (signed) virtual quote reserves; `coinRate` = the pool's own creator fee rate. */
+export function poolBuybackPlan(baseReserves: bigint, quoteReserves: bigint, fees: PumpFees, vault: BuybackLimits, coinRate: bigint = 0n): BuybackPlan {
   if (baseReserves <= 0n || quoteReserves <= 0n) throw new Error("invalid pool reserves");
-  return plan("pool", baseReserves, quoteReserves, null, fees, vault);
+  return plan("pool", baseReserves, quoteReserves, null, fees, coinRate, vault);
 }
 
 /**
@@ -232,25 +405,31 @@ export interface DevLock {
   devCliffSecs: bigint;
   devVestingSecs: bigint;
   devLockedTokens: bigint;
+  /** Carved out for holders (F5); never vests to the creator. Default 0. */
+  devHolderAllocTokens?: bigint;
   devReleasedTokens: bigint;
 }
-/** Dev tokens vested at `now` (unix seconds): nothing before the cliff ends, then linear over the vesting time. */
+/** Dev tokens vested to the creator at `now` (unix seconds): nothing before the cliff ends, then linear over the vesting time, on the creator portion only. */
 export function devVested(v: DevLock, now: bigint): bigint {
-  if (!v.devBuyDone || v.devLockedTokens === 0n) return 0n;
+  const portion = v.devLockedTokens - (v.devHolderAllocTokens ?? 0n);
+  if (!v.devBuyDone || portion <= 0n) return 0n;
   const cliffEnd = v.devLockStartTs + v.devCliffSecs;
   if (now < cliffEnd) return 0n;
   const elapsed = now - cliffEnd;
-  if (v.devVestingSecs === 0n || elapsed >= v.devVestingSecs) return v.devLockedTokens;
-  return (v.devLockedTokens * elapsed) / v.devVestingSecs;
+  if (v.devVestingSecs === 0n || elapsed >= v.devVestingSecs) return portion;
+  return (portion * elapsed) / v.devVestingSecs;
 }
 export const devReleasable = (v: DevLock, now: bigint) => maxBig(devVested(v, now) - v.devReleasedTokens, 0n);
+/** Tokens each milestone releases to holders once the dev buy locked `lockedTokens` (rounded down, like the program). */
+export const devMilestoneAllocations = (lockedTokens: bigint, devReleaseBps: readonly number[]) => devReleaseBps.map((b) => (lockedTokens * BigInt(b)) / BPS_DENOMINATOR);
 
 // ---- fee quotes ---------------------------------------------------------------------
 /**
- * Creator fees a given trade volume produces and how the vault splits them.
- * `creatorFeeBps` is pump's creator fee for the coin's current tier (see fetchPumpFees).
+ * Creator fees a given trade volume produces and how the vault splits them, in
+ * the coin's quote units. `creatorFeeBps` is the creator rate in force for the
+ * coin (see `feesInForce`).
  */
-export function quoteVolumeSplit(volumeLamports: bigint, creatorFeeBps: bigint, rules: SplitRules): FeeSplit & { creatorFees: bigint } {
-  const creatorFees = (volumeLamports * creatorFeeBps) / BPS_DENOMINATOR;
+export function quoteVolumeSplit(volume: bigint, creatorFeeBps: bigint, rules: SplitRules): FeeSplit & { creatorFees: bigint } {
+  const creatorFees = (volume * creatorFeeBps) / BPS_DENOMINATOR;
   return { creatorFees, ...splitFees(creatorFees, rules) };
 }

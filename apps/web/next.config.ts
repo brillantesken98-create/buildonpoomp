@@ -29,7 +29,7 @@ const pagePolicy = [
   `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  "font-src 'self' https://cdn.fontshare.com",
+  "font-src 'self'",
   ["connect-src 'self'", ...rpcSources()].join(" "),
   "worker-src 'self' blob:",
   "object-src 'none'",
@@ -40,6 +40,14 @@ const pagePolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The site is one page of panels. The old screens' addresses lead into it; a query string (the launch form's
+  // prefill) is carried over. /coins has no panel of its own any more: the coins are on home.
+  async redirects() {
+    return [
+      { source: "/launch", destination: "/#launch", permanent: false },
+      { source: "/coins", destination: "/#coins", permanent: false },
+    ];
+  },
   async headers() {
     return [{
       source: "/((?!api/|m/).*)",

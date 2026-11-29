@@ -16,6 +16,11 @@ cd "$ROOT"
 . "$HERE/lib/testbed.sh"
 testbed_preflight
 testbed_use_snapshot
+# Version 2: the run launches a USDC coin and a custom-pair coin, so it needs
+# the USDC and quote-control fixtures with a local mint authority (and, like
+# scripts/test-vault.sh, pump.fun's snapshot with its admin keys replaced by a
+# local key). Local validator only.
+[ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
 testbed_require_free "$URL"
 trap testbed_stop_validator EXIT
 testbed_start_validator "$URL" "$ROOT/.spike-validator.log"

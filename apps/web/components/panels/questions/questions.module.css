@@ -1,0 +1,108 @@
+/* Questions: one big soft card at a time. Tokens only (app/globals.css).
+   Without scripts every question is listed. With scripts the ten cards lie in one grid cell and one shows, so the
+   card never changes size when it turns. */
+
+.questions { align-content: start; gap: var(--space-4) var(--space-6); }
+.intro { display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding-top: var(--space-2); }
+.lede { max-width: 28ch; }
+
+.deck { display: grid; gap: var(--space-4); min-width: 0; }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0; min-width: 0; }
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; min-width: 0; padding: var(--space-5); border-radius: var(--radius-tile); background: var(--tile); color: var(--tile-ink); }
+.q { font-family: var(--font-display); font-weight: 700; font-size: clamp(var(--step-lead), 0.6rem + 2.1vw, 2.75rem); line-height: 1.02; letter-spacing: -0.03em; }
+.verdictRow { margin: 0; max-width: none; }
+.verdict { font-size: var(--step-lead); }
+.a { max-width: 44ch; }
+.peek, .scene, .controls, .cardSticker, .cardSpark { display: none; }
+/* A sticker on the card's corner and a spark beside it, where there is room. */
+@media (min-width: 64rem) {
+  :global(html.js) .cardSticker { display: inline-grid; position: absolute; right: var(--space-5); top: -0.875rem; }
+  :global(html.js) .cardSpark { display: block; position: absolute; z-index: 2; right: -2.25rem; bottom: -2rem; width: 3rem; rotate: 150deg; }
+}
+
+/* ---- Controls ---- */
+.controls { align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.controls { container: question-controls / inline-size; }
+.dots { display: flex; flex: 0 1 auto; margin: 0; min-width: 0; }
+.dots > li { flex: 1 1 0; min-width: 0; max-width: var(--target); }
+.dot { position: relative; display: grid; place-items: center; width: var(--target); max-width: 100%; height: var(--target); border-radius: var(--radius-round); }
+.dot::before { content: ""; width: 0.75rem; height: 0.75rem; border-radius: var(--radius-round); background: var(--tile); border: var(--stroke) solid var(--outline); transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-hover) ease; }
+.dot[aria-current]::before { background: var(--ink); transform: scale(1.35); }
+.dot:focus-visible { border-radius: var(--radius-round); outline-offset: -4px; }
+@media (hover: hover) and (pointer: fine) { .dot:not([aria-current]):hover::before { background: var(--butter); } }
+@media (prefers-reduced-motion: reduce) { .dot::before { transition: background-color var(--t-hover) ease; } }
+/* Ten 44px dots, the two arrows and the gaps need 34.5rem. Where the row is narrower (a phone, and the card's
+   column on a small landscape screen) the dots only show where you are: the arrows, a swipe and the arrow keys
+   turn the cards, the dots stay reachable from the keyboard, and they share the row so none lands on an arrow. */
+@container question-controls (max-width: 34.49rem) {
+  .dots > li { max-width: 1.375rem; }
+  .dot { width: 1.375rem; pointer-events: none; }
+}
+
+/* ================= Scripts on: one screen, one card. ================= */
+:global(html.js) .questions { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+:global(html.js) .intro { grid-column: 1; grid-row: 1; padding-inline-end: 6.5rem; }
+:global(html.js) .deck { grid-column: 1 / -1; grid-row: 1 / -1; grid-template-columns: subgrid; grid-template-rows: subgrid; gap: inherit; pointer-events: none; }
+:global(html.js) .cardWrap { position: relative; grid-column: 1; grid-row: 2; align-self: center; min-width: 0; pointer-events: auto; }
+:global(html.js) .cards { gap: 0; touch-action: pan-y; }
+:global(html.js) .card { grid-area: 1 / 1; visibility: hidden; opacity: 0; }
+:global(html.js) .card[data-on] { visibility: visible; opacity: 1; }
+:global(html.js) .controls { display: flex; grid-column: 1; grid-row: 3; pointer-events: auto; }
+
+/* Poomp looks over the top of the card on small screens. He ducks when a pop-up opens. */
+:global(html.js) .peek { display: block; position: absolute; right: var(--space-4); bottom: 100%; width: 5.75rem; margin-bottom: -0.625rem; rotate: 5deg; z-index: 1; transition: transform var(--t-ui) var(--ease-out); }
+:global(html.js:has(:popover-open)) .peek { transform: translateY(18%); }
+@media (prefers-reduced-motion: reduce) { :global(html.js) .peek { transition: none; } :global(html.js:has(:popover-open)) .peek { transform: none; } }
+
+/* The card turns: the new one comes in from the side it was asked from. 300ms, a state the visitor changes. */
+@keyframes card-next { from { opacity: 0; transform: translateX(var(--rise)); } }
+@keyframes card-prev { from { opacity: 0; transform: translateX(calc(var(--rise) * -1)); } }
+@keyframes card-fade { from { opacity: 0; } }
+@keyframes verdict-pop { from { opacity: 0; transform: scale(0.9); } }
+@media (prefers-reduced-motion: no-preference) {
+  :global(html.js) .cards[data-dir="next"] .card[data-on] { animation: card-next var(--t-swap) var(--ease-out) backwards; }
+  :global(html.js) .cards[data-dir="prev"] .card[data-on] { animation: card-prev var(--t-swap) var(--ease-out) backwards; }
+  /* The answer lands like a sticker: a small overshoot, one-off feedback (320ms). */
+  :global(html.js) .cards[data-dir] .card[data-on] .verdict { animation: verdict-pop var(--t-spring) var(--ease-spring) backwards; animation-delay: var(--stagger-item); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global(html.js) .cards[data-dir] .card[data-on] { animation: card-fade var(--t-fade) ease backwards; }
+}
+
+/* ---- Tablet, upright: the same stack with a larger card. ---- */
+@media (min-width: 40rem) {
+  .card { padding: var(--space-6); gap: var(--space-4); }
+  .a { font-size: var(--step-lead); line-height: 1.35; max-width: 34ch; }
+  :global(html.js) .peek { width: 8rem; right: var(--space-6); }
+  .q { font-size: clamp(2rem, 1rem + 2.6vw, 2.75rem); }
+  :global(html.js) .cardWrap { width: min(100%, 44rem); justify-self: center; }
+  :global(html.js) .controls { justify-content: center; gap: var(--space-3); }
+}
+
+/* ---- Wide: title and poomp's scene on the left, the card on the right. ---- */
+@media (min-width: 64rem) {
+  :global(html.js) .questions { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: var(--space-6); row-gap: var(--space-4); align-content: stretch; }
+  :global(html.js) .intro { padding-inline-end: 0; padding-top: 0; }
+  :global(html.js) .peek { display: none; }
+  /* Poomp and his door fill the column under the title: as large as it allows, standing on the panel's floor. */
+  :global(html.js) .scene { display: block; position: relative; grid-column: 1; grid-row: 2 / -1; align-self: center; width: min(100%, 30rem, 62vh); }
+  .sceneArt { width: 100%; height: auto; }
+  .sceneSticker { position: absolute; right: 4%; top: 30%; }
+  :global(html.js) .cardWrap { grid-column: 2; grid-row: 1 / 3; width: 100%; justify-self: stretch; align-self: center; }
+  .q { font-size: clamp(2.25rem, 0.4rem + 3.4vw, 3.75rem); }
+  .verdict { font-size: clamp(var(--step-lead), 0.6rem + 1.6vw, 2.25rem); }
+  .a { max-width: 36ch; }
+  :global(html.js) .card { padding: var(--space-7); }
+  :global(html.js) .controls { grid-column: 2; grid-row: 3; justify-content: flex-start; }
+}
+@supports not (grid-template-rows: subgrid) {
+  :global(html.js) .questions { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  :global(html.js) .deck { display: grid; grid-column: 1; grid-row: auto; grid-template: none; }
+  :global(html.js) .cardWrap, :global(html.js) .controls, :global(html.js) .intro { grid-column: auto; grid-row: auto; }
+  :global(html.js) .peek, :global(html.js) .scene { display: none; }
+}
+
+/* Confetti stays off the words: below the title on small screens. */
+.confetti.confetti { display: none; }
+@media (min-width: 48rem) { .confetti.confetti { display: block; top: 34%; bottom: 14%; } }
+@media (min-width: 64rem) { .confetti.confetti { top: 0; left: 30%; } }

@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, Keypair, LAMPORTS_PER_SOL, Transaction, type TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { getLaunchLookupAddresses, getPlatformState, initializePlatformInstruction, lookupTableInstructions, type Ctx } from "@bop/sdk";
+import { PublicKey } from "@solana/web3.js";
+import { USDC_QUOTE, getLaunchLookupAddresses, getPlatformState, initializePlatformInstruction, lookupTableInstructions, updatePlatformInstruction, type Ctx } from "@bop/sdk";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const RPC = process.env.RPC_URL ?? "http://127.0.0.1:8899";
@@ -47,7 +48,13 @@ if (!(await getPlatformState(conn, { programId }))) {
   ]);
 }
 
-const addresses = await getLaunchLookupAddresses(ctx);
+// version 2: USDC and custom-pair launches are off until the admin switches them on
+if (((await getPlatformState(conn, { programId }))?.allowedQuoteKinds ?? 0) !== 0b1111) await send([await updatePlatformInstruction(ctx, { admin: admin.publicKey, allowedQuoteKinds: 0b1111 })]);
+
+// the lookup table holds what a SOL launch and a USDC launch always touch
+const byKey = new Map<string, PublicKey>();
+for (const q of [undefined, USDC_QUOTE]) for (const a of await getLaunchLookupAddresses(ctx, q)) byKey.set(a.toBase58(), a);
+const addresses = [...byKey.values()];
 const lut = lookupTableInstructions({ authority: admin.publicKey, payer: admin.publicKey, recentSlot: await conn.getSlot("finalized"), addresses });
 await send([lut.create]);
 for (const ext of lut.extend) await send([ext]);

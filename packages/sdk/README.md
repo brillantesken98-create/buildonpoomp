@@ -1,10 +1,26 @@
 # @bop/sdk
 
-TypeScript client for the `bop_vault` program: launch transactions, vault state, listings, fee quotes, the holder-rewards merkle tree and one builder per instruction. ESM, strict types, no Node-only APIs in the entry (it bundles for the browser with nothing left external; about 2.8 MB unminified, mostly pump.fun's own SDKs).
+TypeScript client for the `bop_vault` program, version 2: launch transactions for SOL, USDC and custom pairs, vault state, milestones, fee quotes, holder-reward epochs with their published inputs, one builder per instruction, and trading helpers for an ordinary wallet on the bonding curve and on PumpSwap. ESM, strict types, no Node-only APIs in the entry (it bundles for the browser with nothing left external; about 3.1 MB unminified, mostly pump.fun's own SDKs).
 
 The RPC endpoint and the vault program id are always passed in. Nothing here defaults to a cluster. pump.fun's three program ids are constants because the vault program has them compiled in.
 
 Everything builds instructions or unsigned transactions. Nothing in this package signs or sends.
+
+**Units.** Every amount is a `bigint` in the coin's **quote units**: lamports for a SOL coin, 1e-6 USDC for a USDC coin, the quote token's smallest unit on a custom pair. Coin amounts are base units (6 decimals: 1 coin = 1,000,000). Times are `bigint` unix seconds. Addresses are `PublicKey`. A vault's quote is `vault.quote` (`QuoteRef`: `{ kind, mint, tokenProgram }`) and its decimals `vault.quoteDecimals`. Never print a quote amount as SOL or dollars without checking the quote.
+
+## Contents
+
+1. [Use it from another package](#use-it-from-another-package)
+2. [What changed from version 1](#what-changed-from-version-1)
+3. [Launch a coin](#launch-a-coin)
+4. [Trade a coin (F8)](#trade-a-coin-f8)
+5. [Read state](#read-state)
+6. [Fee quotes and bounds](#fee-quotes-and-bounds-pure)
+7. [Holder rewards and dev-token releases](#holder-rewards-and-dev-token-releases)
+8. [Instruction builders](#instruction-builders)
+9. [Events](#events)
+10. [PDAs, quotes and constants](#pdas-quotes-and-constants)
+11. [Types](#types)
 
 ## Use it from another package
 
@@ -18,9 +34,35 @@ In the consumer (`apps/web`, `apps/keeper`): depend on `"@bop/sdk": "file:../../
 |---|---|
 | `npm run build` | regenerate `src/generated` from `idl/`, compile to `dist/` |
 | `npm run typecheck` | `tsc --noEmit` over `src` and `test` |
-| `npm test` | build, then the unit tests (29) |
+| `npm test` | build, then the unit tests (51) |
 
-The typed client is generated from `idl/bop_vault.json` and `idl/bop_vault.ts`, which `scripts/test-vault.sh` copies from `target/` after `anchor build`.
+The typed client is generated from `idl/bop_vault.json` and `idl/bop_vault.ts`, which `scripts/test-vault.sh` copies from `target/` after `anchor build` (42 instructions, 4 account types, 35 events).
+
+## What changed from version 1
+
+| Version 1 | Version 2 |
+|---|---|
+| `rules: { buybackBurnBps, holderRewardsBps, creatorPayoutBps, locked }` | `rules: { bonding: LaunchSplit, graduated?: LaunchSplit, locked }`; each split has a fourth share, `burnReserveBps` |
+| one creator wallet is paid | `team`: 1 to 8 wallets; `creatorPayoutWallet` still receives the vested dev tokens and is the whole team when `team` is left out |
+| SOL only | `quote: { kind: "sol" } \| { kind: "usdc" } \| { kind: "custom", mint, creatorFeeBps? }` |
+| `devBuy.solAmount` | still there for SOL; `devBuy.amount` (quote units) for any quote; `devBuy.maxTokensOut` |
+| launch split as `launch` then `dev-buy` | one `launch` transaction, or `init-vault` then `create`; the last one always binds the vault |
+| `VaultState.buybackLamports`, `rewardsLamports`, `rewardsReservedLamports`, `platformLamports`, `devBuyPendingLamports` | `buybackAmount`, `rewardsAmount`, `rewardsReservedAmount`, `platformAmount`, `devBuyPendingAmount` (quote units) |
+| `VaultState.creatorLamports`, `totalCreatorPaidLamports` | `team[i].owed`, `teamOwedTotal`, `totalTeamPaid` |
+| `VaultState.buybackBps` / `holdersBps` / `creatorBps` | `splits[0]`, `splits[1]`, `splitInForce` |
+| `totalCollectedLamports`, `totalBuybackSpentLamports`, `totalRewardsClaimedLamports`, `totalPlatformPaidLamports`, `buybackMaxSpendLamports` | `totalCollected`, `totalBuybackSpent`, `totalRewardsClaimed`, `totalPlatformPaid`, `buybackMaxSpend` |
+| `RewardEpochState.totalLamports` / `claimedLamports` / `minLeafLamports` | `totalAmount` / `claimedAmount` / `minLeafAmount`, plus `asset`, `commitment`, `weighting`, `milestoneIndex` |
+| `accountedLamports`, `unbookedLamports` | `accountedAmount`, `unbookedAmount` |
+| `payCreatorInstruction` | `payTeamMemberInstruction` |
+| `impactCapBps(fees, venue)` | `feeAwareness(fees, coinRate, creatorShare, venue)`, `capCreatorShare(vault)` |
+| `BuybackParams.spendLamports` | `BuybackParams.spend` |
+| `getCoinMarket().venue`: `"curve" \| "pool" \| null` | `"curve" \| "migrating" \| "pool" \| null`; `priceLamportsPerToken` is now `priceQuotePerToken` |
+| `CurveState.quoteMint` could be `null` | always a mint (wrapped SOL for a SOL coin) |
+| `quoteDevBuy(connection, { lamports, ... })` | `quoteDevBuy(connection, { amount, slippageBps, payer, quote?, creatorFeeBps? })` |
+| `estimateLaunchCost` returns `{ vaultRent, inboxReserve, devBuy, refundableCushion, total }` | returns `LaunchCost` with `totalLamports` and `totalQuoteTokens` |
+| `MAX_PROOF_LEN` 24 | 16 |
+
+A vault enforces nothing until `VaultState.active` is true. Show a vault that is not active as "not bound", whatever its `locked` flag says.
 
 ## Launch a coin
 
@@ -38,40 +80,148 @@ const plan = await buildLaunchTransaction({
   mint: mint.publicKey,
   name, symbol, uri,
   mayhemMode: false,
-  rules: { buybackBurnBps: 6000, holderRewardsBps: 2500, creatorPayoutBps: 1500, locked: true },
-  creatorPayoutWallet,
+  quote: { kind: "sol" },                                          // F6: { kind: "usdc" }; F7: { kind: "custom", mint, creatorFeeBps }
+  rules: {                                                         // F1: two splits
+    bonding:   { buybackBurnBps: 3000, holderRewardsBps: 3000, creatorPayoutBps: 2000, burnReserveBps: 2000 },
+    graduated: { buybackBurnBps: 2000, holderRewardsBps: 4000, creatorPayoutBps: 3000, burnReserveBps: 1000 },
+    locked: true,
+  },
+  creatorPayoutWallet,                                             // receives the vested dev tokens
+  team: [{ wallet: a, bps: 5000 }, { wallet: b, bps: 3000 }, { wallet: c, bps: 2000 }],   // F3
+  loyalty: { boostBps: 5000, lookbackSeconds: 7 * 86400 },         // F2
+  milestones: {                                                    // F4 and F5; thresholds in quote units
+    confirmSeconds: 21600,
+    items: [
+      { threshold: 100_000_000_000n, burnReserveReleaseBps: 5000 },                     // 100 SOL: release half of the burn reserve
+      { threshold: 700_000_000_000n, burnReserveReleaseBps: 5000, devReleaseBps: 2500 }, // 700 SOL: the rest, and 25% of the dev tokens
+    ],
+  },
+  reserveDeadline: Math.floor(Date.now() / 1000) + 180 * 86400,
   devBuy: { solAmount: "0.5", slippageBps: 500, cliffSeconds: 30 * 86400, vestSeconds: 180 * 86400 },
   lookupTables: [table],
 });
 
 for (const t of plan.transactions) {                               // in order, confirm each
-  if (t.label === "launch") t.transaction.sign([mint]);            // the mint keypair signs the first one
+  t.transaction.sign([mint]);                                      // the mint keypair signs every launch transaction
   const signed = await wallet.signTransaction(t.transaction);
   await connection.sendRawTransaction(signed.serialize());
 }
 ```
 
+### `BuildLaunchParams`, field by field
+
+| Field | Limits and default |
+|---|---|
+| `connection`, `programId`, `launcher`, `mint`, `name`, `symbol`, `uri` | required. The launcher pays, signs and becomes the vault authority. The mint keypair signs every transaction of the plan. |
+| `mayhemMode` | must be `false`; `true` throws (the vault refuses mayhem-mode coins) |
+| `quote` (`LaunchQuote`) | default `{ kind: "sol" }`. `{ kind: "usdc" }`. `{ kind: "custom", mint, creatorFeeBps?, seedTolerancePercent? }`: a quote-control mint (plain SPL Token, no freeze authority) or another pump.fun coin. The platform admin must have switched the kind on (`PlatformState.allowedQuoteKinds`, `isQuoteKindAllowed`). |
+| `quote.creatorFeeBps` (custom only) | pump.fun's creator fee rate for the coin. Must be inside `getCreatorFeeLimits(connection)` (`minBps` to `maxBps`: 30 to 100 on the snapshot the tests use). Leave out for pump.fun's minimum. When `limits.configurable` is false pump.fun has per-coin rates switched off: nothing is sent and `plan.creatorFee.sentBps` is `null`. |
+| `quote.seedTolerancePercent` (custom only) | 0 to 20. How far the seed pump.fun computes at creation may differ from the one read when building; outside it the whole launch reverts. Default 0 for a quote-control mint, 10 for a pump.fun coin. |
+| `rules.bonding`, `rules.graduated` (`LaunchSplit`) | four whole basis-point shares each summing to 10000: `buybackBurnBps`, `holderRewardsBps`, `creatorPayoutBps`, `burnReserveBps` (default 0). `graduated` defaults to `bonding`. `burnReserveBps` needs at least one milestone and a SOL or USDC coin. |
+| `rules.locked` | `true` makes every rule final in the launch transaction |
+| `creatorPayoutWallet` | receives the vested (creator) part of the locked dev buy; not the zero address |
+| `team` | 1 to 8 `{ wallet, bps }`, distinct, basis points summing to 10000. Default: `creatorPayoutWallet` with 10000. A wallet that is a program is refused on chain. |
+| `buyback` (`LaunchBuybackLimits`) | `maxSpend` (quote units; default 0.25 SOL for SOL, at least 0.01 SOL; default `seed / 3000` for a token quote), `minIntervalSeconds` (default 60, 10 to 86400), `maxSlippageBps` (default 300, 50 to 1000) |
+| `devBuy` (`LaunchDevBuy`) | `amount` (quote units) or `solAmount` (SOL coins only); `slippageBps` 0 to 9999; `cliffSeconds`, `vestSeconds` 0 to 10 years; `maxTokensOut` (0 = none). On a token quote the launcher must hold the quote token. |
+| `loyalty` (`LaunchLoyalty`) | leave out for one-snapshot rewards. `boostBps` 0 to 10000; `lookbackSeconds` 86400 to 2592000 |
+| `minEligibleBalance` | coin base units, 10,000 to 1,000,000 coins (`MIN_ELIGIBLE_BALANCE_FLOOR` to `MIN_ELIGIBLE_BALANCE_CEIL`). Required with `loyalty` or a dev-token milestone (default then: 10,000 coins); otherwise default none. |
+| `milestones` (`LaunchMilestones`) | SOL and USDC coins only. `items`: 1 to 8 `LaunchMilestone`, `threshold` strictly ascending. `confirmSeconds`: a multiple of 300 from 3600 to 604800, at least 21600 when any item has `devReleaseBps`. |
+| `milestones.items[i].threshold` | price x 1,000,000,000 coins, in quote units. The first must be at least 2 x the seed (`plan.seed`): 60 SOL or 8,584 USDC today. |
+| `milestones.items[i].burnReserveReleaseBps` | share of ALL burn-reserve fees (past and future) released to buybacks when it fires; the items sum to at most 10000; the last milestone releases whatever is left |
+| `milestones.items[i].devReleaseBps` | at most 2500 each, summing to at most 10000. Needs `devBuy`, and a threshold of at least 1.5 x the graduation market cap (`plan.graduationMarketCap`): about 617 SOL or 88,175 USDC today. |
+| `milestones.testLimits` | only for a TEST build of the program. Never set it for a real launch. |
+| `reserveDeadline` | unix seconds, 7 to 730 days from now. Required when either split has `burnReserveBps`, refused otherwise. |
+| `maxPlatformFeeBps` | default: the fee in force when the transaction is built, so a later raise makes the launch fail instead of applying |
+| `lookupTables`, `recentBlockhash`, `computeUnitLimit` (default 600000), `computeUnitPriceMicroLamports` | optional |
+
+The builder throws `invalid launch: ...` with one message per problem before anything is built.
+
+### `LaunchPlan`: what to show before signing
+
+| Field | Meaning |
+|---|---|
+| `transactions` (`LaunchTransaction[]`: `{ label, transaction, signers, bytes }`) | one `"launch"`, or `"init-vault"` then `"create"`. Send in order. `signers` is always the launcher and the mint. |
+| `atomic` | true when it is one transaction |
+| `mint`, `vault`, `inbox`, `bondingCurve`, `milestones` | addresses (`milestones` is null without a table) |
+| `quote`, `quoteDecimals` | the pair |
+| `seed`, `seedRange` | the curve's starting virtual quote reserves as read, and the range the binding accepts |
+| `launchMarketCap`, `graduationMarketCap` | price x 1e9 coins at launch and at graduation, quote units: show each milestone as a multiple of both |
+| `binding` | `"dev-buy"` or `"activate"`: the last instruction, which binds the vault |
+| `platformFeeBps`, `maxPlatformFeeBps` | the fee the vault will snapshot |
+| `rules` (`VaultRules`), `milestoneTable`, `milestoneConfirmSeconds` | exactly what is sent, defaults filled in |
+| `devBuy` | `{ amount, minTokensOut, maxTokensOut, expectedTokensBeforeFees }` or null |
+| `creatorFee` | custom pairs: `{ sentBps, limits }` (`CreatorFeeLimits`) |
+| `cost` (`LaunchCost`) | `vaultRent`, `milestonesRent`, `inboxReserve`, `inboxQuoteAccountRent`, `customPairRentPrepay`, `refundableCushion`, `devBuyAmount` (quote units), `totalLamports`, `totalQuoteTokens`. Network fees and pump.fun's own create costs are not included. |
+| `recentBlockhash`, `lastValidBlockHeight` | for confirmation |
+
 What to know:
 
-- **One transaction or two.** Without a dev buy the launch is always one transaction. With a dev buy it is one only when `lookupTables` holds the platform table (1041 bytes in the end-to-end test); otherwise it is split into `launch` then `dev-buy`, and `plan.atomic` is `false`. In the split case someone can buy between the two, and a dev buy that then misses its slippage bound fails. Rebuild it with `buildDevBuyTransaction`, or refund the deposit with `cancelDevBuyInstruction`.
-- **The lookup table** is made once per cluster: `getLaunchLookupAddresses` gives its contents (16 addresses today), `lookupTableInstructions` the instructions.
-- **`mayhemMode: true` throws.** The vault refuses mayhem-mode coins, so such a coin could never be activated.
-- **Platform fee.** `maxPlatformFeeBps` defaults to the fee in force when the transaction is built. If the admin raises it before the transaction lands, the launch fails instead of accepting the higher fee.
-- **Vesting.** On-chain, nothing is released until `cliffSeconds` after the buy; the tokens then release linearly over `vestSeconds`. Everything is out at buy time + cliff + vest, not at buy time + vest.
-- **Buyback limits** default to 0.25 SOL per call, 60 s between calls and 300 bps slippage. Pass `buyback` to change them. Once `locked`, only the slippage can change, and only upward.
-- **A vault is inactive** until the program has checked the coin (`VaultState.active`). A dev buy activates it; otherwise anyone can send `activateInstruction`, and the keeper does.
-
-`LaunchPlan`: `transactions` (`{ label, transaction, signers, bytes }[]`), `atomic`, `mint`, `vault`, `inbox`, `bondingCurve`, `platformFeeBps`, `maxPlatformFeeBps`, `devBuy` (`{ lamports, minTokensOut, expectedTokensBeforeFees }` or `null`), `recentBlockhash`, `lastValidBlockHeight`.
+- **One transaction or two.** With the platform lookup table a plain SOL launch with a dev buy is one transaction (1162 of the 1232 bytes allowed in the end-to-end run, with a short name and metadata address; a long one tips it into two). A launch with a team, milestones and a dev buy is two (760 and 994 bytes): `init-vault`, then `create` (pump.fun's `create_v2` plus the binding). The second fails as a whole if the first did not land, so a coin is never created without a bound vault. If the first lands and the second never does, `closeUnboundVaultInstruction` returns the launcher's money.
+- **`init_vault` must come before the coin exists.** It fails with `CoinAlreadyCreated` for a coin pump.fun has already created.
+- **Dev-token milestones** make the dev buy the first trade on the curve, in the same transaction as `create_v2`. Such a launch cannot be bound later.
+- **Custom pairs** have no milestones and no burn reserve. Only the launcher can bind one. The launcher prepays 0.012 SOL (`CUSTOM_PAIR_RENT_PREPAY_LAMPORTS`) for pump.fun's account rents. The creator fee rate applies only while pump.fun keeps per-coin rates switched on; pump.fun can switch it off or change it.
+- **The lookup table** is made once per cluster: `getLaunchLookupAddresses(ctx, quote?)` gives the addresses for one quote (call it for SOL and for USDC and put the union in the table), `lookupTableInstructions(p)` the instructions.
+- **Vesting.** Nothing vests to the creator until `cliffSeconds` after the buy; the creator portion (`devLockedTokens - devHolderAllocTokens`) then releases linearly over `vestSeconds`.
 
 Other launch exports:
 
 | Export | Purpose |
 |---|---|
-| `buildDevBuyTransaction(p)` | the dev buy alone, unsigned |
-| `buildUnsignedTransaction(p)` | wrap any instructions in an unsigned v0 transaction; throws above 1232 bytes |
-| `quoteDevBuy(connection, { lamports, slippageBps, payer })` | `minTokensOut` for a dev buy on a fresh curve |
-| `estimateLaunchCost(connection, { programId, devBuyLamports })` | vault rent, inbox reserve, dev buy and refundable cushion; network fees and pump.fun's own create cost are not included |
-| `getLaunchLookupAddresses(ctx)`, `lookupTableInstructions(p)` | the platform lookup table |
+| `resolveLaunchQuote(connection, choice?)` | `ResolvedLaunchQuote`: the `QuoteRef`, decimals, the seed a curve created now gets, the fresh curve's token reserves, and for a pump.fun-coin quote whether that coin has graduated. Throws when pump.fun does not accept the mint. |
+| `getCreatorFeeLimits(connection)` | `CreatorFeeLimits`: `configurable`, `minBps`, `maxBps`, `poolConfigurable`, `poolMaxBps`, read from pump.fun's `Global` and PumpSwap's `GlobalConfig` |
+| `quoteDevBuy(connection, { amount, slippageBps, payer, quote?, creatorFeeBps? })` | `minTokensOut`, `expectedTokensBeforeFees`, `feeBps` for a dev buy on a fresh curve |
+| `estimateLaunchCost(connection, { programId, quote?, devBuyAmount?, milestones? })` | `LaunchCost` for any quote |
+| `buildDevBuyTransaction(p)` | the dev buy alone, for a vault without dev-token milestones whose dev buy did not happen in the launch |
+| `buildUnsignedTransaction(p)` (`UnsignedTransactionParams`) | wrap any instructions in an unsigned v0 transaction; throws above 1232 bytes |
+| `getLaunchLookupAddresses(ctx, quote?)`, `lookupTableInstructions(p)` | the platform lookup table |
+
+## Trade a coin (F8)
+
+For the coin pop-up. An ordinary wallet trades straight against pump.fun: `buy_exact_quote_in_v3` / `sell_v3` on the bonding curve, `buy_exact_quote_in_v2` / `sell_v2` on the PumpSwap pool, built by pump.fun's own SDKs. No vault instruction is involved and the platform adds no fee and no instruction. The connection is always a parameter.
+
+```ts
+import { getTradeState, quoteBuy, buildBuyTransaction, buildSellTransaction } from "@bop/sdk";
+
+const state = await getTradeState(connection, mint, wallet.publicKey);   // live reserves, venue, fee rates
+const quote = quoteBuy(state, 500_000_000n, 300);                        // pay 0.5 SOL, 3% slippage
+// show quote.tokensOut, quote.minTokensOut, quote.feeProtocol / feeCreator / feeLp, quote.priceImpactBps ...
+
+const built = await buildBuyTransaction({ connection, user: wallet.publicKey, mint, quoteIn: 500_000_000n, slippageBps: 300 });
+const signed = await wallet.signTransaction(built.transaction);
+await connection.sendRawTransaction(signed.serialize());
+```
+
+| Export | Returns |
+|---|---|
+| `getTradeState(connection, mint, user?)` | `TradeState`: `market` (`CoinMarket`), `venue`, `quoteMint`, `quoteTokenProgram`, `quoteDecimals`, `quoteIsSol`, `fees` (`TradeFees`: `protocolBps`, `creatorBps`, `lpBps`, `totalBps`, the rates in force), `buysDisabled`, `sellsDisabled`. Pass `user` to build transactions from it. |
+| `quoteBuy(state, quoteIn, slippageBps?)` | `BuyQuote`: `tokensOut`, `minTokensOut`, `worstCaseLossQuote`, `crossesGraduation`, plus `TradeQuoteBase` (`venue`, `quoteMint`, `quoteDecimals`, `slippageBps`, `fees`, `feeProtocol`, `feeCreator`, `feeLp`, `priceImpactBps`, `priceBefore`, `priceAfter`, `slot`). `quoteIn` is what the wallet pays at most, fees included. |
+| `quoteSell(state, tokensIn, slippageBps?)` | `SellQuote`: `quoteOut` (after fees), `minQuoteOut`, `worstCaseLossQuote`, plus `TradeQuoteBase` |
+| `buildBuyTransaction({ connection, user, mint, quoteIn, slippageBps?, acknowledgeHighSlippage?, computeUnitPriceMicroLamports?, computeUnitLimit?, lookupTables?, recentBlockhash?, simulate?, state? })` | `BuiltTrade<BuyQuote>`: `transaction` (unsigned v0, `user` is the only signer), `quote`, `venue`, `bytes`, `recentBlockhash`, `lastValidBlockHeight`, `tokenAccountCreates`, `unitsConsumed` |
+| `buildSellTransaction({ connection, user, mint, tokensIn, ... })` | `BuiltTrade<SellQuote>` (`BuildTradeParams` plus `tokensIn`) |
+| `buildMigrateTransaction({ connection, user, mint })` | pump.fun's permissionless `migrate_v2`, for a coin whose status is `"migrating"`. About 0.025 SOL of pump.fun's rents from the sender. |
+| `createTokenAccountInstruction({ payer, owner, tokenMint, tokenProgram })` | idempotent creation of a wallet's own token account: what a holder or team member needs once before a payout in a quote token can reach them |
+| `getCurveProgress(connection, mint)`, `curveProgressOf(market, initialRealTokens)` | `CurveProgress`: `progressBps` (0 to 10000), `complete`, `tokensSold`, `tokensLeft`, `quoteToComplete`, `quoteRaised`, `quoteMint`, `quoteDecimals`; null when there is no curve |
+| `getMarketCap(connection, mint)`, `marketCapOf(market)` | `MarketCap`: `unit` (`"SOL"`, `"USDC"` or `"token"`), `quoteMint`, `quoteDecimals`, `marketCap` (price x live supply), `marketCapFixedSupply` (price x 1e9 coins: the figure milestones use), `pricePerToken`, `venue`, `slot`; null when there is no price |
+| `getGraduationStatus(connection, mint)`, `graduationStatusOf(market)` | `GraduationStatus`: `status` (`"curve"`, `"migrating"`, `"pool"`, `"none"`), `curveComplete`, `pool`, `quoteMint` |
+| `getTopHolders(connection, mint, { programId?, limit? })` | `TopHolders`: `holders` (`TopHolder`: `owner`, `tokenAccount`, `amount`, `shareBps` of the live supply), `excluded` (the same rows with a `HolderLabel`: `"bonding-curve"`, `"pool"`, `"vault"`, `"dev-lock"`, `"burn"`, `"boost-vault"`), `supply`, `slot`. From the RPC's 20 largest token accounts. Pass `programId` to leave out the vault's inbox and dev lock. |
+| `parseTradeEvents(tx, signature, { mint, pool?, quoteMint? })` | `TradeRecord[]` decoded from a fetched transaction (`ParseTradeFilter`); pump.fun emits its events as inner instructions, so the transaction must carry its metadata |
+| `fetchRecentTrades(connection, filter, { venue?, limit?, until? })` | `FetchTradesResult`: `trades` (oldest first) and `newest`. One RPC call per transaction: for a quick list only. The chart reads the keeper's `trades` table. |
+| `tradePrice(record, coinDecimals?)` | a trade's price in quote units per whole coin, as a decimal string with 12 decimals |
+| `resolveSlippageBps(venue, slippageBps?)` | the slippage a trade is built with; throws outside the range |
+| `explainTradeError(logsOrMessage)` | a plain sentence for pump.fun's common trade errors |
+
+`TradeRecord` (the row shape of the `trades` table and of the recent-trades feed): `mint`, `signature`, `eventIndex`, `slot`, `blockTime`, `venue` (`"curve"`, `"curve-completion"`, `"pool"`), `side` (`"buy"`, `"sell"`, `"boost"`), `trader` (null for `"boost"`), `tokenAmount`, `quoteAmount` (what the trader paid or received, fees included), `quoteMint`, `feeProtocol`, `feeCreator`, `feeLp` (copied from pump.fun's event), `priceNum`, `priceDen` (reserves after the trade), `marketCapAfter` (price x 1e9 coins).
+
+Rules the builders follow:
+
+- **Slippage.** Default 300 bps on a curve (`DEFAULT_CURVE_SLIPPAGE_BPS`), 100 bps on a pool (`DEFAULT_POOL_SLIPPAGE_BPS`). Allowed 10 to 2500 (`MIN_TRADE_SLIPPAGE_BPS`, `MAX_TRADE_SLIPPAGE_BPS`). Above 1000 (`HIGH_TRADE_SLIPPAGE_BPS`) the builder refuses unless `acknowledgeHighSlippage` is true: show `quote.worstCaseLossQuote` first.
+- **Minimum out.** `minTokensOut = tokensOut x (10000 - slippage) / 10000`, and the same for `minQuoteOut`. The transaction fails below it.
+- **Simulation.** A built transaction is simulated and returned only when the simulation succeeds (`simulate: false` skips it). Simulation does not protect against a sandwich; only the minimum-out does.
+- **Token accounts.** The wallet's coin account is created when missing. On a SOL pool, SOL is wrapped and unwrapped in the same transaction. On a non-SOL pair pump.fun's buyback fee recipient needs a quote token account: it is created when missing (the first trader pays that rent once per recipient).
+- **Non-SOL pairs.** The wallet must hold the quote token (USDC, or the quote coin). The buy builder checks the balance and says so. There is no route through SOL: a coin priced in another coin can only be bought with that coin here.
+- **`venue === "migrating"`.** No trade can be built; offer `buildMigrateTransaction`.
+- **Paused pool.** When PumpSwap has buys switched off the buy quote throws "pump.fun has paused buying on PumpSwap. Selling still works."
+- Quotes use pump.fun's own SDK math. In the end-to-end run curve buys and token-quote sells delivered exactly the quoted amount; pool trades were within 0.1% of it.
 
 ## Read state
 
@@ -79,84 +229,141 @@ Other launch exports:
 
 | Export | Returns |
 |---|---|
-| `getVaultState(connection, mint, { programId })` | `VaultState`: rules, `locked`, `active`, the five buckets, lifetime totals, dev lock |
-| `getPlatformState(connection, { programId })` | `PlatformState`: admin, guardian, treasury, rewards authority, fee |
-| `getRewardEpoch(connection, mint, epochId, ref)` | `RewardEpochState`: root, totals, `claimStart`, `expiresAt`, claimed bitmap |
-| `listRewardEpochs(connection, mint, ref)` | open epochs of a coin (closed ones no longer exist on-chain) |
-| `listVaults(connection, { programId, authority?, activeOnly? })` | every vault, newest first; one `getProgramAccounts` call |
-| `listCoins(connection, opts)` | vaults plus bonding curve, inbox balance and unsplit fees |
-| `getCoinMarket(connection, mint, ref?)` | curve, pool, `graduated`, `venue`, spot price, `unsupportedReason` |
-| `getCoinMetadata(connection, mint)` | name, symbol and uri from the Token-2022 metadata extension |
+| `getVaultState(connection, mint, { programId })` | `VaultState` (below) |
+| `getMilestones(connection, mint, ref)` | `MilestonesState`: `count`, `next`, `confirmSecs`, `intervals`, `needGood`, `maxBad`, `windowOpen`, `ready`, `windowStartTs`, `windowStartSlot`, `good`, `bad`, `curIdx`, `lastReadingTs`, `lastDisarmTs`, `items` (`MilestoneState`: `index`, `threshold`, `reserveReleaseBps`, `devReleaseBps`, `fired`, `firedAt`, `firedSlot`, `windowStartSlotAtFire`, `goodAtFire`, `badAtFire`, `devPendingTokens`), `recent` (`MarketObservation`: `slot`, `ts`, `marketCap`, `depth`, `onPool`). Null when the launch set no milestones. |
+| `getPlatformState(connection, ref)` | `PlatformState`: admin, pending admin, guardian, treasury, rewards authority (and the pending one with its time), `platformFeeBps`, `minClaimWindowSecs`, `allowedQuoteKinds` |
+| `isQuoteKindAllowed(platform, kind)` | whether new launches on a quote kind are switched on |
+| `getRewardEpoch(connection, mint, epochId, { programId, asset? })` | `RewardEpochState`: `asset` (`EpochAsset`: 0 fee epoch in the quote token, 1 dev-token epoch in the coin), `merkleRoot`, `totalAmount`, `claimedAmount`, `numLeaves`, `claimedCount`, `postedAt`, `claimStart`, `expiresAt`, `minLeafAmount`, `payer`, `commitment`, `weighting`, `milestoneIndex`, `claimedBitmap` |
+| `getDevEpoch(connection, mint, epochId, ref)` | the same with `asset: 1` |
+| `epochAddress(programId, mint, epochId, asset?)` | the epoch account's address (it is part of every leaf hash) |
+| `listRewardEpochs(connection, mint, { programId, asset? })` | open epochs of a coin (closed ones no longer exist on-chain) |
+| `listVaults(connection, { programId, authority?, activeOnly? })` | every vault, newest first; one `getProgramAccounts` call (`ListVaultsOptions`) |
+| `listCoins(connection, opts)` | `CoinListing[]`: `vault`, `curve`, `curveComplete`, `held`, `unbookedAmount` |
+| `getCoinMarket(connection, mint, ref?)` | `CoinMarket`: `curve` (`CurveState`), `pool` (`PoolState` plus `baseReserves`, `quoteReserves` effective, `realQuoteReserves`), `quoteMint`, `quoteTokenProgram`, `quoteDecimals`, `supply`, `decimals`, `graduated`, `venue` (`Venue`), `price` (`{ num, den }`), `priceQuotePerToken`, `marketCapFixedSupply`, `marketCapLiveSupply`, `slot`, `unsupportedReason` |
+| `getCoinMetadata(connection, mint)` | `CoinMetadata`: name, symbol and uri from the Token-2022 metadata extension |
 | `isRewardClaimed(epoch, index)` | one bit of the claimed bitmap |
-| `accountedLamports(v)`, `unbookedLamports(inboxLamports, v)` | what is booked, and what the next collect will split |
-| `decodeCurve`, `decodePool`, `tokenAccountAmount`, `unsupportedReason` | raw account decoding at the offsets the program reads |
-| `toVaultState`, `toPlatformState`, `toRewardEpochState` | convert raw Anchor accounts |
-| `getProgram(connection, programId)`, `bopVaultIdl(programId)`, `BOP_VAULT_IDL_JSON` | the typed Anchor `Program<BopVault>` and the IDL |
+| `accountedAmount(v)`, `unbookedAmount(held, v)` | what is booked, and what the next collect will split |
+| `decodeCurve`, `decodePool`, `decodeMintSupply`, `tokenAccountAmount`, `unsupportedReason` | raw account decoding at the offsets the program reads |
+| `toVaultState`, `toPlatformState`, `toRewardEpochState`, `toMilestonesState` | convert raw Anchor accounts (`RawVaultAccount`, `RawPlatformAccount`, `RawRewardEpochAccount`, `RawMilestonesAccount`) |
+| `getProgram(connection, programId)`, `bopVaultIdl(programId)`, `BOP_VAULT_IDL_JSON` | the typed Anchor program (`BopVaultProgram`, `BopVault`) and the IDL; `RawRulesArgs`, `RawInitVaultArgs`, `RawVaultEvents` are its argument and event types |
 
-Amounts are `bigint` (lamports or token base units), times are `bigint` unix seconds, addresses are `PublicKey`.
+### `VaultState`
 
-`listVaults` and `listCoins` scan the chain. A production site should page from the keeper's database (`packages/db/schema.sql`: `coins`, `vault_events`, `reward_epochs`, `reward_claims`).
+| Group | Fields |
+|---|---|
+| identity | `address`, `inbox`, `mint`, `authority`, `creatorWallet`, `locked`, `active`, `createdAt` |
+| quote (F6, F7) | `quote` (`QuoteRef`), `quoteDecimals`, `seed`, `gradCap` (0 = unknown: show "unknown", the vault was bound after migration), `pumpCreatorFeeBpsAtLaunch` (a record of the launch, not the rate in force), `rentPrepaidLamports` |
+| rules (F1, F3) | `platformFeeBps`, `splits` (`[SplitState, SplitState]`: on the curve, after graduation), `splitInForce`, `team` (`TeamMemberState[]`: `wallet`, `bps`, `owed`), `buybackMaxSpend`, `buybackMinIntervalSecs`, `buybackMaxSlippageBps` |
+| loyalty (F2) | `loyaltyMode` (0 one snapshot, 1 loyalty weighted), `loyaltyBoostBps`, `loyaltyLookbackSecs`, `minEligibleBalance` |
+| graduation | `graduated` (the latch), `graduatedAt`, `graduatedSlot`, `completionNotedAt`, `detachedAt` (non-zero: pump.fun has redirected the coin's creator fees; the vault earns nothing any more) |
+| buckets | `buybackAmount`, `rewardsAmount`, `rewardsReservedAmount`, `platformAmount`, `devBuyPendingAmount`, `reserveAmount`, `reserveCumBps`, `reserveDeadlineTs`, `teamOwedTotal` |
+| lifetime | `totalCollected`, `totalBuybackSpent`, `totalTokensBurned` (the vault's own burns only; for "total burned" use 1e15 minus the mint's supply), `totalRewardsClaimed`, `totalTeamPaid`, `totalPlatformPaid`, `totalReserveBooked`, `totalReserveReleased`, `lastBuybackTs`, `nextEpoch`, `lastEpochPostedAt` |
+| dev lock (F5) | `devCliffSecs`, `devVestingSecs`, `devBuyDone`, `devLockStartTs`, `devLockedTokens`, `devReleasedTokens` (to the creator), `devHasShares`, `devHolderAllocTokens`, `devCreatorPortionTokens`, `devDistPendingTokens`, `devDistReservedTokens`, `devDistClaimedTokens`, `devDistBurnedTokens`, `nextDevEpoch`, `lastDevEpochPostedAt` |
+| sampling | `sampleCommitment`, `samplePeriodOpen`, `samplePeriodIndex`, `samplePeriodStartSlot`, `samplePeriodSlots`, `samplePeriodsRevealed`, `lastRevealedEndSlot` |
+| milestones | `hasMilestones`, `msFirstThreshold`, `msMinDevThreshold` |
+
+`listVaults` and `listCoins` scan the chain. A production site should page from the keeper's database (`packages/db`: `coins`, `team_members`, `milestones`, `vault_events`, `reward_epochs`, `reward_claims`, `trades`, `candles_1m`).
 
 ## Fee quotes and bounds (pure)
 
 | Export | Purpose |
 |---|---|
-| `splitFees(fresh, rules)` | what the program books for `fresh` lamports: platform fee first, then the three shares, each rounded down, plus `dust` |
+| `splitFees(fresh, { platformFeeBps, split, teamBps?, reserveCumBps? })` | `FeeSplit`: what the program books for `fresh` quote units: `platform`, `buyback`, `holders`, `creator`, `team[]`, `reserve`, `reserveToBuyback`, `dust`, `booked` (`SplitRules`, `Split`) |
 | `effectiveShares(rules)` | each share as basis points of the whole |
 | `quoteVolumeSplit(volume, creatorFeeBps, rules)` | creator fees a trade volume produces and how they split |
-| `fetchPumpFees(connection, { configProgram, marketCap, payer })` | pump.fun's LP, protocol and creator fee for a market cap, by simulating its fee program (nothing is sent; `payer` must be a funded account) |
+| `fetchPumpFees(connection, { configProgram, marketCap, payer, quoteMint? })` | `PumpFees`: pump.fun's SCHEDULE rates for a market cap and quote, by simulating its fee program (`FetchPumpFeesParams`; `payer` must be a funded account). A custom pair's own creator rate is not in it: read `curve.creatorFeeBps` / `pool.creatorFeeBps`, or use `getTradeState().fees` for the rates in force. |
 | `getFeesInstruction`, `curveMarketCap`, `poolMarketCap`, `totalFeeBps`, `nonLpFeeBps` | inputs and helpers for the above |
 | `minOutFloor(tokenRes, quoteRes, spend, feeBps, slippageBps)` | the program's floor for `min_tokens_out` |
-| `impactCapBps(fees, venue)` | share of the quote reserves one buyback may spend |
-| `curveBuybackPlan(curve, fees, vault)`, `poolBuybackPlan(base, quote, fees, vault)` | `BuybackPlan`: `allowed`, `minSpend`, `available`, `floor(spend)`, `minTokensOut(spend, slippageBps)` |
+| `feeAwareness(fees, coinRate, creatorShareBps, venue)` | `{ feeForFloorBps, capCentiBps }`: the fee the floor assumes and the buyback impact cap in hundredths of a basis point |
+| `capCreatorShare(vault)` | the creator share the cap assumes: 10000 while the rules are not locked, the graduated split's when locked and graduated, the larger of the two before |
+| `buybackSpendBounds(vault)` | the per-call minimum and maximum spend: 0.001 SOL and the setting for SOL; `seed / 30000` and at least `seed / 3000` for a token quote |
+| `curveBuybackPlan(curve, fees, vault)`, `poolBuybackPlan(base, quote, fees, vault, coinRate?)` | `BuybackPlan`: `allowed`, `minSpend`, `minCallSpend`, `available`, `capCentiBps`, `impactCap`, `feeForFloorBps`, `toComplete`, `floor(spend)`, `minTokensOut(spend, slippageBps)` (`BuybackLimits`, `CurveReserves`) |
 | `chooseBuybackSpend(plan, rand?)` | a random spend inside the 90% to 100% band the program accepts |
 | `curveRemainingCost(curve)` | quote that would complete the curve; the vault never spends that much |
-| `validateRules(r)`, `validateDevLock(cliff, vest)` | the program's limits, as messages |
-| `devVested(v, now)`, `devReleasable(v, now)` | dev-lock schedule |
+| `validateRules(r)` (`RulesInput`), `validateSplit(s)`, `validateTeam(team)`, `validateLoyalty(l)` (`LoyaltyInput`), `validateMilestones(t)` (`MilestoneTableInput`, `MilestoneInput`), `validateDevLock(cliff, vest)` | the program's limits, as messages (empty = valid) |
+| `gradCapOf(curve)`, `milestoneFloors(seed, gradCap)` | the graduation reading of a curve, and the two floors a milestone table must clear at binding |
+| `devVested(v, now)`, `devReleasable(v, now)` (`DevLock`), `devMilestoneAllocations(locked, bps[])` | the creator's vesting schedule and each milestone's share of the dev lock |
 | `solToLamports`, `lamportsToSol`, `minBig`, `maxBig` | conversions without floating point |
 
-## Holder rewards
+An unlocked vault gets smaller buybacks than a locked one: on the curve 47.5 bps of the reserves per call instead of 50, on a pool tier with a 5 bps protocol fee 2.5 bps instead of up to 25. Locking the rules lifts this.
 
-Leaf = `keccak256(0x00 || keccak256(epoch || index u32 LE || holder || amount u64 LE))`; node = `keccak256(0x01 || min || max)`; an odd node is carried up.
+## Holder rewards and dev-token releases
+
+Leaf = `keccak256(0x00 || keccak256(epoch || index u32 LE || holder || amount u64 LE))`; node = `keccak256(0x01 || min || max)`; an odd node is carried up. A fee epoch's address is `["epoch", vault, id]`, a dev-token epoch's `["dev_epoch", vault, id]`, so a leaf of one can never be claimed in the other.
 
 | Export | Purpose |
 |---|---|
-| `buildRewardTree(epoch, leaves)` | `{ root, proof(i), depth }`; `leaves[i].index` must equal `i` |
+| `buildRewardTree(epoch, leaves)` | `RewardTree`: `{ root, proof(i), depth }`; `leaves[i].index` must equal `i` (`RewardLeaf`) |
 | `leafHash`, `nodeHash`, `verifyRewardProof(proof, root, leaf)` | the program's verifier |
 | `toHex`, `fromHex` | proofs are stored as hex in `reward_claims.proof` |
-| `claimRewardInstruction(ctx, { mint, epochId, index, holder, amount, proof })` | pays the wallet in the leaf; anyone may send it, the holder does not sign |
+| `claimRewardInstruction(ctx, { mint, epochId, index, holder, amount, proof, quote?, payer?, createIfMissing? })` | pays one leaf of a fee epoch: lamports for a SOL coin, the quote token otherwise (then `payer` is needed). Anyone may send it; the holder does not sign. |
+| `claimDevTokensInstruction(ctx, { mint, epochId, index, holder, amount, proof, payer, createIfMissing? })` | pays one leaf of a dev-token epoch into the holder's coin account |
+| `planEpoch(input)` | `EpochPlan`: how a fee epoch is cut from the holder bucket by weight (`EpochPlanInput`, `PlannedLeaf`): at most half the bucket, amounts under the minimum leaf accrue, a holder with no weight forfeits an accrual |
+| `planDevShares(total, weights)` | `DevEpochPlan`: a whole tranche of dev tokens by weight, shares under 1/10000 dropped, largest remainders first |
+| `computeLoyaltyWeights(window, lookback, boostBps)` | F2: per wallet `HolderWeight` `{ avg, floor, weight }` with `weight = avg x 10000 + floor x boost` |
+| `deriveSampleSeed(masterSecret, vault, index)`, `sampleCommitment(seed, vault, index)`, `sampleTargetSlots(seed, startSlot, periodSlots, samples?)` | the sampling schedule: a period's seed, the commitment the program stores, the slots it is sampled at (`SAMPLES_PER_PERIOD` = 8) |
+| `encodeSampleFile(balances)`, `decodeSampleFile(body)`, `sampleFileRoot(body)` | a balance sample as published: 40-byte records (wallet, balance u64 LE) sorted by wallet, and its merkle root |
+| `canonicalJson(value)`, `epochFileCommitment(text)` | the exact bytes of an epoch file and the keccak256 the epoch account stores as `commitment` |
+| `verifyEpochFile(text, { fetchSample, onChain? })` | recomputes an epoch from its published file (`EpochFile`, `EpochFilePeriod`, `EpochFileSample`, `VerifyEpochFileOptions`): sample roots, seeds against commitments, scheduled slots, weights, shares, leaves and the root. Returns `{ ok, problems }`. |
 
-Claims open at `claimStart` (24 h after posting on a production build) and close at `expiresAt`. A leaf below `minLeafLamports` (890,880) cannot exist.
+The keeper serves the files at `GET /epoch-files/<mint>/<asset>/<epoch id>.json` and `GET /samples/<mint>/<sample id>.bin`.
+
+To show a holder what they can claim: read `reward_claims` (database) for the wallet, check `isRewardClaimed`, and build `claimRewardInstruction` or `claimDevTokensInstruction` with `createIfMissing: true` when the holder's token account does not exist (the holder pays about 0.002 SOL of rent once; the keeper never does). Claims open at `claimStart` (24 h after posting on a production build) and close at `expiresAt`. Unclaimed quote returns to the holder bucket; unclaimed dev tokens are burned.
 
 ## Instruction builders
 
-`Ctx` is `{ connection, programId }`. Each returns a `TransactionInstruction`.
+`Ctx` is `{ connection, programId }`. Each returns a `TransactionInstruction`. Builders that touch the coin's quote token take an optional `quote`; leave it out and they read it from the vault (one RPC call), or pass `vault.quote`. `resolveQuote(ctx, mint, quote?)` is that lookup.
 
 | Who | Builders |
 |---|---|
-| Launcher | `initVaultInstruction`, `devBuyInstruction`, `cancelDevBuyInstruction`, `updateRulesInstruction`, `raiseBuybackSlippageInstruction`, `closeUnboundVaultInstruction` |
-| Anyone (cranks) | `activateInstruction`, `collectInstruction`, `collectAmmInstruction`, `syncInstruction`, `unwrapQuoteInstruction`, `buybackAndBurnInstruction`, `buybackAndBurnAmmInstruction`, `payCreatorInstruction`, `payPlatformInstruction`, `releaseDevTokensInstruction`, `claimRewardInstruction`, `expireRewardsEpochInstruction` |
-| Rewards authority | `postRewardsEpochInstruction` |
-| Upgrade authority, once | `initializePlatformInstruction` (admin, guardian, treasury, rewards authority and fee are all arguments; none is defaulted) |
+| Launcher (vault authority) | `initVaultInstruction` (`InitVaultParams`, `VaultRules`, `SplitInput`, `TeamMemberInput`, `MilestoneArgsInput`), `devBuyInstruction` (`DevBuyParams`), `cancelDevBuyInstruction`, `updateRulesInstruction`, `raiseBuybackSlippageInstruction`, `closeUnboundVaultInstruction`, and `activateInstruction` (`ActivateParams`) on a custom pair |
+| Anyone (cranks) | `activateInstruction` (SOL and USDC coins), `collectInstruction`, `collectAmmInstruction`, `syncInstruction`, `unwrapQuoteInstruction` (SOL coins), `sweepInboxLamportsInstruction` (token-quote coins), `noteCompletionInstruction`, `latchGraduationInstruction`, `checkBindingInstruction`, `buybackAndBurnInstruction`, `buybackAndBurnAmmInstruction` (`BuybackParams`), `payTeamMemberInstruction` (`PayTeamMemberParams`), `payPlatformInstruction`, `releaseDevTokensInstruction`, `observeMarketInstruction`, `fireMilestoneInstruction`, `releaseReserveInstruction`, `claimRewardInstruction` (`ClaimRewardParams`), `claimDevTokensInstruction` (`ClaimDevTokensParams`), `expireRewardsEpochInstruction`, `expireDevEpochInstruction`, `applyRewardsAuthorityInstruction` |
+| Rewards authority | `postRewardsEpochInstruction` (`PostRewardsEpochParams`), `postDevEpochInstruction` (`PostDevEpochParams`), `commitSamplesInstruction`, `revealSamplesInstruction`, `rollSamplesInstruction`, `abandonSamplesInstruction` (after a grace) |
+| Guardian | `cancelRewardsEpochInstruction`, `cancelDevEpochInstruction` (both only before the epoch expires), `abandonSamplesInstruction`, `vetoRewardsAuthorityInstruction`, `setGuardianInstruction` |
+| Admin | `updatePlatformInstruction` (`UpdatePlatformParams`, including `allowedQuoteKinds`), `acceptAdminInstruction` (the pending admin) |
+| Upgrade authority, once | `initializePlatformInstruction` (`InitializePlatformParams`; admin, guardian, treasury, rewards authority and fee are all arguments; only SOL launches are allowed until the admin switches other quotes on) |
 
-Not wrapped (use `getProgram(...).methods`): `update_platform`, `accept_admin`, `apply_rewards_authority`, `veto_rewards_authority`, `set_guardian`, `cancel_rewards_epoch`.
+Notes:
 
-A buyback or dev buy needs 0.01 SOL spare on the signer: it is lent to the inbox for pump.fun's rent and returned in the same instruction.
+- `observeMarketInstruction` must be alone in its transaction (compute-budget instructions aside).
+- `payTeamMemberInstruction`, `claimRewardInstruction` (token quote) and `claimDevTokensInstruction` take `createIfMissing`. With `false` (the default, and what the keeper sends) they fail with `RecipientAccountMissing` when the recipient has no token account.
+- `collectInstruction` on a complete curve sets the graduation latch; `collectAmmInstruction` and `buybackAndBurnAmmInstruction` need the latch.
+- A buyback or a SOL dev buy needs 0.01 SOL spare on the signer: it is lent to the inbox for pump.fun's rent and returned in the same instruction.
 
-Account sets for pump.fun's side: `pumpBuyAccounts`, `collectAccounts`, `collectAmmAccounts`, `buybackAmmAccounts`, `tokenAta`. They are read from the instructions pump.fun's SDK builds, and throw if its account layout changes.
+Account sets for pump.fun's side, for any quote: `pumpBuyAccounts` (`PumpBuyAccounts`), `collectAccounts` (`CollectAccounts`), `collectAmmAccounts` (`CollectAmmAccounts`), `buybackAmmAccounts` (`BuybackAmmAccounts`), `feeRecipientRemainingAccounts`, `tokenAta`. They are read from the instructions pump.fun's SDK builds where it offers one, and throw if its account layout changes.
 
 ## Events
 
-`parseVaultEvents(programId, logs)` returns `VaultEvent[]` (`{ name, index, data }`) with camelCase fields, `bigint` amounts and `PublicKey` keys. `eventDataToJson(data)` makes it JSON-safe. Names are in `VaultEventName`.
+`parseVaultEvents(programId, logs)` returns `VaultEvent[]` (`{ name, index, data }`) with camelCase fields, `bigint` amounts, `PublicKey` keys and nested objects for structs and lists (`VaultEventValue`). `eventDataToJson(data)` makes it JSON-safe (`JsonValue`). `VaultEventName` is a string; the 35 names are in `VAULT_EVENT_NAMES`.
 
-## PDAs and constants
+New in version 2: `Graduated`, `CompletionNoted`, `VaultDetached`, `TeamMemberPaid` (replaces `CreatorPaid`), `MarketObserved`, `MilestoneArmed`, `MilestoneConfirmed`, `MilestoneDisarmed` (`reason` 0 below, 1 unwatched, 2 expired), `MilestoneFired`, `ReserveReleased`, `SamplesCommitted`, `SamplesRevealed`, `SamplesAbandoned`, `DevEpochPosted`, `DevTokensClaimed`, `DevEpochExpired`, `DevEpochCancelled`, `RentRefunded`, `InboxLamportsSwept`. Changed: `FeesCollected` (`quoteMint`, `phase` 0 bonding or 1 graduated, `toReserve`, `reserveToBuyback`, `pumpCalled`), `BuybackBurned` (`quoteSpent`, `buybackLeft`, `impactCapCentiBps`), `RewardsEpochPosted` (`totalAmount`, `minLeafAmount`, `commitment`, `weighting`, `asset`), `VaultInitialized` and `RulesUpdated` (`splits`, `team`, loyalty settings, `reserveDeadlineTs`), `VaultActivated` (`quoteMint`, `quoteKind`, `quoteDecimals`, `seed`, `gradCap`, `pumpCreatorFeeBpsAtLaunch`), `DevBuyExecuted` (`holderAllocTokens`, `creatorPortionTokens`), `VaultClosed` (`leftLamports`, `leftQuoteTokens`).
 
-`platformPda`, `vaultPda`, `inboxPda`, `inboxPdaWithBump`, `devLockPda`, `epochPda`, `programDataPda` take the program id first. `bondingCurvePda`, `pumpCreatorVaultPda`, `pumpPoolAuthorityPda`, `canonicalPoolPda`, `pumpFeeConfigPda` are pump.fun's.
+## PDAs, quotes and constants
 
-Constants mirror `programs/vault/src/constants.rs` (a test fails if they drift): `BPS_DENOMINATOR`, `MAX_PLATFORM_FEE_BPS`, `MAX_BUYBACK_IMPACT_BPS`, `MAX_AMM_BUYBACK_IMPACT_BPS`, `IMPACT_CAP_FEE_DIVISOR`, `MIN_`/`MAX_BUYBACK_SLIPPAGE_BPS`, `MIN_`/`MAX_BUYBACK_INTERVAL_SECS`, `MIN_BUYBACK_MAX_SPEND_LAMPORTS`, `MIN_BUYBACK_SPEND_LAMPORTS`, `MIN_BUYBACK_FILL_BPS`, `MAX_DEV_LOCK_SECS`, `MAX_REWARD_LEAVES`, `MAX_PROOF_LEN`, `MAX_CLAIM_WINDOW_SECS`, `MAX_EPOCH_BUCKET_BPS`, `RENT_CUSHION_LAMPORTS`, and the production time locks `MIN_CLAIM_WINDOW_SECS`, `REWARDS_CLAIM_DELAY_SECS`, `REWARDS_AUTHORITY_TIMELOCK_SECS`.
+PDAs of the vault program (program id first): `platformPda`, `vaultPda`, `inboxPda`, `inboxPdaWithBump`, `devLockPda`, `epochPda`, `devEpochPda`, `milestonesPda`, `programDataPda`.
 
-Others: `PUMP_PROGRAM_ID`, `PUMP_AMM_PROGRAM_ID`, `PUMP_FEE_PROGRAM_ID`, `WSOL_MINT`, `BPF_UPGRADEABLE_LOADER_ID`, `INBOX_RESERVE_LAMPORTS`, `CURVE_MARKET_CAP_SUPPLY`, `LAMPORTS_PER_SOL`, `MAX_TRANSACTION_BYTES`, `DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS`, `DEFAULT_BUYBACK_MIN_INTERVAL_SECS`, `DEFAULT_BUYBACK_MAX_SLIPPAGE_BPS`, `BURN_ADDRESSES`.
+pump.fun's: `bondingCurvePda`, `pumpCreatorVaultPda`, `pumpPoolAuthorityPda`, `canonicalPoolPda(mint, quoteMint?)` (pass the quote mint for a non-SOL coin), `pumpFeeConfigPda`, `pumpGlobalPda`, `pumpEventAuthorityPda`, `ammGlobalConfigPda`, `ammEventAuthorityPda`, `ammCreatorVaultAuthorityPda`, `ammUserVolumeAccumulatorPda`, `boostVaultAuthorityPda`.
+
+Quotes: `QuoteRef`, `QuoteKind`, `SOL_QUOTE`, `USDC_QUOTE`, `quoteControlQuote(mint)`, `pumpCoinQuote(mint)`, `isSolQuote`, `isCustomQuote`, `quoteKindBit`, `QUOTE_KIND_NAMES`, `normalizeQuoteMint`, and the kind numbers `QUOTE_SOL`, `QUOTE_USDC`, `QUOTE_CONTROL`, `QUOTE_PUMP_COIN`.
+
+Constants that mirror `programs/vault/src/constants.rs` (a test fails if they drift): `BPS_DENOMINATOR`, `MAX_PLATFORM_FEE_BPS`, `MAX_BUYBACK_IMPACT_BPS`, `MAX_AMM_BUYBACK_IMPACT_BPS`, `IMPACT_CAP_FEE_DIVISOR`, `MIN_BUYBACK_SLIPPAGE_BPS`, `MAX_BUYBACK_SLIPPAGE_BPS`, `MIN_BUYBACK_INTERVAL_SECS`, `MAX_BUYBACK_INTERVAL_SECS`, `MIN_BUYBACK_MAX_SPEND_LAMPORTS`, `MIN_BUYBACK_SPEND_LAMPORTS`, `MIN_BUYBACK_FILL_BPS`, `MAX_DEV_LOCK_SECS`, `MAX_REWARD_LEAVES`, `MAX_PROOF_LEN`, `MAX_CLAIM_WINDOW_SECS`, `MAX_EPOCH_BUCKET_BPS`, `RENT_CUSHION_LAMPORTS`, `CUSTOM_PAIR_RENT_PREPAY_LAMPORTS`, `SEED_MAX_SPEND_DIVISOR`, `SEED_MIN_SPEND_DIVISOR`, `MAX_TEAM`, `MAX_MILESTONES`, `MAX_DEV_RELEASE_BPS`, `FIXED_SUPPLY`, `MAX_BAD_DIVISOR`, `MIN_LOYALTY_LOOKBACK_SECS`, `MAX_LOYALTY_LOOKBACK_SECS`, `MIN_ELIGIBLE_BALANCE_FLOOR`, `MIN_ELIGIBLE_BALANCE_CEIL`, `DEV_MIN_LEAF_DIVISOR`, `MAX_DEV_LEAVES`, `MAX_RESERVE_DEADLINE_SECS`, `MAX_SAMPLE_PERIOD_SLOTS`, and the production time locks `MIN_CLAIM_WINDOW_SECS`, `REWARDS_CLAIM_DELAY_SECS`, `REWARDS_AUTHORITY_TIMELOCK_SECS`, `LATCH_FALLBACK_SECS`, `MILESTONE_INTERVAL_SECS`, `MILESTONE_PAIR_MIN_SLOTS`, `MILESTONE_REARM_COOLDOWN_SECS`, `MIN_CONFIRM_SECS`, `MIN_CONFIRM_SECS_DEV`, `MAX_CONFIRM_SECS`, `MAX_SAMPLE_AGE_SLOTS`, `MIN_SAMPLE_PERIOD_SLOTS`, `MIN_RESERVE_DEADLINE_SECS` (a test build of the program uses seconds and a few slots).
+
+Others: `PUMP_PROGRAM_ID`, `PUMP_AMM_PROGRAM_ID`, `PUMP_FEE_PROGRAM_ID`, `WSOL_MINT`, `USDC_MINT`, `BPF_UPGRADEABLE_LOADER_ID`, `INBOX_RESERVE_LAMPORTS`, `TOKEN_ACCOUNT_RENT_LAMPORTS`, `CURVE_MARKET_CAP_SUPPLY`, `LAMPORTS_PER_SOL`, `MAX_TRANSACTION_BYTES`, `SAMPLES_PER_PERIOD`, `DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS`, `DEFAULT_BUYBACK_MIN_INTERVAL_SECS`, `DEFAULT_BUYBACK_MAX_SLIPPAGE_BPS`, `DEFAULT_CURVE_SLIPPAGE_BPS`, `DEFAULT_POOL_SLIPPAGE_BPS`, `MIN_TRADE_SLIPPAGE_BPS`, `MAX_TRADE_SLIPPAGE_BPS`, `HIGH_TRADE_SLIPPAGE_BPS`, `BURN_ADDRESSES`.
+
+pump.fun's first-block fee (unchanged from version 1): `getBlock0Tax`, `decodeBlock0TaxBps`, `decodeCurveBlock0`, `block0Applies`, `block0AppliesAtLaunch`, `block0BuyFees`, `describeBlock0`, `GLOBAL_BLOCK0_TAX_OFFSET`, `CURVE_CREATED_AT_SLOT_OFFSET`, `CURVE_TAX_EXEMPT_CREATOR_OFFSET`, `MAX_BLOCK0_TAX_BPS`, with the types `Block0Tax`, `CurveBlock0`, `Block0AppliesParams`, `Block0AtLaunchParams`, `Block0BuyParams`, `Block0BuySide`, `Block0BuyFees`, `Block0Description`.
 
 ## Types
 
-`BuildLaunchParams`, `LaunchRules`, `LaunchBuybackLimits`, `LaunchDevBuy`, `LaunchPlan`, `LaunchTransaction`, `UnsignedTransactionParams`, `VaultState`, `PlatformState`, `RewardEpochState`, `CoinMarket`, `CoinListing`, `CoinMetadata`, `CurveState`, `PoolState`, `CurveReserves`, `ListVaultsOptions`, `ProgramRef`, `Ctx`, `VaultRules`, `InitVaultParams`, `InitializePlatformParams`, `BuybackParams`, `PostRewardsEpochParams`, `ClaimRewardParams`, `SplitRules`, `FeeSplit`, `RulesInput`, `PumpFees`, `FetchPumpFeesParams`, `BuybackLimits`, `BuybackPlan`, `DevLock`, `RewardLeaf`, `RewardTree`, `VaultEvent`, `VaultEventName`, `VaultEventValue`, `PumpBuyAccounts`, `CollectAccounts`, `CollectAmmAccounts`, `BuybackAmmAccounts`, and the raw Anchor types `BopVault`, `BopVaultProgram`, `RawVaultAccount`, `RawPlatformAccount`, `RawRewardEpochAccount`, `RawRulesArgs`, `RawInitVaultArgs`, `RawVaultEvents`.
+Launch: `BuildLaunchParams`, `LaunchQuote`, `LaunchRules`, `LaunchSplit`, `LaunchBuybackLimits`, `LaunchDevBuy`, `LaunchLoyalty`, `LaunchMilestone`, `LaunchMilestones`, `LaunchPlan`, `LaunchTransaction`, `LaunchCost`, `CreatorFeeLimits`, `ResolvedLaunchQuote`, `UnsignedTransactionParams`.
+
+State: `VaultState`, `SplitState`, `TeamMemberState`, `PlatformState`, `RewardEpochState`, `EpochAsset`, `MilestonesState`, `MilestoneState`, `MarketObservation`, `CoinMarket`, `Venue`, `CoinListing`, `CoinMetadata`, `CurveState`, `PoolState`, `ListVaultsOptions`, `ProgramRef`, `QuoteRef`, `QuoteKind`.
+
+Instructions: `Ctx`, `VaultRules`, `SplitInput`, `TeamMemberInput`, `MilestoneArgsInput`, `InitVaultParams`, `InitializePlatformParams`, `UpdatePlatformParams`, `ActivateParams`, `DevBuyParams`, `BuybackParams`, `PayTeamMemberParams`, `PostRewardsEpochParams`, `PostDevEpochParams`, `ClaimRewardParams`, `ClaimDevTokensParams`.
+
+Arithmetic: `Split`, `SplitRules`, `FeeSplit`, `RulesInput`, `LoyaltyInput`, `MilestoneInput`, `MilestoneTableInput`, `PumpFees`, `FetchPumpFeesParams`, `CurveReserves`, `BuybackLimits`, `BuybackPlan`, `DevLock`.
+
+Rewards: `RewardLeaf`, `RewardTree`, `EpochPlanInput`, `EpochPlan`, `PlannedLeaf`, `DevEpochPlan`, `HolderWeight`, `EpochFile`, `EpochFilePeriod`, `EpochFileSample`, `VerifyEpochFileOptions`.
+
+Trading: `TradeState`, `TradeFees`, `TradeQuoteBase`, `BuyQuote`, `SellQuote`, `BuildTradeParams`, `BuiltTrade`, `CurveProgress`, `MarketCap`, `GraduationStatus`, `TopHolders`, `TopHolder`, `HolderLabel`, `TradeRecord`, `ParseTradeFilter`, `FetchTradesResult`.
+
+Events and program: `VaultEvent`, `VaultEventName`, `VaultEventValue`, `JsonValue`, `BopVault`, `BopVaultProgram`, `RawVaultAccount`, `RawPlatformAccount`, `RawRewardEpochAccount`, `RawMilestonesAccount`, `RawRulesArgs`, `RawInitVaultArgs`, `RawVaultEvents`, `PumpBuyAccounts`, `CollectAccounts`, `CollectAmmAccounts`, `BuybackAmmAccounts`.

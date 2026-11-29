@@ -1,0 +1,405 @@
+{
+  "steps": {
+    "create": {
+      "ok": true,
+      "cu": 157653,
+      "accounts": 20,
+      "curve": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "1073000000000000",
+        "vQuote": "4292000000",
+        "realToken": "793100000000000",
+        "realQuote": "0",
+        "complete": false,
+        "creator": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+        "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "creatorFeeBps": "0",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "0",
+        "protocolFeesUnswept": "0",
+        "depth": 0,
+        "initialVQuote": "4292000000",
+        "marketCap": "4000000000"
+      }
+    },
+    "buyAccounts": [
+      "4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf",
+      "E1m7eX9pa5twxNGebVzWUvrv7wVhm3yngD9ZvaAFa8Pd",
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "EVfSbk3ss9bSMBhfG9PUJ9cBERkWu1NVZX8714aa9BqN",
+      "C5RkMewZJBMau3VbRFSCAuo65hPqAkB7gT71T5iVLBP9",
+      "7tDK6eZbMBdSpxLvvvHjwS1fUU9idULcH5tuSDK959cz",
+      "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+      "3JJFKefrSL1mLyZ7Y6dyNdMUSKHyPW7uipb1iZRjz7ME",
+      "CYTbMhVP7Yz8FAa6vGDViRA9K457FEQyToN2N1RiM7ey",
+      "51Xj7EMrmeXN6wYMgsuoNVU2J5DNxagWrat1QLBcbUQP",
+      "8Wf5TiAheLUqBrKXeYg2JtAFFMWtKdG2BSFgqUcPVwTt",
+      "6oCkp6gpyjxVTeL6ahMYcekN2x2pzt1KY8g2LqemaTNE",
+      "11111111111111111111111111111111",
+      "Ce6TQqeHC9p8KetsN6JsjHK7UTZk7nasjjnr7XxXp9F1",
+      "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+    ],
+    "buybackFeeRecipientAtaExistsBefore": false,
+    "pdaBuyWithoutRecipientAta": {
+      "ok": false,
+      "error": "Simulation failed. ",
+      "logs": [
+        "Program log: Left:",
+        "Program log: 11111111111111111111111111111111",
+        "Program log: Right:",
+        "Program log: TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 53038 of 570238 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x177a",
+        "Program HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx consumed 62631 of 579831 compute units",
+        "Program HnmJeejoYcAvgyJdxbiEY5mgK1g9LAmXS7hUT8N1Dmjx failed: custom program error: 0x177a"
+      ]
+    },
+    "buybackRecipientWallet": "5YxQFdt3Tr9zJLvkFccqXVUwhdTWJQc1fFg2YPbxvxeD",
+    "pdaBuy": {
+      "ok": true,
+      "cu": 145675,
+      "inboxLamportsBefore": 1000000000,
+      "inboxLamportsAfter": 998155600,
+      "inboxUsdcAfter": "0",
+      "inboxCoinAfter": "24135952621363",
+      "volumeAccumulator": {
+        "exists": true,
+        "lamports": 1844400,
+        "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+        "dataLen": 137,
+        "executable": false
+      },
+      "curve": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "1048864047378637",
+        "vQuote": "4390765431",
+        "realToken": "768964047378637",
+        "realQuote": "98765431",
+        "complete": false,
+        "creator": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+        "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "creatorFeeBps": "0",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "296297",
+        "protocolFeesUnswept": "469136",
+        "depth": 0,
+        "initialVQuote": "4292000000",
+        "marketCap": "4186210254"
+      }
+    },
+    "trades": {
+      "buy1000": {
+        "creatorFeeAccrued": "2962963",
+        "protocolFeeAccrued": "4691359",
+        "creatorFeeBpsOfSpend": 29.62
+      },
+      "sell": {
+        "ok": true,
+        "creatorFeeAccrued": "859054"
+      },
+      "curveLamportsUnchanged": true,
+      "curveAfter": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "904409660041539",
+        "vQuote": "5092068568",
+        "realToken": "624509660041539",
+        "realQuote": "800068568",
+        "complete": false,
+        "creator": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+        "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "creatorFeeBps": "0",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "4118314",
+        "protocolFeesUnswept": "6520664",
+        "depth": 0,
+        "initialVQuote": "4292000000",
+        "marketCap": "5630267779"
+      },
+      "creatorVaultLamports": 0,
+      "creatorVaultUsdc": "0"
+    },
+    "collectAccounts": [
+      "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo*",
+      "CYTbMhVP7Yz8FAa6vGDViRA9K457FEQyToN2N1RiM7ey*",
+      "9VTapq7jM4TKsjAz1vUDSnsvxNg6STcgeCuJMfRcXzWV*",
+      "6eN9Rbg87MAbaZU77T2o9Ysnq9dx7d85tbRWe3sSijBN*",
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+      "11111111111111111111111111111111",
+      "Ce6TQqeHC9p8KetsN6JsjHK7UTZk7nasjjnr7XxXp9F1",
+      "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+    ],
+    "collect": {
+      "ok": true,
+      "cu": 128117,
+      "inboxUsdcGain": "4118314",
+      "inboxLamportsChange": 0,
+      "crankerLamportsChange": -2044280,
+      "creatorVaultUsdcAfter": "0",
+      "creatorVaultAccount": {
+        "exists": false,
+        "lamports": 0
+      },
+      "creatorVaultUsdcAccount": {
+        "exists": true,
+        "lamports": 2039280,
+        "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "dataLen": 165,
+        "executable": false
+      },
+      "curveCreatorFeeAfter": "0"
+    },
+    "collectWithoutAta": {
+      "ok": false,
+      "error": "Simulation failed. ",
+      "logs": [
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P success",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P invoke [1]",
+        "Program log: Instruction: CollectCreatorFeeV2",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [2]",
+        "Program log: Instruction: TransferChecked",
+        "Program log: Error: InvalidAccountData",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 2986 of 522604 compute units",
+        "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: invalid account data for instruction",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P consumed 16082 of 535700 compute units",
+        "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: invalid account data for instruction"
+      ],
+      "inbox2": {
+        "exists": false,
+        "lamports": 0
+      },
+      "inbox2UsdcAta": {
+        "exists": false,
+        "lamports": 0
+      },
+      "inbox2Usdc": "0",
+      "creatorVault2Usdc": "0"
+    },
+    "collectAfterCreatingAta": {
+      "ok": true,
+      "inbox2Usdc": "1481482",
+      "inbox2": {
+        "exists": false,
+        "lamports": 0
+      }
+    },
+    "feeViews": {
+      "usdcCurve_mcap0": {
+        "lp": 0,
+        "protocol": 95,
+        "creator": 30,
+        "cu": 3589
+      },
+      "usdcCurve_mcap1e12": {
+        "lp": 0,
+        "protocol": 95,
+        "creator": 30,
+        "cu": 3589
+      },
+      "usdcPool_below59k": {
+        "lp": 2,
+        "protocol": 93,
+        "creator": 30,
+        "cu": 6325
+      },
+      "usdcPool_at59k": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 95,
+        "cu": 6311
+      },
+      "usdcPool_at20m": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 5,
+        "cu": 5989
+      },
+      "solPool_below420": {
+        "lp": 2,
+        "protocol": 93,
+        "creator": 30,
+        "cu": 6274
+      },
+      "solPool_at420": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 95,
+        "cu": 6260
+      },
+      "exoticCurve": {
+        "lp": 0,
+        "protocol": 95,
+        "creator": 30,
+        "cu": 3555
+      },
+      "exoticPool": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 5,
+        "cu": 5953
+      }
+    },
+    "beforeGraduation": {
+      "dataLen": 206,
+      "lamports": 2324640,
+      "vToken": "904409660041539",
+      "vQuote": "5092068568",
+      "realToken": "624509660041539",
+      "realQuote": "800068568",
+      "complete": false,
+      "creator": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+      "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "creatorFeeBps": "0",
+      "canEditCreatorFee": false,
+      "creatorFeeUnswept": "0",
+      "protocolFeesUnswept": "6520664",
+      "depth": 0,
+      "initialVQuote": "4292000000",
+      "marketCap": "5630267779"
+    },
+    "curveComplete": {
+      "dataLen": 206,
+      "lamports": 2324640,
+      "vToken": "279900000000000",
+      "vQuote": "16453433383",
+      "realToken": "0",
+      "realQuote": "12161433383",
+      "complete": true,
+      "creator": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+      "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "creatorFeeBps": "0",
+      "canEditCreatorFee": false,
+      "creatorFeeUnswept": "35555557",
+      "protocolFeesUnswept": "62816964",
+      "depth": 0,
+      "initialVQuote": "4292000000",
+      "marketCap": "58783256102"
+    },
+    "migrate": {
+      "ok": true,
+      "cu": 403102,
+      "crankerLamportsChange": -25271001,
+      "pool": "DD6NLdapsVERyNKWsGbnRX1WW14n44xsDt6Ka9uVUSkh",
+      "poolExists": true,
+      "poolDataLen": 287,
+      "coinCreatorIsInbox": true,
+      "poolQuoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "poolCreatorIsPoolAuthority": "C4MWvk3FJTdTs4XoHmivYsRkWCP88x2s2CLbWUmyfiAK",
+      "state": {
+        "base": "198878943639133",
+        "quoteVault": "10135719848",
+        "virtualQuote": "2516200567",
+        "effectiveQuote": "12651920415",
+        "creatorFees": "0",
+        "protocolFees": "0",
+        "creatorFeeBps": "0",
+        "supply": "1000000000000000",
+        "marketCap": "63616188740"
+      },
+      "curveAfter": {
+        "dataLen": 206,
+        "lamports": 2324640,
+        "vToken": "0",
+        "vQuote": "0",
+        "realToken": "0",
+        "realQuote": "0",
+        "complete": true,
+        "creator": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+        "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "creatorFeeBps": "0",
+        "canEditCreatorFee": false,
+        "creatorFeeUnswept": "35555557",
+        "protocolFeesUnswept": "62816964",
+        "depth": 0,
+        "initialVQuote": "4292000000",
+        "marketCap": "0"
+      }
+    },
+    "ammBuy": {
+      "ok": true,
+      "poolBefore": {
+        "base": "198878943639133",
+        "quoteVault": "10135719848",
+        "virtualQuote": "2516200567",
+        "effectiveQuote": "12651920415",
+        "creatorFees": "0",
+        "protocolFees": "0",
+        "creatorFeeBps": "0",
+        "supply": "1000000000000000",
+        "marketCap": "63616188740"
+      },
+      "poolAfter": {
+        "base": "172010206833827",
+        "quoteVault": "12135225777",
+        "virtualQuote": "2496931791",
+        "effectiveQuote": "14632157568",
+        "creatorFees": "18774704",
+        "protocolFees": "494072",
+        "creatorFeeBps": "0",
+        "supply": "1000000000000000",
+        "marketCap": "85065635565"
+      },
+      "tokensOut": "26868736805306",
+      "usdcSpent": "2000000000",
+      "creatorFeeAccrued": "18774704",
+      "feeViewAtThatMcap": {
+        "lp": 20,
+        "protocol": 5,
+        "creator": 95,
+        "cu": 6311
+      }
+    },
+    "pdaAmmBuy": {
+      "ok": true,
+      "cu": 82250,
+      "inboxLamportsChange": -1844400,
+      "inboxCoin": "24714809694121"
+    },
+    "pdaBurn": {
+      "ok": true,
+      "burned": "24714809694121",
+      "supplyAfter": "975285190305879"
+    },
+    "ammFeeRoute": {
+      "ok": true,
+      "cu": 116434,
+      "poolCreatorFeesBefore": "19244072",
+      "poolCreatorFeesAfter": "0",
+      "inboxUsdcGain": "19244072",
+      "inboxLamportsChange": 0,
+      "crankerLamportsChange": -2044280,
+      "ammVaultAtaAfter": "0",
+      "poolAfter": {
+        "base": "171431349761069",
+        "quoteVault": "12165969353",
+        "virtualQuote": "2515694143",
+        "effectiveQuote": "14681663496",
+        "creatorFees": "0",
+        "protocolFees": "506424",
+        "creatorFeeBps": "0",
+        "supply": "975285190305879",
+        "marketCap": "83525032012"
+      }
+    },
+    "curveLeftoversAfterMigration": {
+      "ok": true,
+      "inboxUsdc": "58917943"
+    }
+  },
+  "global": {
+    "dataLen": 1104,
+    "minConfigurableCreatorFeeBps": "30",
+    "block0TaxBps": "0"
+  },
+  "addresses": {
+    "mint": "E1m7eX9pa5twxNGebVzWUvrv7wVhm3yngD9ZvaAFa8Pd",
+    "inbox": "BYa3qH4zphuVPEPoKEPj117zM3VdJWcNnKoaT5CdERBo",
+    "pool": "DD6NLdapsVERyNKWsGbnRX1WW14n44xsDt6Ka9uVUSkh"
+  }
+}

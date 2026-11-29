@@ -57,7 +57,9 @@ pub const MAX_DEV_LOCK_SECS: i64 = 10 * 365 * 24 * 60 * 60;
 /// Leaves per rewards epoch (the claimed bitmap lives in the epoch account,
 /// which must stay under the 10 KiB a CPI-created account may have).
 pub const MAX_REWARD_LEAVES: u32 = 64_000;
-pub const MAX_PROOF_LEN: usize = 24;
+/// 64,000 leaves need 16 levels; a 16-hash proof keeps a token claim under
+/// the transaction size limit.
+pub const MAX_PROOF_LEN: usize = 16;
 pub const MAX_CLAIM_WINDOW_SECS: i64 = 365 * 24 * 60 * 60;
 /// One epoch may reserve at most this share of the holder bucket.
 pub const MAX_EPOCH_BUCKET_BPS: u64 = 5_000;
@@ -74,12 +76,40 @@ mod timelocks {
     pub const REWARDS_CLAIM_DELAY_SECS: i64 = 24 * 60 * 60;
     /// Delay before a proposed rewards authority can take over.
     pub const REWARDS_AUTHORITY_TIMELOCK_SECS: i64 = 48 * 60 * 60;
+    /// Wait between note_completion and the fallback latch_graduation.
+    pub const LATCH_FALLBACK_SECS: i64 = 3_600;
+    /// Milestone trigger (V2 spec 6.3).
+    pub const INTERVAL_SECS: i64 = 300;
+    pub const PAIR_MIN_SLOTS: u64 = 25;
+    pub const REARM_COOLDOWN_SECS: i64 = 900;
+    pub const MIN_CONFIRM_SECS: i64 = 3_600;
+    pub const MIN_CONFIRM_SECS_DEV: i64 = 21_600;
+    /// MIN_CONFIRM_SLOTS = confirm_secs * 2 in production.
+    pub const fn min_confirm_slots(confirm_secs: i64) -> u64 {
+        (confirm_secs as u64) * 2
+    }
+    pub const MAX_SAMPLE_AGE_SLOTS: u64 = 864_000;
+    pub const MIN_SAMPLE_PERIOD_SLOTS: u64 = 9_000;
+    /// Reserve deadline: at least this far ahead, at most MAX_RESERVE_DEADLINE_SECS.
+    pub const MIN_RESERVE_DEADLINE_SECS: i64 = 7 * 24 * 60 * 60;
 }
 #[cfg(feature = "short-timelocks")]
 mod timelocks {
     pub const MIN_CLAIM_WINDOW_SECS: i64 = 5;
     pub const REWARDS_CLAIM_DELAY_SECS: i64 = 6;
     pub const REWARDS_AUTHORITY_TIMELOCK_SECS: i64 = 8;
+    pub const LATCH_FALLBACK_SECS: i64 = 4;
+    pub const INTERVAL_SECS: i64 = 2;
+    pub const PAIR_MIN_SLOTS: u64 = 2;
+    pub const REARM_COOLDOWN_SECS: i64 = 2;
+    pub const MIN_CONFIRM_SECS: i64 = 24;
+    pub const MIN_CONFIRM_SECS_DEV: i64 = 24;
+    pub const fn min_confirm_slots(_confirm_secs: i64) -> u64 {
+        24
+    }
+    pub const MAX_SAMPLE_AGE_SLOTS: u64 = 2_000;
+    pub const MIN_SAMPLE_PERIOD_SLOTS: u64 = 4;
+    pub const MIN_RESERVE_DEADLINE_SECS: i64 = 20;
 }
 pub use timelocks::*;
 
@@ -98,3 +128,43 @@ pub const WSOL_MINT: Pubkey = pubkey!("So111111111111111111111111111111111111111
 /// cushion, never from a fee bucket; the unused part is returned in the same
 /// instruction.
 pub const RENT_CUSHION_LAMPORTS: u64 = 10_000_000;
+
+pub const MILESTONES_SEED: &[u8] = b"milestones";
+pub const DEV_EPOCH_SEED: &[u8] = b"dev_epoch";
+
+pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+pub const COMPUTE_BUDGET_ID: Pubkey = pubkey!("ComputeBudget111111111111111111111111111111");
+
+// ---- quote kinds ----
+pub const QUOTE_SOL: u8 = 0;
+pub const QUOTE_USDC: u8 = 1;
+/// A quote-control mint: plain SPL Token, no freeze authority.
+pub const QUOTE_CONTROL: u8 = 2;
+/// Another pump.fun coin (one coin deep).
+pub const QUOTE_PUMP_COIN: u8 = 3;
+
+/// Lamports the launcher of a custom pair (kinds 2 and 3) leaves on the inbox
+/// for the rents pump.fun charges in the vault's own calls; refunded to
+/// crankers on chain, never spent on anything else.
+pub const CUSTOM_PAIR_RENT_PREPAY_LAMPORTS: u64 = 12_000_000;
+/// Token quotes: per-call maximum floor = seed / this; minimum spend = seed / the next.
+pub const SEED_MAX_SPEND_DIVISOR: u64 = 3_000;
+pub const SEED_MIN_SPEND_DIVISOR: u64 = 30_000;
+
+pub const MAX_TEAM: usize = 8;
+pub const MAX_MILESTONES: usize = 8;
+pub const RING_LEN: usize = 16;
+pub const MAX_DEV_RELEASE_BPS: u16 = 2_500;
+pub const MAX_CONFIRM_SECS: i64 = 2_016 * INTERVAL_SECS;
+pub const MAX_BAD_DIVISOR: u16 = 10;
+pub const MAX_RESERVE_DEADLINE_SECS: i64 = 730 * 24 * 60 * 60;
+pub const MAX_SAMPLE_PERIOD_SLOTS: u64 = 432_000;
+pub const MIN_LOYALTY_LOOKBACK_SECS: i64 = 86_400;
+pub const MAX_LOYALTY_LOOKBACK_SECS: i64 = 2_592_000;
+/// 10,000 coins .. 1,000,000 coins (6 decimals).
+pub const MIN_ELIGIBLE_BALANCE_FLOOR: u64 = 10_000_000_000;
+pub const MIN_ELIGIBLE_BALANCE_CEIL: u64 = 1_000_000_000_000;
+pub const DEV_MIN_LEAF_DIVISOR: u64 = 10_000;
+pub const MAX_DEV_LEAVES: u32 = 10_000;
+/// Fixed supply used for every milestone reading (1e9 coins, 6 decimals).
+pub const FIXED_SUPPLY: u128 = 1_000_000_000_000_000;

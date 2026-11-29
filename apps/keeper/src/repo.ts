@@ -2,7 +2,8 @@
 // the Postgres implementation; `DryRepo` reads through to a database when one
 // is configured and turns every write into a no-op (DRY_RUN).
 import pg from "pg";
-import type { VaultState } from "@bop/sdk";
+import type { EpochAsset, MilestonesState, TradeRecord, VaultState } from "@bop/sdk";
+import { tradePrice } from "@bop/sdk";
 
 export interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: any[]; rowCount: number | null }>;
@@ -22,27 +23,32 @@ export interface CoinRow {
 }
 export interface CoinFlags {
   curveComplete: boolean;
+  /** The PumpSwap pool exists. */
   graduated: boolean;
   unsupportedReason: string | null;
 }
+export type EventKind = "collect" | "buyback_burn" | "pay_creator" | "pay_platform" | "reward_claim" | "dev_claim" | "graduated" | "milestone" | "reserve_release" | "detached" | "other";
 export interface EventRow {
   signature: string;
   eventIndex: number;
   eventName: string;
-  kind: "collect" | "buyback_burn" | "pay_creator" | "pay_platform" | "reward_claim" | "other";
+  kind: EventKind;
   slot: number;
   blockTime: number | null;
+  /** Quote units (lamports for a SOL coin). */
   lamports: bigint | null;
   tokensBought: bigint | null;
   tokensBurned: bigint | null;
-  data: Record<string, string | number | boolean | null>;
+  data: Record<string, unknown>;
 }
 export interface EpochRow {
   mint: string;
+  asset: EpochAsset;
   epochId: bigint;
   epochAddress: string;
   merkleRoot: string;
-  totalLamports: bigint;
+  /** Quote units for a fee epoch, coin base units for a dev-token epoch. */
+  totalAmount: bigint;
   numLeaves: number;
   claimWindowSecs: number;
   snapshotSlot: number;
@@ -51,12 +57,20 @@ export interface EpochRow {
   claimStart: number | null;
   expiresAt: number | null;
   createdAt: number;
+  commitment: string | null;
+  weighting: number;
+  minLeafAmount: bigint | null;
+  milestoneIdx: number | null;
 }
+export type NewEpoch = Omit<EpochRow, "status" | "postSignature" | "claimStart" | "expiresAt" | "createdAt">;
 export interface ClaimRow {
   leafIndex: number;
   holder: string;
   amount: bigint;
   proof: string[];
+  weight?: bigint | null;
+  avgBalance?: bigint | null;
+  floorBalance?: bigint | null;
 }
 export interface RunRecord {
   task: string;
@@ -67,33 +81,72 @@ export interface RunRecord {
   error?: string | null;
   startedAt: Date;
 }
+export interface SamplePeriodRow {
+  mint: string;
+  idx: bigint;
+  commitment: string;
+  startSlot: bigint;
+  periodSlots: bigint;
+  status: "open" | "revealed" | "abandoned";
+  seed: string | null;
+  feeEpochId: bigint | null;
+}
+export interface SampleRow {
+  mint: string;
+  id: string;
+  periodIdx: bigint | null;
+  i: number | null;
+  targetSlot: bigint;
+  actualSlot: bigint;
+  /** Unix seconds. */
+  takenAt: number;
+  late: boolean;
+  wallets: number;
+  root: string;
+}
 
 export interface Repo {
   readonly writable: boolean;
   ping(): Promise<void>;
-  upsertCoin(v: VaultState, flags: CoinFlags): Promise<void>;
+  upsertCoin(v: VaultState, flags: CoinFlags, team?: { hasQuoteAccount: (boolean | null)[] }): Promise<void>;
+  /** Writes the coin's milestone rows from the on-chain table and window state. */
+  upsertMilestones(mint: string, m: MilestonesState): Promise<void>;
   setCoinMetadata(mint: string, m: { name: string; symbol: string; uri: string }): Promise<void>;
   listCoins(): Promise<CoinRow[]>;
-  /** Stores events (idempotent), applies what they imply for epochs and claims, and moves the coin's cursor. One transaction. */
+  /** Stores events (idempotent), applies what they imply for epochs, claims, team totals and milestones, and moves the coin's cursor. One transaction. */
   indexBatch(mint: string, events: EventRow[], cursor: { signature: string; slot: number }): Promise<number>;
   getAccruals(mint: string): Promise<Map<string, bigint>>;
-  /** Epochs in status pending or posted, oldest first. */
-  listOpenEpochs(mint: string): Promise<EpochRow[]>;
-  /** Writes the epoch as `pending`, its claims, and the staged accruals. One transaction. Fails if the epoch id exists. */
-  createPendingEpoch(e: Omit<EpochRow, "status" | "postSignature" | "claimStart" | "expiresAt" | "createdAt">, claims: ClaimRow[], accrualsAfter: Map<string, bigint>): Promise<void>;
-  /** pending -> posted, and the staged accruals take effect. One transaction. No-op when the epoch is not pending. */
-  confirmEpoch(mint: string, epochId: bigint, info: { signature: string | null; postedAt: number; claimStart: number; expiresAt: number }): Promise<void>;
-  /** pending -> abandoned: claims removed, staged accruals discarded. */
-  abandonEpoch(mint: string, epochId: bigint): Promise<void>;
-  closeEpoch(mint: string, epochId: bigint, status: "cancelled" | "expired", signature: string | null): Promise<void>;
-  listUnclaimed(mint: string, epochId: bigint, limit: number): Promise<ClaimRow[]>;
-  markClaimed(mint: string, epochId: bigint, leafIndexes: number[]): Promise<void>;
+  /** Epochs in status pending or posted, oldest first; both assets unless one is given. */
+  listOpenEpochs(mint: string, asset?: EpochAsset): Promise<EpochRow[]>;
+  /** Writes the epoch as `pending`, its claims, its published file and (fee epochs) the staged accruals. One transaction. */
+  createPendingEpoch(e: NewEpoch, claims: ClaimRow[], accrualsAfter: Map<string, bigint> | null, file: { commitment: string; body: string } | null): Promise<void>;
+  /** pending -> posted; staged accruals take effect and the sampling periods the epoch file names are marked used. No-op when the epoch is not pending. */
+  confirmEpoch(mint: string, asset: EpochAsset, epochId: bigint, info: { signature: string | null; postedAt: number; claimStart: number; expiresAt: number }): Promise<void>;
+  /** pending -> abandoned: claims and file removed, staged accruals discarded. */
+  abandonEpoch(mint: string, asset: EpochAsset, epochId: bigint): Promise<void>;
+  closeEpoch(mint: string, asset: EpochAsset, epochId: bigint, status: "cancelled" | "expired", signature: string | null): Promise<void>;
+  listUnclaimed(mint: string, asset: EpochAsset, epochId: bigint, limit: number): Promise<ClaimRow[]>;
+  markClaimed(mint: string, asset: EpochAsset, epochId: bigint, leafIndexes: number[]): Promise<void>;
+  getEpochFile(mint: string, asset: EpochAsset, epochId: bigint): Promise<{ commitment: string; body: string } | null>;
+  // ---- loyalty snapshots ----
+  upsertSamplePeriod(p: Omit<SamplePeriodRow, "feeEpochId"> & { commitSignature?: string | null; closeSignature?: string | null }): Promise<void>;
+  listSamplePeriods(mint: string): Promise<SamplePeriodRow[]>;
+  insertSample(s: SampleRow, body: Uint8Array): Promise<void>;
+  /** Without bodies, oldest first. */
+  listSamples(mint: string): Promise<SampleRow[]>;
+  getSampleBody(mint: string, id: string): Promise<Uint8Array | null>;
+  // ---- trades ----
+  getTradeCursor(mint: string, venue: "curve" | "pool"): Promise<string | null>;
+  /** Stores trades (idempotent) and moves the cursor. One transaction. Returns how many rows were new. */
+  insertTrades(mint: string, venue: "curve" | "pool", trades: TradeRecord[], inbox: string, cursor: { signature: string; slot: number }): Promise<number>;
   recordRun(r: RunRecord): Promise<void>;
   close(): Promise<void>;
 }
 
 const s = (b: bigint) => b.toString();
+const sn = (b: bigint | null | undefined) => (b === null || b === undefined ? null : b.toString());
 const ts = (unix: number | bigint | null) => (unix === null ? null : new Date(Number(unix) * 1000));
+const tsOrNull = (unix: bigint) => (unix === 0n ? null : new Date(Number(unix) * 1000));
 const unix = (d: Date | null) => (d ? Math.floor(d.getTime() / 1000) : null);
 const jsonSafe = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x)));
 
@@ -128,36 +181,132 @@ export class PgRepo implements Repo {
     await this.pool.query("SELECT 1");
   }
 
-  async upsertCoin(v: VaultState, f: CoinFlags): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO coins (mint, vault, inbox, launcher, creator_wallet, platform_fee_bps, buyback_bps, holders_bps, creator_bps,
-         buyback_max_spend_lamports, buyback_min_interval_secs, buyback_max_slippage_bps, locked, active, curve_complete, graduated, unsupported_reason, created_at,
-         buyback_lamports, rewards_lamports, rewards_reserved_lamports, creator_lamports, platform_lamports,
-         total_collected_lamports, total_buyback_spent_lamports, total_tokens_burned, total_rewards_claimed_lamports, total_creator_paid_lamports, total_platform_paid_lamports,
-         dev_buy_pending_lamports, dev_buy_done, dev_lock_start, dev_cliff_secs, dev_vesting_secs, dev_locked_tokens, dev_released_tokens)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36)
-       ON CONFLICT (mint) DO UPDATE SET
-         launcher = EXCLUDED.launcher, creator_wallet = EXCLUDED.creator_wallet, platform_fee_bps = EXCLUDED.platform_fee_bps,
-         buyback_bps = EXCLUDED.buyback_bps, holders_bps = EXCLUDED.holders_bps, creator_bps = EXCLUDED.creator_bps,
-         buyback_max_spend_lamports = EXCLUDED.buyback_max_spend_lamports, buyback_min_interval_secs = EXCLUDED.buyback_min_interval_secs,
-         buyback_max_slippage_bps = EXCLUDED.buyback_max_slippage_bps, locked = EXCLUDED.locked, active = EXCLUDED.active,
-         curve_complete = EXCLUDED.curve_complete, graduated = EXCLUDED.graduated, unsupported_reason = EXCLUDED.unsupported_reason,
-         buyback_lamports = EXCLUDED.buyback_lamports, rewards_lamports = EXCLUDED.rewards_lamports, rewards_reserved_lamports = EXCLUDED.rewards_reserved_lamports,
-         creator_lamports = EXCLUDED.creator_lamports, platform_lamports = EXCLUDED.platform_lamports,
-         total_collected_lamports = EXCLUDED.total_collected_lamports, total_buyback_spent_lamports = EXCLUDED.total_buyback_spent_lamports,
-         total_tokens_burned = EXCLUDED.total_tokens_burned, total_rewards_claimed_lamports = EXCLUDED.total_rewards_claimed_lamports,
-         total_creator_paid_lamports = EXCLUDED.total_creator_paid_lamports, total_platform_paid_lamports = EXCLUDED.total_platform_paid_lamports,
-         dev_buy_pending_lamports = EXCLUDED.dev_buy_pending_lamports, dev_buy_done = EXCLUDED.dev_buy_done, dev_lock_start = EXCLUDED.dev_lock_start,
-         dev_cliff_secs = EXCLUDED.dev_cliff_secs, dev_vesting_secs = EXCLUDED.dev_vesting_secs, dev_locked_tokens = EXCLUDED.dev_locked_tokens,
-         dev_released_tokens = EXCLUDED.dev_released_tokens, updated_at = now()`,
-      [
-        v.mint.toBase58(), v.address.toBase58(), v.inbox.toBase58(), v.authority.toBase58(), v.creatorWallet.toBase58(), v.platformFeeBps, v.buybackBps, v.holdersBps, v.creatorBps,
-        s(v.buybackMaxSpendLamports), s(v.buybackMinIntervalSecs), v.buybackMaxSlippageBps, v.locked, v.active, f.curveComplete, f.graduated, f.unsupportedReason, ts(v.createdAt),
-        s(v.buybackLamports), s(v.rewardsLamports), s(v.rewardsReservedLamports), s(v.creatorLamports), s(v.platformLamports),
-        s(v.totalCollectedLamports), s(v.totalBuybackSpentLamports), s(v.totalTokensBurned), s(v.totalRewardsClaimedLamports), s(v.totalCreatorPaidLamports), s(v.totalPlatformPaidLamports),
-        s(v.devBuyPendingLamports), v.devBuyDone, v.devBuyDone ? ts(v.devLockStartTs) : null, s(v.devCliffSecs), s(v.devVestingSecs), s(v.devLockedTokens), s(v.devReleasedTokens),
-      ],
-    );
+  async upsertCoin(v: VaultState, f: CoinFlags, team?: { hasQuoteAccount: (boolean | null)[] }): Promise<void> {
+    const cols: [string, unknown][] = [
+      ["mint", v.mint.toBase58()],
+      ["vault", v.address.toBase58()],
+      ["inbox", v.inbox.toBase58()],
+      ["launcher", v.authority.toBase58()],
+      ["creator_wallet", v.creatorWallet.toBase58()],
+      ["platform_fee_bps", v.platformFeeBps],
+      // the split in force; both splits follow
+      ["buyback_bps", v.splitInForce.buybackBps],
+      ["holders_bps", v.splitInForce.holdersBps],
+      ["creator_bps", v.splitInForce.creatorBps],
+      ["reserve_bps", v.splitInForce.reserveBps],
+      ["bonding_buyback_bps", v.splits[0].buybackBps],
+      ["bonding_holders_bps", v.splits[0].holdersBps],
+      ["bonding_creator_bps", v.splits[0].creatorBps],
+      ["bonding_reserve_bps", v.splits[0].reserveBps],
+      ["graduated_buyback_bps", v.splits[1].buybackBps],
+      ["graduated_holders_bps", v.splits[1].holdersBps],
+      ["graduated_creator_bps", v.splits[1].creatorBps],
+      ["graduated_reserve_bps", v.splits[1].reserveBps],
+      ["buyback_max_spend_lamports", s(v.buybackMaxSpend)],
+      ["buyback_min_interval_secs", s(v.buybackMinIntervalSecs)],
+      ["buyback_max_slippage_bps", v.buybackMaxSlippageBps],
+      ["locked", v.locked],
+      ["active", v.active],
+      ["curve_complete", f.curveComplete],
+      ["graduated", f.graduated],
+      ["unsupported_reason", f.unsupportedReason],
+      ["created_at", ts(v.createdAt)],
+      ["quote_mint", v.quote.mint.toBase58()],
+      ["quote_token_program", v.quote.tokenProgram.toBase58()],
+      ["quote_kind", v.quote.kind],
+      ["quote_decimals", v.active ? v.quoteDecimals : v.quote.kind === 0 ? 9 : v.quoteDecimals],
+      ["seed", s(v.seed)],
+      ["grad_cap", s(v.gradCap)],
+      ["pump_creator_fee_bps_at_launch", v.pumpCreatorFeeBpsAtLaunch],
+      ["rent_prepaid_lamports", s(v.rentPrepaidLamports)],
+      ["vault_graduated", v.graduated],
+      ["graduated_at", tsOrNull(v.graduatedAt)],
+      ["graduated_slot", v.graduated ? s(v.graduatedSlot) : null],
+      ["completion_noted_at", tsOrNull(v.completionNotedAt)],
+      ["detached_at", tsOrNull(v.detachedAt)],
+      ["loyalty_mode", v.loyaltyMode],
+      ["loyalty_boost_bps", v.loyaltyBoostBps],
+      ["loyalty_lookback_secs", s(v.loyaltyLookbackSecs)],
+      ["min_eligible_balance", s(v.minEligibleBalance)],
+      ["sample_period_index", s(v.samplePeriodIndex)],
+      ["sample_periods_revealed", s(v.samplePeriodsRevealed)],
+      ["team_size", v.team.length],
+      ["has_milestones", v.hasMilestones],
+      ["buyback_lamports", s(v.buybackAmount)],
+      ["rewards_lamports", s(v.rewardsAmount)],
+      ["rewards_reserved_lamports", s(v.rewardsReservedAmount)],
+      ["creator_lamports", s(v.teamOwedTotal)],
+      ["platform_lamports", s(v.platformAmount)],
+      ["reserve_lamports", s(v.reserveAmount)],
+      ["reserve_cum_bps", v.reserveCumBps],
+      ["reserve_deadline", tsOrNull(v.reserveDeadlineTs)],
+      ["total_collected_lamports", s(v.totalCollected)],
+      ["total_buyback_spent_lamports", s(v.totalBuybackSpent)],
+      ["total_tokens_burned", s(v.totalTokensBurned)],
+      ["total_rewards_claimed_lamports", s(v.totalRewardsClaimed)],
+      ["total_creator_paid_lamports", s(v.totalTeamPaid)],
+      ["total_platform_paid_lamports", s(v.totalPlatformPaid)],
+      ["total_reserve_booked_lamports", s(v.totalReserveBooked)],
+      ["total_reserve_released_lamports", s(v.totalReserveReleased)],
+      ["dev_buy_pending_lamports", s(v.devBuyPendingAmount)],
+      ["dev_buy_done", v.devBuyDone],
+      ["dev_lock_start", v.devBuyDone ? ts(v.devLockStartTs) : null],
+      ["dev_cliff_secs", s(v.devCliffSecs)],
+      ["dev_vesting_secs", s(v.devVestingSecs)],
+      ["dev_locked_tokens", s(v.devLockedTokens)],
+      ["dev_released_tokens", s(v.devReleasedTokens)],
+      ["dev_has_shares", v.devHasShares],
+      ["dev_holder_alloc_tokens", s(v.devHolderAllocTokens)],
+      ["dev_dist_pending_tokens", s(v.devDistPendingTokens)],
+      ["dev_dist_reserved_tokens", s(v.devDistReservedTokens)],
+      ["dev_dist_claimed_tokens", s(v.devDistClaimedTokens)],
+      ["dev_dist_burned_tokens", s(v.devDistBurnedTokens)],
+    ];
+    const names = cols.map((c) => c[0]);
+    const fixed = new Set(["mint", "vault", "inbox", "created_at"]);
+    await this.tx(async (c) => {
+      await c.query(
+        `INSERT INTO coins (${names.join(", ")}) VALUES (${names.map((_n, i) => `$${i + 1}`).join(", ")})
+         ON CONFLICT (mint) DO UPDATE SET ${names.filter((n) => !fixed.has(n)).map((n) => `${n} = EXCLUDED.${n}`).join(", ")}, updated_at = now()`,
+        cols.map((x) => x[1]),
+      );
+      const mint = v.mint.toBase58();
+      await c.query("DELETE FROM team_members WHERE mint = $1 AND idx >= $2", [mint, v.team.length]);
+      for (const [idx, t] of v.team.entries()) {
+        // a slot whose wallet changed starts its paid total again: the old wallet's payouts stay in vault_events
+        await c.query(
+          `INSERT INTO team_members (mint, idx, wallet, bps, owed, has_quote_account) VALUES ($1,$2,$3,$4,$5,$6)
+           ON CONFLICT (mint, idx) DO UPDATE SET total_paid = CASE WHEN team_members.wallet = EXCLUDED.wallet THEN team_members.total_paid ELSE 0 END,
+             wallet = EXCLUDED.wallet, bps = EXCLUDED.bps, owed = EXCLUDED.owed, has_quote_account = COALESCE(EXCLUDED.has_quote_account, team_members.has_quote_account), updated_at = now()`,
+          [mint, idx, t.wallet.toBase58(), t.bps, s(t.owed), team?.hasQuoteAccount[idx] ?? null],
+        );
+      }
+    });
+  }
+
+  async upsertMilestones(mint: string, m: MilestonesState): Promise<void> {
+    const last = m.recent[m.recent.length - 1] ?? null;
+    await this.tx(async (c) => {
+      for (const it of m.items) {
+        const isNext = it.index === m.next;
+        const status = it.fired ? "fired" : isNext && m.ready ? "confirmed" : isNext && m.windowOpen ? "armed" : "waiting";
+        const open = isNext && (m.windowOpen || m.ready);
+        await c.query(
+          `INSERT INTO milestones (mint, idx, threshold, reserve_release_bps, dev_release_bps, status, confirm_secs, intervals, window_started_at, window_start_slot, good, bad,
+             last_reading, last_reading_at, fired_at, fired_slot, good_at_fire, bad_at_fire, dev_pending_tokens)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+           ON CONFLICT (mint, idx) DO UPDATE SET status = EXCLUDED.status, window_started_at = EXCLUDED.window_started_at, window_start_slot = EXCLUDED.window_start_slot,
+             good = EXCLUDED.good, bad = EXCLUDED.bad, last_reading = EXCLUDED.last_reading, last_reading_at = EXCLUDED.last_reading_at, fired_at = EXCLUDED.fired_at,
+             fired_slot = EXCLUDED.fired_slot, good_at_fire = EXCLUDED.good_at_fire, bad_at_fire = EXCLUDED.bad_at_fire, dev_pending_tokens = EXCLUDED.dev_pending_tokens, updated_at = now()`,
+          [
+            mint, it.index, s(it.threshold), it.reserveReleaseBps, it.devReleaseBps, status, s(m.confirmSecs), m.intervals,
+            open ? ts(m.windowStartTs) : null, open ? s(m.windowStartSlot) : null, open ? m.good : null, open ? m.bad : null,
+            last ? s(last.marketCap) : null, last ? ts(last.ts) : null,
+            it.fired ? ts(it.firedAt) : null, it.fired ? s(it.firedSlot) : null, it.fired ? it.goodAtFire : null, it.fired ? it.badAtFire : null, s(it.devPendingTokens),
+          ],
+        );
+      }
+    });
   }
 
   async setCoinMetadata(mint: string, m: { name: string; symbol: string; uri: string }): Promise<void> {
@@ -176,23 +325,28 @@ export class PgRepo implements Repo {
         const r = await c.query(
           `INSERT INTO vault_events (mint, signature, event_index, event_name, kind, slot, block_time, lamports, tokens_bought, tokens_burned, data)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (signature, event_index) DO NOTHING`,
-          [mint, e.signature, e.eventIndex, e.eventName, e.kind, e.slot, ts(e.blockTime), e.lamports === null ? null : s(e.lamports), e.tokensBought === null ? null : s(e.tokensBought), e.tokensBurned === null ? null : s(e.tokensBurned), JSON.stringify(e.data)],
+          [mint, e.signature, e.eventIndex, e.eventName, e.kind, e.slot, ts(e.blockTime), sn(e.lamports), sn(e.tokensBought), sn(e.tokensBurned), JSON.stringify(e.data)],
         );
         if ((r.rowCount ?? 0) === 0) continue; // seen before: its effects were applied then
         inserted++;
-        const d = e.data;
-        if (e.eventName === "RewardClaimed") {
+        const d = e.data as Record<string, any>;
+        const asset = e.eventName.startsWith("Dev") ? 1 : 0;
+        if (e.eventName === "RewardClaimed" || e.eventName === "DevTokensClaimed") {
           // the row may already be marked from the on-chain bitmap; the signature and time still belong on it
-          await c.query("UPDATE reward_claims SET claimed = TRUE, claim_signature = COALESCE(claim_signature, $4), claimed_at = COALESCE($5, claimed_at) WHERE mint = $1 AND epoch_id = $2 AND leaf_index = $3", [mint, d.epochId, d.index, e.signature, ts(e.blockTime)]);
-          await c.query("UPDATE reward_epochs SET claimed_lamports = claimed_lamports + $3, claimed_count = claimed_count + 1, updated_at = now() WHERE mint = $1 AND epoch_id = $2", [mint, d.epochId, d.amount]);
-        } else if (e.eventName === "RewardsEpochPosted") {
+          await c.query("UPDATE reward_claims SET claimed = TRUE, claim_signature = COALESCE(claim_signature, $5), claimed_at = COALESCE($6, claimed_at) WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND leaf_index = $4", [mint, asset, d.epochId, d.index, e.signature, ts(e.blockTime)]);
+          await c.query("UPDATE reward_epochs SET claimed_lamports = claimed_lamports + $4, claimed_count = claimed_count + 1, updated_at = now() WHERE mint = $1 AND asset = $2 AND epoch_id = $3", [mint, asset, d.epochId, d.amount]);
+        } else if (e.eventName === "RewardsEpochPosted" || e.eventName === "DevEpochPosted") {
           await c.query(
-            `UPDATE reward_epochs SET posted_at = COALESCE(posted_at, $3), claim_start = to_timestamp($4), expires_at = to_timestamp($5), post_signature = COALESCE(post_signature, $6), updated_at = now()
-             WHERE mint = $1 AND epoch_id = $2 AND merkle_root = $7`,
-            [mint, d.epochId, ts(e.blockTime), d.claimStart, d.expiresAt, e.signature, d.merkleRoot],
+            `UPDATE reward_epochs SET posted_at = COALESCE(posted_at, $4), claim_start = to_timestamp($5), expires_at = to_timestamp($6), post_signature = COALESCE(post_signature, $7), updated_at = now()
+             WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND merkle_root = $8`,
+            [mint, asset, d.epochId, ts(e.blockTime), d.claimStart, d.expiresAt, e.signature, d.merkleRoot],
           );
-        } else if (e.eventName === "RewardsEpochExpired" || e.eventName === "RewardsEpochCancelled") {
-          await c.query("UPDATE reward_epochs SET status = $3, closed_signature = $4, updated_at = now() WHERE mint = $1 AND epoch_id = $2 AND status IN ('pending', 'posted')", [mint, d.epochId, e.eventName === "RewardsEpochExpired" ? "expired" : "cancelled", e.signature]);
+        } else if (["RewardsEpochExpired", "RewardsEpochCancelled", "DevEpochExpired", "DevEpochCancelled"].includes(e.eventName)) {
+          await c.query("UPDATE reward_epochs SET status = $4, closed_signature = $5, updated_at = now() WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND status IN ('pending', 'posted')", [mint, asset, d.epochId, e.eventName.endsWith("Expired") ? "expired" : "cancelled", e.signature]);
+        } else if (e.eventName === "TeamMemberPaid") {
+          await c.query("UPDATE team_members SET total_paid = total_paid + $4, updated_at = now() WHERE mint = $1 AND idx = $2 AND wallet = $3", [mint, d.index, d.wallet, d.amount]);
+        } else if (e.eventName === "MilestoneFired") {
+          await c.query("UPDATE milestones SET fire_signature = $3, reserve_released = $4, dev_tokens_released = $5, updated_at = now() WHERE mint = $1 AND idx = $2", [mint, d.index, e.signature, d.reserveReleased, d.devTokensReleased]);
         }
       }
       await c.query("UPDATE coins SET last_indexed_signature = $2, last_indexed_slot = $3, updated_at = now() WHERE mint = $1", [mint, cursor.signature, cursor.slot]);
@@ -205,19 +359,20 @@ export class PgRepo implements Repo {
     return new Map(r.rows.map((x) => [x.holder as string, BigInt(x.lamports)]));
   }
 
-  async listOpenEpochs(mint: string): Promise<EpochRow[]> {
+  async listOpenEpochs(mint: string, asset?: EpochAsset): Promise<EpochRow[]> {
     const r = await this.pool.query(
-      `SELECT mint, epoch_id::text AS epoch_id, epoch_address, merkle_root, total_lamports::text AS total_lamports, num_leaves, claim_window_secs::text AS claim_window_secs,
-              snapshot_slot::text AS snapshot_slot, status, post_signature, claim_start, expires_at, created_at
-       FROM reward_epochs WHERE mint = $1 AND status IN ('pending', 'posted') ORDER BY epoch_id`,
-      [mint],
+      `SELECT mint, asset, epoch_id::text AS epoch_id, epoch_address, merkle_root, total_lamports::text AS total_lamports, num_leaves, claim_window_secs::text AS claim_window_secs,
+              snapshot_slot::text AS snapshot_slot, status, post_signature, claim_start, expires_at, created_at, commitment, weighting, min_leaf_amount::text AS min_leaf_amount, milestone_idx
+       FROM reward_epochs WHERE mint = $1 AND status IN ('pending', 'posted') AND ($2::int IS NULL OR asset = $2) ORDER BY asset, epoch_id`,
+      [mint, asset ?? null],
     );
     return r.rows.map((x) => ({
       mint: x.mint,
+      asset: x.asset as EpochAsset,
       epochId: BigInt(x.epoch_id),
       epochAddress: x.epoch_address,
       merkleRoot: x.merkle_root,
-      totalLamports: BigInt(x.total_lamports),
+      totalAmount: BigInt(x.total_lamports),
       numLeaves: x.num_leaves,
       claimWindowSecs: Number(x.claim_window_secs),
       snapshotSlot: Number(x.snapshot_slot),
@@ -226,76 +381,159 @@ export class PgRepo implements Repo {
       claimStart: unix(x.claim_start),
       expiresAt: unix(x.expires_at),
       createdAt: unix(x.created_at) ?? 0,
+      commitment: x.commitment,
+      weighting: x.weighting,
+      minLeafAmount: x.min_leaf_amount === null ? null : BigInt(x.min_leaf_amount),
+      milestoneIdx: x.milestone_idx,
     }));
   }
 
-  async createPendingEpoch(e: Omit<EpochRow, "status" | "postSignature" | "claimStart" | "expiresAt" | "createdAt">, claims: ClaimRow[], accrualsAfter: Map<string, bigint>): Promise<void> {
+  async createPendingEpoch(e: NewEpoch, claims: ClaimRow[], accrualsAfter: Map<string, bigint> | null, file: { commitment: string; body: string } | null): Promise<void> {
     await this.tx(async (c) => {
+      const id = s(e.epochId);
       // a previous attempt for this id that never landed makes room for this one
-      await c.query("DELETE FROM reward_epochs WHERE mint = $1 AND epoch_id = $2 AND status = 'abandoned'", [e.mint, s(e.epochId)]);
+      await c.query("DELETE FROM reward_epochs WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND status = 'abandoned'", [e.mint, e.asset, id]);
       await c.query(
-        `INSERT INTO reward_epochs (mint, epoch_id, epoch_address, merkle_root, total_lamports, num_leaves, claim_window_secs, snapshot_slot, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending')`,
-        [e.mint, s(e.epochId), e.epochAddress, e.merkleRoot, s(e.totalLamports), e.numLeaves, e.claimWindowSecs, e.snapshotSlot],
+        `INSERT INTO reward_epochs (mint, asset, epoch_id, epoch_address, merkle_root, total_lamports, num_leaves, claim_window_secs, snapshot_slot, status, commitment, weighting, min_leaf_amount, milestone_idx)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12,$13)`,
+        [e.mint, e.asset, id, e.epochAddress, e.merkleRoot, s(e.totalAmount), e.numLeaves, e.claimWindowSecs, e.snapshotSlot, e.commitment, e.weighting, sn(e.minLeafAmount), e.milestoneIdx],
       );
       for (let i = 0; i < claims.length; i += 2000) {
-        const chunk = claims.slice(i, i + 2000).map((x) => ({ leaf_index: x.leafIndex, holder: x.holder, amount: s(x.amount), proof: x.proof }));
+        const chunk = claims.slice(i, i + 2000).map((x) => ({ leaf_index: x.leafIndex, holder: x.holder, amount: s(x.amount), proof: x.proof, weight: sn(x.weight), avg: sn(x.avgBalance), floor: sn(x.floorBalance) }));
         await c.query(
-          `INSERT INTO reward_claims (mint, epoch_id, leaf_index, holder, amount_lamports, proof)
-           SELECT $1, $2, x.leaf_index, x.holder, x.amount::numeric, x.proof FROM jsonb_to_recordset($3::jsonb) AS x(leaf_index int, holder text, amount text, proof text[])`,
-          [e.mint, s(e.epochId), JSON.stringify(chunk)],
+          `INSERT INTO reward_claims (mint, asset, epoch_id, leaf_index, holder, amount_lamports, proof, weight, avg_balance, floor_balance)
+           SELECT $1, $2, $3, x.leaf_index, x.holder, x.amount::numeric, x.proof, x.weight::numeric, x.avg::numeric, x.floor::numeric
+           FROM jsonb_to_recordset($4::jsonb) AS x(leaf_index int, holder text, amount text, proof text[], weight text, avg text, floor text)`,
+          [e.mint, e.asset, id, JSON.stringify(chunk)],
         );
       }
-      // stage: every current accrual becomes 0 unless the plan keeps it
-      await c.query("UPDATE reward_accruals SET staged_lamports = 0, staged_epoch_id = $2, updated_at = now() WHERE mint = $1", [e.mint, s(e.epochId)]);
-      const entries = [...accrualsAfter.entries()];
-      for (let i = 0; i < entries.length; i += 5000) {
-        const chunk = entries.slice(i, i + 5000);
-        await c.query(
-          `INSERT INTO reward_accruals (mint, holder, lamports, staged_lamports, staged_epoch_id)
-           SELECT $1, h, 0, a::numeric, $2 FROM unnest($3::text[], $4::text[]) AS t(h, a)
-           ON CONFLICT (mint, holder) DO UPDATE SET staged_lamports = EXCLUDED.staged_lamports, staged_epoch_id = EXCLUDED.staged_epoch_id, updated_at = now()`,
-          [e.mint, s(e.epochId), chunk.map((x) => x[0]), chunk.map((x) => s(x[1]))],
-        );
+      if (file) {
+        await c.query("INSERT INTO epoch_files (mint, asset, epoch_id, commitment, body) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (mint, asset, epoch_id) DO UPDATE SET commitment = EXCLUDED.commitment, body = EXCLUDED.body, created_at = now()", [e.mint, e.asset, id, file.commitment, file.body]);
+      }
+      if (accrualsAfter && e.asset === 0) {
+        // stage: every current accrual becomes 0 unless the plan keeps it
+        await c.query("UPDATE reward_accruals SET staged_lamports = 0, staged_epoch_id = $2, updated_at = now() WHERE mint = $1", [e.mint, id]);
+        const entries = [...accrualsAfter.entries()];
+        for (let i = 0; i < entries.length; i += 5000) {
+          const chunk = entries.slice(i, i + 5000);
+          await c.query(
+            `INSERT INTO reward_accruals (mint, holder, lamports, staged_lamports, staged_epoch_id)
+             SELECT $1, h, 0, a::numeric, $2 FROM unnest($3::text[], $4::text[]) AS t(h, a)
+             ON CONFLICT (mint, holder) DO UPDATE SET staged_lamports = EXCLUDED.staged_lamports, staged_epoch_id = EXCLUDED.staged_epoch_id, updated_at = now()`,
+            [e.mint, id, chunk.map((x) => x[0]), chunk.map((x) => s(x[1]))],
+          );
+        }
       }
     });
   }
 
-  async confirmEpoch(mint: string, epochId: bigint, info: { signature: string | null; postedAt: number; claimStart: number; expiresAt: number }): Promise<void> {
+  async confirmEpoch(mint: string, asset: EpochAsset, epochId: bigint, info: { signature: string | null; postedAt: number; claimStart: number; expiresAt: number }): Promise<void> {
     await this.tx(async (c) => {
+      const id = s(epochId);
       const r = await c.query(
-        `UPDATE reward_epochs SET status = 'posted', post_signature = COALESCE($3, post_signature), posted_at = $4, claim_start = $5, expires_at = $6, updated_at = now()
-         WHERE mint = $1 AND epoch_id = $2 AND status = 'pending'`,
-        [mint, s(epochId), info.signature, ts(info.postedAt), ts(info.claimStart), ts(info.expiresAt)],
+        `UPDATE reward_epochs SET status = 'posted', post_signature = COALESCE($4, post_signature), posted_at = $5, claim_start = $6, expires_at = $7, updated_at = now()
+         WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND status = 'pending'`,
+        [mint, asset, id, info.signature, ts(info.postedAt), ts(info.claimStart), ts(info.expiresAt)],
       );
       if ((r.rowCount ?? 0) === 0) return;
-      await c.query("UPDATE reward_accruals SET lamports = staged_lamports, staged_lamports = NULL, staged_epoch_id = NULL, updated_at = now() WHERE mint = $1 AND staged_epoch_id = $2", [mint, s(epochId)]);
+      if (asset !== 0) return;
+      await c.query("UPDATE reward_accruals SET lamports = staged_lamports, staged_lamports = NULL, staged_epoch_id = NULL, updated_at = now() WHERE mint = $1 AND staged_epoch_id = $2", [mint, id]);
       await c.query("DELETE FROM reward_accruals WHERE mint = $1 AND lamports = 0 AND staged_epoch_id IS NULL", [mint]);
+      // the sampling periods whose samples were this epoch's window are used up
+      const f = await c.query("SELECT body FROM epoch_files WHERE mint = $1 AND asset = 0 AND epoch_id = $2", [mint, id]);
+      if (f.rows[0]) {
+        const window: string[] = JSON.parse(f.rows[0].body).window ?? [];
+        const idxs = [...new Set(window.map((w) => /^p(\d+)-/.exec(w)?.[1]).filter((x): x is string => !!x))];
+        if (idxs.length) await c.query("UPDATE sample_periods SET fee_epoch_id = $2, updated_at = now() WHERE mint = $1 AND idx = ANY($3::bigint[]) AND fee_epoch_id IS NULL", [mint, id, idxs]);
+      }
     });
   }
 
-  async abandonEpoch(mint: string, epochId: bigint): Promise<void> {
+  async abandonEpoch(mint: string, asset: EpochAsset, epochId: bigint): Promise<void> {
     await this.tx(async (c) => {
-      const r = await c.query("UPDATE reward_epochs SET status = 'abandoned', updated_at = now() WHERE mint = $1 AND epoch_id = $2 AND status = 'pending'", [mint, s(epochId)]);
+      const id = s(epochId);
+      const r = await c.query("UPDATE reward_epochs SET status = 'abandoned', updated_at = now() WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND status = 'pending'", [mint, asset, id]);
       if ((r.rowCount ?? 0) === 0) return;
-      await c.query("DELETE FROM reward_claims WHERE mint = $1 AND epoch_id = $2", [mint, s(epochId)]);
-      await c.query("UPDATE reward_accruals SET staged_lamports = NULL, staged_epoch_id = NULL, updated_at = now() WHERE mint = $1 AND staged_epoch_id = $2", [mint, s(epochId)]);
+      await c.query("DELETE FROM reward_claims WHERE mint = $1 AND asset = $2 AND epoch_id = $3", [mint, asset, id]);
+      await c.query("DELETE FROM epoch_files WHERE mint = $1 AND asset = $2 AND epoch_id = $3", [mint, asset, id]);
+      if (asset !== 0) return;
+      await c.query("UPDATE reward_accruals SET staged_lamports = NULL, staged_epoch_id = NULL, updated_at = now() WHERE mint = $1 AND staged_epoch_id = $2", [mint, id]);
       await c.query("DELETE FROM reward_accruals WHERE mint = $1 AND lamports = 0 AND staged_epoch_id IS NULL", [mint]);
     });
   }
 
-  async closeEpoch(mint: string, epochId: bigint, status: "cancelled" | "expired", signature: string | null): Promise<void> {
-    await this.pool.query("UPDATE reward_epochs SET status = $3, closed_signature = COALESCE($4, closed_signature), updated_at = now() WHERE mint = $1 AND epoch_id = $2 AND status = 'posted'", [mint, s(epochId), status, signature]);
+  async closeEpoch(mint: string, asset: EpochAsset, epochId: bigint, status: "cancelled" | "expired", signature: string | null): Promise<void> {
+    await this.pool.query("UPDATE reward_epochs SET status = $4, closed_signature = COALESCE($5, closed_signature), updated_at = now() WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND status = 'posted'", [mint, asset, s(epochId), status, signature]);
   }
 
-  async listUnclaimed(mint: string, epochId: bigint, limit: number): Promise<ClaimRow[]> {
-    const r = await this.pool.query("SELECT leaf_index, holder, amount_lamports::text AS amount, proof FROM reward_claims WHERE mint = $1 AND epoch_id = $2 AND NOT claimed ORDER BY leaf_index LIMIT $3", [mint, s(epochId), limit]);
+  async listUnclaimed(mint: string, asset: EpochAsset, epochId: bigint, limit: number): Promise<ClaimRow[]> {
+    const r = await this.pool.query("SELECT leaf_index, holder, amount_lamports::text AS amount, proof FROM reward_claims WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND NOT claimed ORDER BY leaf_index LIMIT $4", [mint, asset, s(epochId), limit]);
     return r.rows.map((x) => ({ leafIndex: x.leaf_index, holder: x.holder, amount: BigInt(x.amount), proof: x.proof }));
   }
 
-  async markClaimed(mint: string, epochId: bigint, leafIndexes: number[]): Promise<void> {
+  async markClaimed(mint: string, asset: EpochAsset, epochId: bigint, leafIndexes: number[]): Promise<void> {
     if (leafIndexes.length === 0) return;
-    await this.pool.query("UPDATE reward_claims SET claimed = TRUE WHERE mint = $1 AND epoch_id = $2 AND leaf_index = ANY($3::int[]) AND NOT claimed", [mint, s(epochId), leafIndexes]);
+    await this.pool.query("UPDATE reward_claims SET claimed = TRUE WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND leaf_index = ANY($4::int[]) AND NOT claimed", [mint, asset, s(epochId), leafIndexes]);
+  }
+
+  async getEpochFile(mint: string, asset: EpochAsset, epochId: bigint): Promise<{ commitment: string; body: string } | null> {
+    const r = await this.pool.query("SELECT commitment, body FROM epoch_files WHERE mint = $1 AND asset = $2 AND epoch_id = $3", [mint, asset, s(epochId)]);
+    return r.rows[0] ? { commitment: r.rows[0].commitment, body: r.rows[0].body } : null;
+  }
+
+  async upsertSamplePeriod(p: Omit<SamplePeriodRow, "feeEpochId"> & { commitSignature?: string | null; closeSignature?: string | null }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO sample_periods (mint, idx, commitment, start_slot, period_slots, status, seed, commit_signature, close_signature) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (mint, idx) DO UPDATE SET status = EXCLUDED.status, seed = COALESCE(EXCLUDED.seed, sample_periods.seed), start_slot = EXCLUDED.start_slot, period_slots = EXCLUDED.period_slots,
+         commit_signature = COALESCE(EXCLUDED.commit_signature, sample_periods.commit_signature), close_signature = COALESCE(EXCLUDED.close_signature, sample_periods.close_signature), updated_at = now()`,
+      [p.mint, s(p.idx), p.commitment, s(p.startSlot), s(p.periodSlots), p.status, p.seed, p.commitSignature ?? null, p.closeSignature ?? null],
+    );
+  }
+
+  async listSamplePeriods(mint: string): Promise<SamplePeriodRow[]> {
+    const r = await this.pool.query("SELECT mint, idx::text AS idx, commitment, start_slot::text AS start_slot, period_slots::text AS period_slots, status, seed, fee_epoch_id::text AS fee_epoch_id FROM sample_periods WHERE mint = $1 ORDER BY idx", [mint]);
+    return r.rows.map((x) => ({ mint: x.mint, idx: BigInt(x.idx), commitment: x.commitment, startSlot: BigInt(x.start_slot), periodSlots: BigInt(x.period_slots), status: x.status, seed: x.seed, feeEpochId: x.fee_epoch_id === null ? null : BigInt(x.fee_epoch_id) }));
+  }
+
+  async insertSample(x: SampleRow, body: Uint8Array): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO samples (mint, id, period_idx, i, target_slot, actual_slot, taken_at, late, wallets, root, body) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (mint, id) DO NOTHING`,
+      [x.mint, x.id, sn(x.periodIdx), x.i, s(x.targetSlot), s(x.actualSlot), ts(x.takenAt), x.late, x.wallets, x.root, Buffer.from(body)],
+    );
+  }
+
+  async listSamples(mint: string): Promise<SampleRow[]> {
+    const r = await this.pool.query("SELECT mint, id, period_idx::text AS period_idx, i, target_slot::text AS target_slot, actual_slot::text AS actual_slot, taken_at, late, wallets, root FROM samples WHERE mint = $1 ORDER BY actual_slot, id", [mint]);
+    return r.rows.map((x) => ({ mint: x.mint, id: x.id, periodIdx: x.period_idx === null ? null : BigInt(x.period_idx), i: x.i, targetSlot: BigInt(x.target_slot), actualSlot: BigInt(x.actual_slot), takenAt: unix(x.taken_at) ?? 0, late: x.late, wallets: x.wallets, root: x.root }));
+  }
+
+  async getSampleBody(mint: string, id: string): Promise<Uint8Array | null> {
+    const r = await this.pool.query("SELECT body FROM samples WHERE mint = $1 AND id = $2", [mint, id]);
+    return r.rows[0] ? Uint8Array.from(r.rows[0].body as Buffer) : null;
+  }
+
+  async getTradeCursor(mint: string, venue: "curve" | "pool"): Promise<string | null> {
+    const r = await this.pool.query("SELECT last_signature FROM trade_cursors WHERE mint = $1 AND venue = $2", [mint, venue]);
+    return r.rows[0]?.last_signature ?? null;
+  }
+
+  async insertTrades(mint: string, venue: "curve" | "pool", trades: TradeRecord[], inbox: string, cursor: { signature: string; slot: number }): Promise<number> {
+    return this.tx(async (c) => {
+      let inserted = 0;
+      for (const t of trades) {
+        const r = await c.query(
+          `INSERT INTO trades (mint, signature, event_index, slot, block_time, venue, side, trader, token_amount, quote_amount, price, market_cap_after, fee_protocol, fee_creator, fee_lp, is_vault)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (signature, event_index) DO NOTHING`,
+          [mint, t.signature, t.eventIndex, t.slot, ts(t.blockTime ?? Math.floor(Date.now() / 1000)), t.venue, t.side, t.trader?.toBase58() ?? null, s(t.tokenAmount), s(t.quoteAmount), tradePrice(t), s(t.marketCapAfter), s(t.feeProtocol), s(t.feeCreator), s(t.feeLp), t.trader?.toBase58() === inbox],
+        );
+        inserted += r.rowCount ?? 0;
+      }
+      await c.query(
+        "INSERT INTO trade_cursors (mint, venue, last_signature, last_slot) VALUES ($1,$2,$3,$4) ON CONFLICT (mint, venue) DO UPDATE SET last_signature = EXCLUDED.last_signature, last_slot = EXCLUDED.last_slot, updated_at = now()",
+        [mint, venue, cursor.signature, cursor.slot],
+      );
+      return inserted;
+    });
   }
 
   async recordRun(r: RunRecord): Promise<void> {
@@ -315,17 +553,26 @@ export class DryRepo implements Repo {
     await this.inner?.ping();
   };
   upsertCoin = async () => {};
+  upsertMilestones = async () => {};
   setCoinMetadata = async () => {};
   listCoins = async () => (this.inner ? this.inner.listCoins() : []);
   indexBatch = async () => 0;
   getAccruals = async (mint: string) => (this.inner ? this.inner.getAccruals(mint) : new Map<string, bigint>());
-  listOpenEpochs = async (mint: string) => (this.inner ? this.inner.listOpenEpochs(mint) : []);
+  listOpenEpochs = async (mint: string, asset?: EpochAsset) => (this.inner ? this.inner.listOpenEpochs(mint, asset) : []);
   createPendingEpoch = async () => {};
   confirmEpoch = async () => {};
   abandonEpoch = async () => {};
   closeEpoch = async () => {};
-  listUnclaimed = async (mint: string, epochId: bigint, limit: number) => (this.inner ? this.inner.listUnclaimed(mint, epochId, limit) : []);
+  listUnclaimed = async (mint: string, asset: EpochAsset, epochId: bigint, limit: number) => (this.inner ? this.inner.listUnclaimed(mint, asset, epochId, limit) : []);
   markClaimed = async () => {};
+  getEpochFile = async (mint: string, asset: EpochAsset, epochId: bigint) => (this.inner ? this.inner.getEpochFile(mint, asset, epochId) : null);
+  upsertSamplePeriod = async () => {};
+  listSamplePeriods = async (mint: string) => (this.inner ? this.inner.listSamplePeriods(mint) : []);
+  insertSample = async () => {};
+  listSamples = async (mint: string) => (this.inner ? this.inner.listSamples(mint) : []);
+  getSampleBody = async (mint: string, id: string) => (this.inner ? this.inner.getSampleBody(mint, id) : null);
+  getTradeCursor = async (mint: string, venue: "curve" | "pool") => (this.inner ? this.inner.getTradeCursor(mint, venue) : null);
+  insertTrades = async () => 0;
   recordRun = async () => {};
   close = async () => {
     await this.inner?.close();

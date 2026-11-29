@@ -1,0 +1,112 @@
+/* The one-page shell: a cream frame holding the rail, one panel card and the status line. Tokens only.
+   With scripts on (html.js) the frame is exactly one screen and the page never scrolls; one panel shows.
+   With scripts off, or if the app never starts, every panel shows, stacked, and the page scrolls like any page. */
+
+.shell { display: grid; grid-template: "stage" minmax(0, 1fr) "status" auto "rail" auto / minmax(0, 1fr); gap: var(--frame-gap); min-height: 100dvh; padding: max(var(--frame-gap), env(safe-area-inset-top)) max(var(--frame-gap), env(safe-area-inset-right)) max(var(--frame-gap), env(safe-area-inset-bottom)) max(var(--frame-gap), env(safe-area-inset-left)); background: var(--cream); color: var(--deep); }
+:global(html.js) .shell { height: 100dvh; }
+:global(html.js):has(.shell), :global(html.js):has(.shell) :global(body) { overflow: hidden; overscroll-behavior: none; }
+
+/* Placed by name only inside the shell: the status line is also used on other pages. */
+.shell > .stage { grid-area: stage; }
+.shell > .rail { grid-area: rail; }
+.shell > .status { grid-area: status; justify-content: center; }
+
+/* ---- The stage: every panel sits in the same cell. ---- */
+.stage { display: grid; gap: var(--frame-gap); min-width: 0; min-height: 0; }
+.panel { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: min(40rem, 88dvh); border-radius: var(--radius-panel); overflow: clip; outline-offset: -0.5rem; }
+.panel:focus-visible { border-radius: var(--radius-panel); }
+:global(html.js) .panel { grid-area: 1 / 1; min-height: 0; display: none; }
+:global(html.js[data-panel="top"]) .panel[data-panel-id="top"],
+:global(html.js[data-panel="launch"]) .panel[data-panel-id="launch"],
+:global(html.js[data-panel="how"]) .panel[data-panel-id="how"],
+:global(html.js[data-panel="questions"]) .panel[data-panel-id="questions"] { display: grid; z-index: 1; }
+/* The panel being left stays under the new one while it fades. */
+:global(html.js) .panel[data-leaving] { display: grid; z-index: 0; pointer-events: none; animation: panel-out var(--t-panel-out) ease forwards; }
+
+.panelDecor { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.panelScroll { position: relative; z-index: 1; min-width: 0; min-height: 0; }
+:global(html.js) .panelScroll { overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 45%, transparent) transparent; }
+.panelBody { display: grid; min-width: 0; min-height: 100%; padding: var(--panel-pad); }
+.panelTitle:focus-visible { outline: none; }
+
+/* A chosen panel rises in over the one before it. Never on the first paint: only after a switch (data-switched). */
+@keyframes panel-in { from { opacity: 0; transform: translateY(var(--rise)) scale(0.985); } }
+@keyframes panel-out { to { opacity: 0; } }
+@keyframes panel-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* 380ms, over 300ms on purpose: a whole panel arriving (panels: 400ms cap). */
+  :global(html.js[data-switched][data-panel="top"]) .panel[data-panel-id="top"],
+  :global(html.js[data-switched][data-panel="launch"]) .panel[data-panel-id="launch"],
+  :global(html.js[data-switched][data-panel="how"]) .panel[data-panel-id="how"],
+  :global(html.js[data-switched][data-panel="questions"]) .panel[data-panel-id="questions"] { animation: panel-in var(--t-panel) var(--ease-out) backwards; transform-origin: 50% 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global(html.js[data-switched]) .panel { animation: panel-fade var(--t-fade) ease backwards; }
+  :global(html.js) .panel[data-leaving] { display: none; }
+}
+
+/* ---- The rail: a bottom tab bar on small screens, a left rail from 1024px. It never covers content. ---- */
+.rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.railMark, .railFoot { display: none; }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
+.tab { position: relative; display: grid; justify-items: center; align-content: center; gap: 0.125rem; min-height: var(--tabbar-h); padding: var(--space-1) 0; border-radius: var(--radius-tile); color: var(--deep); text-decoration: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tab:focus-visible { border-radius: var(--radius-tile); outline-offset: -3px; }
+.tabIcon { display: grid; place-items: center; width: 3.5rem; height: 2.125rem; border-radius: var(--radius-round); border: var(--stroke) solid transparent; transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-hover) ease, border-color var(--t-hover) ease; }
+.tabIcon svg { width: 1.5rem; height: 1.5rem; }
+.tabLabel { font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.tab[data-tab="top"] { --tab-fill: var(--green); }
+.tab[data-tab="launch"] { --tab-fill: var(--butter); }
+.tab[data-tab="how"] { --tab-fill: var(--peach); }
+.tab[data-tab="questions"] { --tab-fill: var(--blush); }
+.tab[aria-current] .tabIcon { background: var(--tab-fill); border-color: var(--outline); }
+@media (hover: hover) and (pointer: fine) { .tab:not([aria-current]):hover .tabIcon { background: var(--mint-soft); } }
+@keyframes tab-land { 0% { transform: scale(0.82); } }
+@media (prefers-reduced-motion: no-preference) {
+  .tab:active .tabIcon { transform: scale(var(--press)); transition-duration: var(--t-press), var(--t-hover), var(--t-hover); transition-timing-function: var(--ease-out), ease, ease; }
+  /* The chosen tab lands with a small bounce: the owner asked for it. One-off feedback, 320ms. */
+  :global(html[data-switched]) .tab[aria-current] .tabIcon { animation: tab-land var(--t-spring) var(--ease-spring); }
+}
+@media (prefers-reduced-motion: reduce) { .tabIcon { transition: background-color var(--t-hover) ease, border-color var(--t-hover) ease; } }
+
+/* ---- The status line: two facts, always on screen, in a calm second voice. ---- */
+.status { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: var(--status-h); max-width: none; margin: 0; color: var(--muted-light); font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.statusDot { flex: none; width: 0.625rem; height: 0.625rem; border-radius: var(--radius-round); background: var(--green); border: 1.5px solid var(--outline); }
+.statusSep { flex: none; width: 0.25rem; height: 0.25rem; border-radius: var(--radius-round); background: currentColor; }
+
+/* ---- The closer's content, small. ---- */
+.credit { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); row-gap: var(--space-1); color: var(--muted); font-size: var(--step-small); line-height: 1.3; }
+.creditName { color: var(--ink); font-family: var(--font-display); font-weight: 700; font-size: var(--step-body); letter-spacing: -0.02em; line-height: 1; }
+.credit[data-compact] { display: grid; justify-items: center; text-align: center; row-gap: var(--space-1); }
+.credit[data-compact] .creditName { font-size: var(--step-small); letter-spacing: -0.01em; line-height: 1.05; }
+
+@media (min-width: 64rem) {
+  .shell { grid-template: "rail stage" minmax(0, 1fr) "rail status" auto / var(--rail-w) minmax(0, 1fr); }
+  .rail { align-items: center; gap: var(--space-4); padding-block: var(--space-2); }
+  .railMark { display: block; }
+  .railFoot { display: block; margin-top: auto; padding-inline: var(--space-1); }
+  .tabs { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); width: 100%; }
+  .tab { min-height: 4.25rem; }
+  .shell > .status { justify-content: flex-start; padding-inline-start: calc(var(--radius-panel) * 0.5); }
+  /* Scripts off: the rail follows the page down. */
+  :global(html:not(.js)) .rail { position: sticky; top: var(--frame-gap); align-self: start; max-height: calc(100dvh - 2 * var(--frame-gap)); }
+}
+@media (max-width: 63.999rem) {
+  :global(html:not(.js)) .rail { position: sticky; bottom: 0; z-index: 3; background: var(--cream); }
+}
+
+/* ---- The safety net. A screen too short for one fixed screen (a landscape phone, heavy zoom) scrolls as a page
+   instead: nothing is clipped, the tab bar stays reachable at the bottom. ---- */
+@media (max-height: 26rem) {
+  :global(html.js):has(.shell), :global(html.js):has(.shell) :global(body) { overflow: visible; overscroll-behavior: auto; }
+  :global(html.js) .shell { height: auto; }
+  :global(html.js) .panel { min-height: calc(100dvh - var(--tabbar-h) - var(--status-h) - 4 * var(--frame-gap)); }
+  :global(html.js) .panelScroll { overflow: visible; }
+  .rail { position: sticky; bottom: 0; z-index: 3; background: var(--cream); }
+  .tab { min-height: var(--target); grid-auto-flow: column; justify-content: center; gap: var(--space-2); }
+  .tabIcon { width: 2.5rem; height: 1.75rem; }
+}
+@media (max-height: 26rem) and (min-width: 64rem) {
+  .rail { position: sticky; top: var(--frame-gap); bottom: auto; align-self: start; }
+  .tab { grid-auto-flow: row; }
+  .railMark, .railFoot { display: none; }
+}

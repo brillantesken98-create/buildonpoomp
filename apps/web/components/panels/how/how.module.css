@@ -1,0 +1,117 @@
+/* How it works: one picture, one caption, one row of controls. Tokens only (app/globals.css).
+   Without scripts it is a plain list of four pictures with captions. With scripts the four beats lie in one grid
+   cell and one shows; the panel, the story, the list and each beat share one grid through subgrid, so the picture
+   can stand beside the words on wide screens and above them on narrow ones without a second copy of anything. */
+
+.how { align-content: start; gap: var(--space-4) var(--space-6); }
+.intro { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.lede { max-width: 30ch; }
+.note { display: none; }
+
+.story { display: grid; gap: var(--space-4); min-width: 0; }
+.beats { display: grid; gap: var(--space-6); margin: 0; }
+.beat { display: grid; gap: var(--space-3); min-width: 0; }
+
+/* ---- The picture frame: a soft cream card, the same box for the still pictures and the live one. ---- */
+.frame { position: relative; width: 100%; aspect-ratio: 736 / 504; border-radius: var(--radius-tile); background: var(--tile); overflow: hidden; }
+.art { display: block; width: 100%; height: 100%; }
+.live { display: none; }
+.stickers { display: none; }
+
+/* The example figure on the picture. Real text, so it stays readable at any size of picture. */
+.supply { position: absolute; top: 5%; right: 4%; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); border-radius: var(--radius-round); background: var(--mint-pale); color: var(--deep); font-size: var(--step-small); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.supplyTag { padding: 0.2em 0.7em; border-radius: var(--radius-round); background: var(--butter); border: 1.5px solid var(--outline); }
+.supplyNumber { min-width: 11ch; text-align: end; }
+
+.caption { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.captionTitle { margin: 0; }
+.intro { padding-top: var(--space-2); }
+.captionBody { max-width: 46ch; }
+.captionBody :global(span[data-tone]) { margin-block: 0.15em; }
+
+/* ---- Controls ---- */
+.controls { display: none; align-items: center; gap: var(--space-2); min-width: 0; }
+.dots { display: flex; margin: 0; }
+.dot { position: relative; display: grid; place-items: center; width: var(--target); height: var(--target); border-radius: var(--radius-round); }
+.dot::before { content: ""; width: 0.875rem; height: 0.875rem; border-radius: var(--radius-round); background: var(--tile); border: var(--stroke) solid var(--outline); transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-hover) ease; }
+.dot[aria-current]::before { background: var(--ink); transform: scale(1.35); }
+.dot:focus-visible { border-radius: var(--radius-round); outline-offset: -4px; }
+@media (hover: hover) and (pointer: fine) { .dot:not([aria-current]):hover::before { background: var(--butter); } }
+@media (prefers-reduced-motion: reduce) { .dot::before { transition: background-color var(--t-hover) ease; } }
+.cta { display: none; margin-inline-start: var(--space-3); }
+
+/* ================= Scripts on: one screen, one beat at a time. ================= */
+:global(html.js) .how { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+:global(html.js) .intro { grid-column: 1; grid-row: 1; }
+:global(html.js) .story,
+:global(html.js) .beats,
+:global(html.js) .beat { grid-column: 1 / -1; grid-row: 1 / -1; grid-template-columns: subgrid; grid-template-rows: subgrid; gap: inherit; pointer-events: none; }
+:global(html.js) .frame,
+:global(html.js) .stickers { grid-column: 1; grid-row: 2; align-self: center; justify-self: center; max-width: calc((100dvh - 27rem) * 736 / 504); min-width: min(100%, 15rem); }
+:global(html.js) .caption { grid-column: 1; grid-row: 3; pointer-events: auto; }
+:global(html.js) .controls { display: flex; grid-column: 1; grid-row: 4; justify-content: space-between; pointer-events: auto; }
+
+/* A state the visitor changes: the beats swap with a short fade, also under reduced motion. */
+:global(html.js) .beat { visibility: hidden; opacity: 0; transition: opacity var(--t-fade) ease, visibility 0s linear var(--t-fade); }
+:global(html.js) .beat[data-on] { visibility: visible; opacity: 1; transition-delay: 0s; }
+
+/* The live picture takes the place of the still ones. */
+:global(html.js) .story[data-live] .live { display: block; }
+:global(html.js) .story[data-live] .pic { visibility: hidden; }
+
+/* Stickers on the frame's corners, like stickers on a laptop. */
+:global(html.js) .stickerB { display: none; }
+:global(html.js) .stickers { display: block; position: relative; width: 100%; aspect-ratio: 736 / 504; }
+.stickerA { position: absolute; left: -0.5rem; bottom: -0.625rem; }
+.stickerB { position: absolute; right: -0.625rem; top: 46%; }
+
+/* Phones: the picture cannot grow past the screen's width, so the spare height is shared out between the parts
+   instead of pooling above the pager. */
+@media (max-width: 39.999rem) {
+  :global(html.js) .how { grid-template-rows: auto auto auto auto; align-content: space-between; }
+}
+
+/* ---- Wide: words on the left, the picture on the right. ---- */
+@media (min-width: 64rem) {
+  :global(html.js) .how { grid-template-columns: minmax(0, 5fr) minmax(0, 9fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: var(--space-7); row-gap: var(--space-5); align-content: stretch; }
+  :global(html.js) .frame,
+  :global(html.js) .stickers { grid-column: 2; grid-row: 1 / -1; max-width: calc((100dvh - 11rem) * 736 / 504); }
+  :global(html.js) .caption { grid-column: 1; grid-row: 2; align-self: start; margin-top: var(--space-6); gap: var(--space-3); }
+  :global(html.js) .captionTitle { font-size: clamp(var(--step-lead), 0.5rem + 2vw, 2.5rem); }
+  :global(html.js) .captionBody { font-size: var(--step-lead); line-height: 1.35; max-width: 30ch; }
+  :global(html.js) .captionBody :global(span[data-tone]) { min-height: 2rem; padding-inline: var(--space-4); font-size: var(--step-body); }
+  .intro { padding-top: 0; }
+  :global(html.js) .controls { grid-column: 1; grid-row: 3; justify-content: flex-start; }
+  :global(html.js) .cta { display: inline-flex; }
+  :global(html.js) .stickerB { display: inline-grid; }
+  .supply { top: 4%; }
+}
+/* Poomp's own note, with an arrow that misses a little. Only where there is room for it. */
+@media (min-width: 64rem) and (min-height: 50rem) {
+  :global(html.js) .note { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-3); rotate: -3deg; max-width: none; }
+  .noteArrow { flex: none; width: 4.5rem; margin-bottom: -1.25rem; }
+}
+/* Tablet, upright: still stacked, with more air. */
+@media (min-width: 40rem) and (max-width: 63.999rem) {
+  :global(html.js) .how { row-gap: var(--space-5); }
+  :global(html.js) .frame,
+  :global(html.js) .stickers { max-width: calc((100dvh - 40rem) * 736 / 504); }
+  :global(html.js) .caption { justify-self: center; text-align: center; justify-items: center; }
+  :global(html.js) .captionBody { font-size: var(--step-lead); line-height: 1.35; max-width: 34ch; }
+  :global(html.js) .controls { justify-content: center; gap: var(--space-4); }
+}
+/* Browsers without subgrid: the plain stacked list, one beat showing. */
+@supports not (grid-template-rows: subgrid) {
+  :global(html.js) .how { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  :global(html.js) .story { display: grid; grid-column: 1; grid-row: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  :global(html.js) .beats { display: grid; grid-template: none; }
+  :global(html.js) .beat { display: grid; grid-area: 1 / 1; grid-template: none; }
+  :global(html.js) .frame, :global(html.js) .caption, :global(html.js) .controls { grid-column: auto; grid-row: auto; }
+  :global(html.js) .live, :global(html.js) .stickers { display: none; }
+  :global(html.js) .story[data-live] .pic { visibility: visible; }
+}
+
+/* Confetti stays off the words: none on small screens (the picture and stickers decorate there), and only around
+   the picture on wide ones. */
+.confetti.confetti { display: none; }
+@media (min-width: 64rem) { .confetti.confetti { display: block; left: 38%; } }

@@ -1,0 +1,45 @@
+/* /kit: the builders' reference sheet. An ordinary scrolling page on the cream ground. Tokens only. */
+.kit { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); max-width: 82rem; margin-inline: auto; padding: var(--space-6) var(--margin) var(--space-9); }
+.kit:focus-visible { outline: none; }
+.kit code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8125rem; }
+.top { display: grid; gap: var(--space-3); justify-items: start; }
+.block { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
+.sub { font-family: var(--font-text); font-weight: 600; font-size: var(--step-body); margin-top: var(--space-4); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; }
+.roomy { gap: var(--space-5); padding-block: var(--space-3); }
+.stack { display: grid; gap: var(--space-2); max-width: 36rem; }
+.swatches, .radii, .spaces, .poses, .icons, .props, .eases, .chips { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.swatches li, .radii li, .poses li, .icons li, .props li { display: grid; gap: var(--space-1); justify-items: start; }
+.swatch { width: 6.5rem; height: 3.5rem; border-radius: var(--radius-inner); background: var(--v); border: 1px solid color-mix(in srgb, var(--deep) 14%, transparent); }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--space-3); }
+.field { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-5); border-radius: var(--radius-tile); }
+.danger { color: var(--danger); font-weight: 600; }
+.mono { font-size: var(--step-lead); }
+.radius { width: 6.5rem; height: 4.5rem; background: var(--mint-soft); border-radius: var(--v); }
+.spaces { align-items: flex-end; }
+.spaces li { display: grid; gap: var(--space-1); justify-items: center; }
+.space { width: var(--v); height: var(--v); background: var(--green); border-radius: var(--radius-round); }
+.chips li { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); background: var(--mint-pale); }
+.eases { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+.eases li { display: grid; gap: var(--space-1); }
+.easeTrack { display: block; height: 1.5rem; border-radius: var(--radius-round); background: var(--mint-pale); }
+.easeDot { display: block; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-round); background: var(--deep); transition: transform var(--t-reveal) var(--v); }
+@media (hover: hover) and (pointer: fine) { .eases li:hover .easeDot { transform: translateX(9.5rem); } }
+@media (prefers-reduced-motion: reduce) { .easeDot { transition: none; } }
+.pose { width: 11rem; height: auto; flex: none; }
+.formRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-4); align-items: start; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-3); }
+.splits { display: grid; gap: var(--space-3); max-width: 30rem; }
+.tiny { display: block; width: 7rem; }
+.steps { max-width: 34rem; padding: var(--space-5); border-radius: var(--radius-tile); }
+.icons li { justify-items: center; min-width: 6.5rem; }
+.burstHome { position: relative; display: inline-flex; }
+.burstAt { position: absolute; left: 50%; top: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); }
+.card { position: relative; display: grid; place-items: center; min-height: 15rem; padding: var(--space-6); border-radius: var(--radius-panel); overflow: clip; text-align: center; }
+.card p { position: relative; }
+.arrow { width: 6rem; }
+.spark { width: 2.5rem; }
+.sceneCard { border-radius: var(--radius-panel); padding: var(--space-5) var(--space-5) 0; overflow: clip; }
+.scene { width: 100%; height: auto; }
+.prop { width: 9rem; height: 9rem; }

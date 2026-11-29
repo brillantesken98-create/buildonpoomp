@@ -1,0 +1,130 @@
+{
+ "ammGlobal": {
+  "boostAuthority": "HTVZVEQMBsNanubDPTs3CxDAEGNFQHJY8c1441iy2S5r",
+  "boostEnabled": true,
+  "disableFlags": 0,
+  "admin": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi"
+ },
+ "payer": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi",
+ "S4_custom_pair_admin_switches": {
+  "seed": "5799282620112",
+  "curveRate_configurableOn": {
+   "ok": true,
+   "creatorFeeBpsOfNet": 100,
+   "storedCreatorFeeBps": "100",
+   "view": {
+    "lp": 0,
+    "protocol": 95,
+    "creator": 30,
+    "cu": 3555
+   }
+  },
+  "switchOff": {
+   "ok": true
+  },
+  "globalAfterOff": {
+   "creatorFeeConfigurable": false
+  },
+  "curveRate_configurableOff": {
+   "ok": true,
+   "creatorFeeBpsOfNet": 30,
+   "storedCreatorFeeBps": "100",
+   "view": {
+    "lp": 0,
+    "protocol": 95,
+    "creator": 30,
+    "cu": 3555
+   }
+  },
+  "switchOn": {
+   "ok": true
+  },
+  "curveRate_backOn": {
+   "ok": true,
+   "creatorFeeBpsOfNet": 100,
+   "storedCreatorFeeBps": "100",
+   "view": {
+    "lp": 0,
+    "protocol": 95,
+    "creator": 30,
+    "cu": 3555
+   }
+  },
+  "removeQuoteControlMint": {
+   "ok": true
+  },
+  "afterDelist": {
+   "buy": {
+    "ok": true,
+    "creatorFeeBpsOfNet": 100,
+    "storedCreatorFeeBps": "100",
+    "view": {
+     "lp": 0,
+     "protocol": 95,
+     "creator": 30,
+     "cu": 3555
+    }
+   },
+   "sell": {
+    "ok": true
+   },
+   "vaultStyleCollect": {
+    "ok": true,
+    "inboxGain": "22620944692"
+   },
+   "newCoinOnDelistedQuote": "required step failed: create: Simulation failed. ",
+   "complete": true,
+   "migrate": {
+    "ok": true
+   },
+   "pool": {
+    "creatorFeeBps": "100",
+    "virtualQuote": "3399850465954",
+    "quoteVault": "16295281737493",
+    "effective": "19695132203447"
+   }
+  },
+  "poolRate_ammConfigurableOn": {
+   "ok": true,
+   "creatorFeeBpsOfSpend": 98.76,
+   "storedCreatorFeeBps": "100",
+   "view": {
+    "lp": 20,
+    "protocol": 5,
+    "creator": 5,
+    "cu": 5953
+   }
+  },
+  "ammSwitchOff": {
+   "ok": true
+  },
+  "poolRate_ammConfigurableOff": {
+   "ok": true,
+   "creatorFeeBpsOfSpend": 4.98,
+   "storedCreatorFeeBps": "100",
+   "view": {
+    "lp": 20,
+    "protocol": 5,
+    "creator": 5,
+    "cu": 5953
+   }
+  },
+  "ammDisableBuy": {
+   "ok": true
+  },
+  "buyWhileBuyDisabled": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump-amm/src/instructions/swap/trade_v2.rs:740. Error Code: DisabledBuy. Error Number: 6020. Error Message: DisabledBuy.",
+    "Program pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA failed: custom program error: 0x1784"
+   ]
+  },
+  "sellWhileBuyDisabled": {
+   "ok": true
+  },
+  "ammEnableAgain": {
+   "ok": true
+  }
+ }
+}

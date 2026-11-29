@@ -1,58 +1,50 @@
-import type { CSSProperties } from "react";
-import { BrickArms, BrickBody, BrickFace, MarkArt, type MarkPalette, type Pose } from "./brick-art";
+import { useId, type CSSProperties, type Ref } from "react";
+import { MarkArt, PoompArt, type MarkPalette, type Pose } from "./brick-art";
 
 export type { Pose };
+export { POSES } from "./brick-art";
 
-// The mark's colours, from app/globals.css.
-const TOKENS: MarkPalette = {
-  mint: "var(--accent)",
-  mintShade: "var(--mark-mint-shade)",
-  mintLight: "var(--mark-mint-light)",
+// Poomp's colours, from app/globals.css.
+export const POOMP_TOKENS: MarkPalette = {
+  mint: "var(--green)",
+  mintShade: "var(--green-shade)",
+  mintLight: "var(--green-light)",
   white: "var(--mark-white)",
   shade: "var(--mark-shade)",
-  outline: "var(--mark-outline)",
-  tongue: "var(--danger)",
+  outline: "var(--outline)",
+  tongue: "var(--blush)",
 };
 
-// The mark: a tilted two-tone brick with a marker outline, googly eyes and a tongue. Our own parody mascot.
-export function BrickMark({ size = 40, title }: { size?: number; title?: string }) {
+/** The mark: poomp tilted, a two-tone brick with a marker outline, googly eyes and a tongue. Our own parody mascot.
+ *  Decorative unless it gets a title. */
+export function BrickMark({ size = 40, title, className }: { size?: number; title?: string; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 320 320" role={title ? "img" : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
-      <MarkArt p={TOKENS} />
+    <svg className={className} width={size} height={size} viewBox="0 0 320 320" role={title ? "img" : undefined} aria-hidden={title ? undefined : true} aria-label={title} focusable="false">
+      <MarkArt p={POOMP_TOKENS} />
     </svg>
   );
 }
 
-export function Wordmark({ size = 40 }: { size?: number }) {
+/** The mark beside the name, in the display face. */
+export function Wordmark({ size = 40, className }: { size?: number; className?: string }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontWeight: 600, letterSpacing: "-0.03em", fontSize: size * 0.5, lineHeight: 1 }}>
-      <BrickMark size={Math.round(size * 1.25)} />
+    <span className={className} style={{ display: "inline-flex", alignItems: "center", gap: "0.35em", fontFamily: "var(--font-display)", fontWeight: 700, letterSpacing: "var(--track-display)", fontSize: `${size / 32}rem`, lineHeight: 1 }}>
+      <BrickMark size={Math.round(size * 1.3)} />
       <span>build on poomp</span>
     </span>
   );
 }
 
-/** The brick as a recurring character: the mark's own drawing, untilted (each place tilts it), in a few poses. Always decorative. */
-export function BrickGuy({ pose = "derp", className, style }: { pose?: Pose; className?: string; style?: CSSProperties }) {
+/**
+ * Poomp as a character: untilted (each place tilts it with CSS), in one of six poses. Always decorative.
+ * Size it with CSS width; the box is 400 by 262. For pose "looking" the pupils follow the CSS variables
+ * --look-x and --look-y (each -1 to 1): set them on this element or use components/poomp-look.ts.
+ */
+export function Poomp({ pose = "idle", className, style, ref }: { pose?: Pose; className?: string; style?: CSSProperties; ref?: Ref<SVGSVGElement> }) {
+  const clipId = useId();
   return (
-    <svg className={className} style={style} viewBox="-200 -131 400 262" aria-hidden="true" focusable="false">
-      <g strokeLinejoin="round" strokeLinecap="round">
-        <BrickArms p={TOKENS} pose={pose} />
-        <BrickBody p={TOKENS} />
-        <BrickFace p={TOKENS} pose={pose} />
-      </g>
-    </svg>
-  );
-}
-
-/** The mascot's googly eyes on their own, laid over a found picture. The picture file is never edited. */
-export function GooglyEyes({ className, style }: { className?: string; style?: CSSProperties }) {
-  return (
-    <svg className={className} style={style} viewBox="0 0 30 16" aria-hidden="true" focusable="false">
-      <circle cx="8" cy="8" r="6.9" fill="var(--mark-white)" stroke="var(--mark-outline)" strokeWidth="1.8" />
-      <circle cx="22.6" cy="7" r="4.6" fill="var(--mark-white)" stroke="var(--mark-outline)" strokeWidth="1.8" />
-      <circle cx="6" cy="10" r="2.9" fill="var(--mark-outline)" />
-      <circle cx="24.2" cy="5.4" r="2" fill="var(--mark-outline)" />
+    <svg ref={ref} className={className} style={style} viewBox="-200 -131 400 262" data-poomp={pose} aria-hidden="true" focusable="false">
+      <PoompArt p={POOMP_TOKENS} pose={pose} clipId={clipId} />
     </svg>
   );
 }

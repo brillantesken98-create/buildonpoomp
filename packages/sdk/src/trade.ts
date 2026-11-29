@@ -1,0 +1,829 @@
+// F8: trading helpers for the coin pop-up. No vault instruction is involved:
+// an ordinary wallet trades straight against pump.fun's bonding curve or the
+// coin's PumpSwap pool, with pump.fun's own SDKs building the instructions
+// (buy_exact_quote_in_v3 / sell_v3 on the curve, buy_exact_quote_in_v2 /
+// sell_v2 on the pool). The platform adds no fee and no instruction.
+// Browser-safe: the connection is always a parameter and nothing signs or sends.
+import { Buffer } from "buffer";
+import BN from "bn.js";
+import { sha256 } from "@noble/hashes/sha256";
+import {
+  type AddressLookupTableAccount,
+  ComputeBudgetProgram,
+  type Connection,
+  PublicKey,
+  type TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
+  type VersionedTransactionResponse,
+} from "@solana/web3.js";
+import { TOKEN_2022_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-token";
+import {
+  PUMP_FEE_CONFIG_PDA,
+  PUMP_SDK,
+  computeFeesBps as curveFeesBps,
+  getBuyV3TokenAmountFromQuoteAmount,
+  getSellSolAmountFromTokenAmount,
+  type BondingCurve,
+  type FeeConfig,
+  type Global,
+} from "@pump-fun/pump-sdk";
+import { OFFLINE_PUMP_AMM_PROGRAM, OnlinePumpAmmSdk, PUMP_AMM_SDK, buyQuoteInput, computeFeesBps as poolFeesBps, sellBaseInput } from "@pump-fun/pump-swap-sdk";
+import {
+  BURN_ADDRESSES,
+  DEFAULT_CURVE_SLIPPAGE_BPS,
+  DEFAULT_POOL_SLIPPAGE_BPS,
+  FIXED_SUPPLY,
+  HIGH_TRADE_SLIPPAGE_BPS,
+  MAX_TRANSACTION_BYTES,
+  MAX_TRADE_SLIPPAGE_BPS,
+  MIN_TRADE_SLIPPAGE_BPS,
+  PUMP_AMM_PROGRAM_ID,
+  PUMP_PROGRAM_ID,
+  WSOL_MINT,
+} from "./constants.js";
+import { boostVaultAuthorityPda, bondingCurvePda, canonicalPoolPda, devLockPda, inboxPda, pumpGlobalPda, pumpPoolAuthorityPda, vaultPda } from "./pda.js";
+import { tokenAta } from "./pump.js";
+import { type CoinMarket, type Venue, getCoinMarket, tokenAccountAmount } from "./state.js";
+
+const big = (b: { toString(): string }) => BigInt(b.toString());
+const bn = (n: bigint) => new BN(n.toString());
+const BPS = 10_000n;
+
+// ---- state ---------------------------------------------------------------------------
+export interface TradeFees {
+  /** Rates in force for the next trade, basis points. On the curve the liquidity fee is 0. */
+  protocolBps: bigint;
+  /** The creator rate actually charged: the coin's own rate on a custom pair while pump.fun's gate is on, pump.fun's schedule otherwise. Goes to the coin's vault. */
+  creatorBps: bigint;
+  lpBps: bigint;
+  totalBps: bigint;
+}
+export interface TradeState {
+  mint: PublicKey;
+  /** The wallet the state was read for (its token accounts decide which create instructions a trade needs); null for a quote-only state. */
+  user: PublicKey | null;
+  market: CoinMarket;
+  venue: Venue | null;
+  quoteMint: PublicKey | null;
+  quoteTokenProgram: PublicKey | null;
+  quoteDecimals: number | null;
+  /** True when the quote is SOL: the user pays and receives lamports. */
+  quoteIsSol: boolean;
+  fees: TradeFees | null;
+  /** True when PumpSwap has buys or sells switched off (pool venue only). */
+  buysDisabled: boolean;
+  sellsDisabled: boolean;
+  /** pump.fun SDK objects the quote functions use. Opaque to callers. */
+  internal: {
+    global: Global | null;
+    feeConfig: FeeConfig | null;
+    bondingCurve: BondingCurve | null;
+    curveBaseTokenBalance: BN | null;
+    mintSupply: BN | null;
+    swap: Awaited<ReturnType<OnlinePumpAmmSdk["swapSolanaState"]>> | null;
+  };
+}
+
+/**
+ * Everything a quote and a trade need, read live: the venue, reserves, fee
+ * rates in force and pump.fun's own config accounts. Pass `user` to build
+ * transactions from it; leave it out for quotes only.
+ */
+export async function getTradeState(connection: Connection, mint: PublicKey, user?: PublicKey): Promise<TradeState> {
+  const market = await getCoinMarket(connection, mint);
+  const base: TradeState = {
+    mint,
+    user: user ?? null,
+    market,
+    venue: market.venue,
+    quoteMint: market.quoteMint,
+    quoteTokenProgram: market.quoteTokenProgram,
+    quoteDecimals: market.quoteDecimals,
+    quoteIsSol: !!market.quoteMint?.equals(WSOL_MINT),
+    fees: null,
+    buysDisabled: false,
+    sellsDisabled: false,
+    internal: { global: null, feeConfig: null, bondingCurve: null, curveBaseTokenBalance: null, mintSupply: market.supply === null ? null : bn(market.supply), swap: null },
+  };
+  if (market.venue === "curve") {
+    const curveKey = bondingCurvePda(mint);
+    const [g, fc, c, cb] = await connection.getMultipleAccountsInfo([pumpGlobalPda(), PUMP_FEE_CONFIG_PDA, curveKey, tokenAta(mint, curveKey)], "confirmed");
+    if (!g || !fc || !c) throw new Error("pump.fun's accounts for this coin could not be read");
+    const global = PUMP_SDK.decodeGlobal(g);
+    const feeConfig = PUMP_SDK.decodeFeeConfig(fc);
+    const bondingCurve = PUMP_SDK.decodeBondingCurve(c);
+    base.internal = { ...base.internal, global, feeConfig, bondingCurve, curveBaseTokenBalance: bn(cb ? tokenAccountAmount(cb.data) : 0n) };
+    const f = curveFeesBps({ global, feeConfig, mintSupply: base.internal.mintSupply ?? bondingCurve.tokenTotalSupply, virtualQuoteReserves: bondingCurve.virtualQuoteReserves, virtualTokenReserves: bondingCurve.virtualTokenReserves, quoteMint: bondingCurve.quoteMint, creatorFeeBps: bondingCurve.creatorFeeBps });
+    const protocolBps = big(f.protocolFeeBps);
+    const creatorBps = big(f.creatorFeeBps);
+    base.fees = { protocolBps, creatorBps, lpBps: 0n, totalBps: protocolBps + creatorBps };
+  } else if (market.venue === "pool" && market.pool) {
+    const swap = await new OnlinePumpAmmSdk(connection).swapSolanaState(market.pool.address, user ?? PublicKey.default);
+    base.internal.swap = swap;
+    const f = poolFeesBps({
+      globalConfig: swap.globalConfig,
+      feeConfig: swap.feeConfig,
+      creator: swap.pool.creator,
+      baseMintSupply: bn(swap.baseMintAccount.supply),
+      baseMint: swap.baseMint,
+      baseReserve: swap.poolBaseAmount,
+      quoteReserve: swap.poolQuoteAmount.add(swap.pool.virtualQuoteReserves),
+      quoteMint: swap.pool.quoteMint,
+      creatorFeeBps: swap.pool.creatorFeeBps,
+    });
+    const [lpBps, protocolBps, creatorBps] = [big(f.lpFeeBps), big(f.protocolFeeBps), big(f.creatorFeeBps)];
+    base.fees = { protocolBps, creatorBps, lpBps, totalBps: lpBps + protocolBps + creatorBps };
+    // PumpSwap GlobalConfig.disable_flags: bit 3 buy, bit 4 sell
+    base.buysDisabled = (swap.globalConfig.disableFlags & 0b01000) !== 0;
+    base.sellsDisabled = (swap.globalConfig.disableFlags & 0b10000) !== 0;
+  }
+  return base;
+}
+
+// ---- slippage -------------------------------------------------------------------------
+/** The slippage a trade is built with: the caller's, or 300 bps on a curve and 100 bps on a pool. Throws outside 10 to 2500 bps. */
+export function resolveSlippageBps(venue: Venue | null, slippageBps?: number): number {
+  const s = slippageBps ?? (venue === "pool" ? DEFAULT_POOL_SLIPPAGE_BPS : DEFAULT_CURVE_SLIPPAGE_BPS);
+  if (!Number.isInteger(s) || s < MIN_TRADE_SLIPPAGE_BPS || s > MAX_TRADE_SLIPPAGE_BPS) throw new Error(`slippage must be ${MIN_TRADE_SLIPPAGE_BPS} to ${MAX_TRADE_SLIPPAGE_BPS} basis points`);
+  return s;
+}
+
+// ---- quotes ------------------------------------------------------------------------------
+export interface TradeQuoteBase {
+  venue: "curve" | "pool";
+  quoteMint: PublicKey;
+  quoteDecimals: number;
+  slippageBps: number;
+  /** Rates the quote was computed with. */
+  fees: TradeFees;
+  /** Fee amounts in quote units (estimates from the rates; the trade itself is computed by pump.fun's SDK). */
+  feeProtocol: bigint;
+  feeCreator: bigint;
+  feeLp: bigint;
+  /** How far this trade moves the spot price, basis points. */
+  priceImpactBps: number;
+  /** Spot price before and after, as fractions (quote units per coin base unit). */
+  priceBefore: { num: bigint; den: bigint };
+  priceAfter: { num: bigint; den: bigint };
+  /** Slot the reserves were read at. */
+  slot: number;
+}
+export interface BuyQuote extends TradeQuoteBase {
+  side: "buy";
+  /** What the wallet pays at most, fees included, in quote units. */
+  quoteIn: bigint;
+  /** Coins (base units) at the current reserves. */
+  tokensOut: bigint;
+  /** The least the trade may deliver: `tokensOut` less the slippage. The transaction fails below it. */
+  minTokensOut: bigint;
+  /** Quote value of the gap between `tokensOut` and `minTokensOut`: what the slippage setting can cost. */
+  worstCaseLossQuote: bigint;
+  /** Curve only: this purchase finishes the bonding curve; part of it is filled at the price of the pool that opens next. */
+  crossesGraduation: boolean;
+}
+export interface SellQuote extends TradeQuoteBase {
+  side: "sell";
+  tokensIn: bigint;
+  /** Quote units the wallet receives at the current reserves, after fees. */
+  quoteOut: bigint;
+  minQuoteOut: bigint;
+  worstCaseLossQuote: bigint;
+}
+
+function requireTradable(s: TradeState): asserts s is TradeState & { fees: TradeFees; quoteMint: PublicKey; quoteDecimals: number } {
+  if (s.venue === null) throw new Error("this coin does not exist on pump.fun");
+  if (s.venue === "migrating") throw new Error("the bonding curve is complete and the PumpSwap pool is not open yet: no trade is possible until pump.fun's migration runs (anyone can send it: buildMigrateTransaction)");
+  if (!s.fees || !s.quoteMint || s.quoteDecimals === null || !s.market.price) throw new Error("the market could not be read");
+}
+const impactBps = (before: { num: bigint; den: bigint }, after: { num: bigint; den: bigint }): number => {
+  if (before.num === 0n || after.den === 0n) return 0;
+  const ratio = (after.num * before.den * 1_000_000n) / (after.den * before.num);
+  return Math.abs(Number(ratio - 1_000_000n)) / 100;
+};
+
+/** A buy of `quoteIn` quote units (lamports for a SOL coin) at the state's reserves, pump.fun's fees included. */
+export function quoteBuy(state: TradeState, quoteIn: bigint, slippageBps?: number): BuyQuote {
+  requireTradable(state);
+  if (quoteIn <= 0n) throw new Error("the amount to pay must be more than 0");
+  const slip = resolveSlippageBps(state.venue, slippageBps);
+  const f = state.fees;
+  const before = state.market.price!;
+  const net = (quoteIn * BPS) / (BPS + f.totalBps);
+  const feeOf = (bps: bigint) => (net * bps) / BPS;
+  let tokensOut: bigint;
+  let after: { num: bigint; den: bigint };
+  let crossesGraduation = false;
+  if (state.venue === "curve") {
+    const { global, feeConfig, bondingCurve, curveBaseTokenBalance, mintSupply } = state.internal;
+    tokensOut = big(getBuyV3TokenAmountFromQuoteAmount({ global: global!, feeConfig: feeConfig!, mintSupply: mintSupply ?? bondingCurve!.tokenTotalSupply, bondingCurve: bondingCurve!, amount: bn(quoteIn), curveBaseTokenBalance: curveBaseTokenBalance! }));
+    const c = state.market.curve!;
+    const toComplete = (c.virtualQuote * c.realToken) / (c.virtualToken - c.realToken);
+    crossesGraduation = net >= toComplete;
+    const used = crossesGraduation ? toComplete : net;
+    const out = crossesGraduation ? c.realToken : tokensOut;
+    after = { num: c.virtualQuote + used, den: c.virtualToken - out > 0n ? c.virtualToken - out : 1n };
+  } else {
+    const sw = state.internal.swap!;
+    if (state.buysDisabled) throw new Error("pump.fun has paused buying on PumpSwap. Selling still works.");
+    const r = buyQuoteInput({
+      quote: bn(quoteIn),
+      slippage: slip / 100,
+      tradeV2: true,
+      baseReserve: sw.poolBaseAmount,
+      quoteReserve: sw.poolQuoteAmount,
+      virtualQuoteReserves: sw.pool.virtualQuoteReserves,
+      baseMintAccount: sw.baseMintAccount,
+      baseMint: sw.baseMint,
+      coinCreator: sw.pool.coinCreator,
+      creator: sw.pool.creator,
+      feeConfig: sw.feeConfig,
+      globalConfig: sw.globalConfig,
+      quoteMint: sw.pool.quoteMint,
+      isMayhemMode: sw.pool.isMayhemMode,
+      creatorFeeBps: sw.pool.creatorFeeBps,
+      quoteTransferFee: sw.quoteTransferFee,
+    });
+    tokensOut = big(r.base);
+    const p = state.market.pool!;
+    after = { num: p.quoteReserves + net + feeOf(f.lpBps), den: p.baseReserves - tokensOut > 0n ? p.baseReserves - tokensOut : 1n };
+  }
+  if (tokensOut <= 0n) throw new Error("the amount is too small to buy anything");
+  const minTokensOut = (tokensOut * (BPS - BigInt(slip))) / BPS;
+  return {
+    side: "buy",
+    venue: state.venue as "curve" | "pool",
+    quoteMint: state.quoteMint,
+    quoteDecimals: state.quoteDecimals,
+    slippageBps: slip,
+    fees: f,
+    feeProtocol: feeOf(f.protocolBps),
+    feeCreator: feeOf(f.creatorBps),
+    feeLp: feeOf(f.lpBps),
+    priceImpactBps: impactBps(before, after),
+    priceBefore: before,
+    priceAfter: after,
+    slot: state.market.slot,
+    quoteIn,
+    tokensOut,
+    minTokensOut: minTokensOut > 0n ? minTokensOut : 1n,
+    worstCaseLossQuote: (quoteIn * BigInt(slip)) / BPS,
+    crossesGraduation,
+  };
+}
+
+/** A sale of `tokensIn` coin base units at the state's reserves, pump.fun's fees taken off. */
+export function quoteSell(state: TradeState, tokensIn: bigint, slippageBps?: number): SellQuote {
+  requireTradable(state);
+  if (tokensIn <= 0n) throw new Error("the amount to sell must be more than 0");
+  const slip = resolveSlippageBps(state.venue, slippageBps);
+  const f = state.fees;
+  const before = state.market.price!;
+  let quoteOut: bigint;
+  let gross: bigint;
+  let after: { num: bigint; den: bigint };
+  if (state.venue === "curve") {
+    const { global, feeConfig, bondingCurve, mintSupply } = state.internal;
+    const c = state.market.curve!;
+    quoteOut = big(getSellSolAmountFromTokenAmount({ global: global!, feeConfig: feeConfig!, mintSupply: mintSupply ?? bondingCurve!.tokenTotalSupply, bondingCurve: bondingCurve!, amount: bn(tokensIn) }));
+    gross = (tokensIn * c.virtualQuote) / (c.virtualToken + tokensIn);
+    after = { num: c.virtualQuote - gross > 0n ? c.virtualQuote - gross : 1n, den: c.virtualToken + tokensIn };
+  } else {
+    const sw = state.internal.swap!;
+    if (state.sellsDisabled) throw new Error("pump.fun has paused selling on PumpSwap.");
+    const r = sellBaseInput({
+      base: bn(tokensIn),
+      slippage: slip / 100,
+      baseReserve: sw.poolBaseAmount,
+      quoteReserve: sw.poolQuoteAmount,
+      virtualQuoteReserves: sw.pool.virtualQuoteReserves,
+      feeBucketsTotal: sw.pool.protocolFees.add(sw.pool.creatorFees),
+      baseMintAccount: sw.baseMintAccount,
+      baseMint: sw.baseMint,
+      coinCreator: sw.pool.coinCreator,
+      creator: sw.pool.creator,
+      feeConfig: sw.feeConfig,
+      globalConfig: sw.globalConfig,
+      quoteMint: sw.pool.quoteMint,
+      isMayhemMode: sw.pool.isMayhemMode,
+      creatorFeeBps: sw.pool.creatorFeeBps,
+      quoteTransferFee: sw.quoteTransferFee,
+    });
+    quoteOut = big(r.uiQuote);
+    gross = big(r.internalQuoteAmountOut);
+    const p = state.market.pool!;
+    const leaves = gross - (gross * f.lpBps) / BPS;
+    after = { num: p.quoteReserves - leaves > 0n ? p.quoteReserves - leaves : 1n, den: p.baseReserves + tokensIn };
+  }
+  if (quoteOut <= 0n) throw new Error("the amount is too small to sell for anything");
+  const feeOf = (bps: bigint) => (gross * bps) / BPS;
+  const minQuoteOut = (quoteOut * (BPS - BigInt(slip))) / BPS;
+  return {
+    side: "sell",
+    venue: state.venue as "curve" | "pool",
+    quoteMint: state.quoteMint,
+    quoteDecimals: state.quoteDecimals,
+    slippageBps: slip,
+    fees: f,
+    feeProtocol: feeOf(f.protocolBps),
+    feeCreator: feeOf(f.creatorBps),
+    feeLp: feeOf(f.lpBps),
+    priceImpactBps: impactBps(before, after),
+    priceBefore: before,
+    priceAfter: after,
+    slot: state.market.slot,
+    tokensIn,
+    quoteOut,
+    minQuoteOut: minQuoteOut > 0n ? minQuoteOut : 1n,
+    worstCaseLossQuote: quoteOut - minQuoteOut,
+  };
+}
+
+// ---- transactions ---------------------------------------------------------------------------
+export interface BuildTradeParams {
+  connection: Connection;
+  /** The wallet that trades, pays the fee and signs. */
+  user: PublicKey;
+  mint: PublicKey;
+  /** Basis points, 10 to 2500. Default 300 on a bonding curve, 100 on a pool. */
+  slippageBps?: number;
+  /** Required above 1000 bps: the pop-up must first show `worstCaseLossQuote`. */
+  acknowledgeHighSlippage?: boolean;
+  /** Priority fee; none by default. */
+  computeUnitPriceMicroLamports?: number;
+  /** Default 400000. */
+  computeUnitLimit?: number;
+  lookupTables?: AddressLookupTableAccount[];
+  /** Default: fetched from `connection`. */
+  recentBlockhash?: string;
+  /** Default true: the transaction is simulated and returned only when the simulation succeeds. False skips it (the minimum-out still protects the trade). */
+  simulate?: boolean;
+}
+export interface BuiltTrade<Q> {
+  /** Unsigned v0 transaction. `user` is its only signer. */
+  transaction: VersionedTransaction;
+  quote: Q;
+  venue: "curve" | "pool";
+  bytes: number;
+  recentBlockhash: string;
+  /** Null when the caller supplied the blockhash. */
+  lastValidBlockHeight: number | null;
+  /** Idempotent "create token account" instructions in the transaction. Each costs the wallet about 0.002 SOL of rent, only when that account does not exist yet. A first trade also pays pump.fun's volume-accumulator rent (about 0.0018 SOL). */
+  tokenAccountCreates: number;
+  /** Compute units the simulation used; null when not simulated. */
+  unitsConsumed: number | null;
+}
+
+/** A plain-language reason for the pump.fun error codes a trade meets most often. */
+export function explainTradeError(logsOrMessage: string): string {
+  const t = logsOrMessage;
+  if (/6002|TooMuchSolRequired|6003|TooLittleSolReceived|ExceededSlippage|6004|slippage|6042|BuySlippageBelowMinTokensOut|6040/i.test(t)) return "The price moved past your slippage setting. Nothing was traded.";
+  if (/6005|BondingCurveComplete/i.test(t)) return "The bonding curve has just completed. Trading continues on PumpSwap once pump.fun's migration has run.";
+  if (/DisabledBuy/i.test(t)) return "pump.fun has paused buying on PumpSwap. Selling still works.";
+  if (/DisabledSell/i.test(t)) return "pump.fun has paused selling on PumpSwap.";
+  if (/insufficient (funds|lamports)|0x1\b/i.test(t)) return "The wallet does not hold enough to make this trade and pay its fees.";
+  return "The trade would fail right now.";
+}
+
+async function finish<Q>(p: BuildTradeParams, venue: "curve" | "pool", quote: Q, ixs: TransactionInstruction[]): Promise<BuiltTrade<Q>> {
+  let blockhash = p.recentBlockhash;
+  let lastValidBlockHeight: number | null = null;
+  if (!blockhash) {
+    const bh = await p.connection.getLatestBlockhash("confirmed");
+    blockhash = bh.blockhash;
+    lastValidBlockHeight = bh.lastValidBlockHeight;
+  }
+  const pre = [ComputeBudgetProgram.setComputeUnitLimit({ units: p.computeUnitLimit ?? 400_000 })];
+  if (p.computeUnitPriceMicroLamports && p.computeUnitPriceMicroLamports > 0) pre.push(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: p.computeUnitPriceMicroLamports }));
+  const msg = new TransactionMessage({ payerKey: p.user, recentBlockhash: blockhash, instructions: [...pre, ...ixs] }).compileToV0Message(p.lookupTables ?? []);
+  const tx = new VersionedTransaction(msg);
+  const bytes = tx.serialize().length;
+  if (bytes > MAX_TRANSACTION_BYTES) throw new Error(`the trade transaction is ${bytes} bytes, over the ${MAX_TRANSACTION_BYTES}-byte limit`);
+  let unitsConsumed: number | null = null;
+  if (p.simulate !== false) {
+    const sim = await p.connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" });
+    if (sim.value.err) {
+      const logs = (sim.value.logs ?? []).join("\n");
+      throw new Error(`${explainTradeError(`${JSON.stringify(sim.value.err)}\n${logs}`)} (simulation: ${JSON.stringify(sim.value.err)}${logs ? `; ${(sim.value.logs ?? []).slice(-3).join(" | ")}` : ""})`);
+    }
+    unitsConsumed = sim.value.unitsConsumed ?? null;
+  }
+  return { transaction: tx, quote, venue, bytes, recentBlockhash: blockhash, lastValidBlockHeight, tokenAccountCreates: ixs.filter((ix) => ix.programId.toBase58() === "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL").length, unitsConsumed };
+}
+
+function checkSlippageAck(p: BuildTradeParams, slip: number) {
+  if (slip > HIGH_TRADE_SLIPPAGE_BPS && !p.acknowledgeHighSlippage) throw new Error(`a slippage above ${HIGH_TRADE_SLIPPAGE_BPS} bps needs acknowledgeHighSlippage: true (show the user the worst-case loss first)`);
+}
+
+/** Idempotent creates for pump.fun's buyback fee recipient on a token quote: its quote token account must exist before a curve trade. */
+async function recipientCreates(connection: Connection, state: TradeState, user: PublicKey, recipientAta: PublicKey): Promise<TransactionInstruction[]> {
+  if (state.quoteIsSol || !state.quoteMint || !state.quoteTokenProgram || !state.internal.global) return [];
+  const w = state.internal.global.buybackFeeRecipients.find((x) => !x.equals(PublicKey.default) && tokenAta(state.quoteMint!, x, state.quoteTokenProgram!).equals(recipientAta));
+  if (!w) return [];
+  if (await connection.getAccountInfo(recipientAta, "confirmed")) return [];
+  return [createAssociatedTokenAccountIdempotentInstruction(user, recipientAta, w, state.quoteMint, state.quoteTokenProgram)];
+}
+
+/** The same on a pool: PumpSwap's v2 trades pay the buyback slice into the recipient's quote token account (account 14 of the instruction), which nobody creates for them. */
+async function poolRecipientCreates(connection: Connection, state: TradeState, user: PublicKey, swapIxs: TransactionInstruction[]): Promise<TransactionInstruction[]> {
+  const sw = state.internal.swap;
+  if (state.quoteIsSol || !sw) return [];
+  const recipientAta = swapIxs.find((ix) => ix.programId.equals(PUMP_AMM_PROGRAM_ID))?.keys[14]?.pubkey;
+  if (!recipientAta) return [];
+  const w = sw.globalConfig.buybackFeeRecipients.find((x) => !x.equals(PublicKey.default) && tokenAta(sw.pool.quoteMint, x, sw.quoteTokenProgram).equals(recipientAta));
+  if (!w || (await connection.getAccountInfo(recipientAta, "confirmed"))) return [];
+  return [createAssociatedTokenAccountIdempotentInstruction(user, recipientAta, w, sw.pool.quoteMint, sw.quoteTokenProgram)];
+}
+
+/**
+ * A buy for an ordinary wallet: pays at most `quoteIn` quote units (lamports
+ * for a SOL coin), fees included, and receives at least the quote's
+ * `minTokensOut`. Creates the wallet's coin account when missing; on a SOL
+ * pool wraps and unwraps SOL in the same transaction. On a non-SOL pair the
+ * wallet must hold the quote token. Never touches the vault.
+ */
+export async function buildBuyTransaction(p: BuildTradeParams & { quoteIn: bigint; state?: TradeState }): Promise<BuiltTrade<BuyQuote>> {
+  const state = p.state ?? (await getTradeState(p.connection, p.mint, p.user));
+  const quote = quoteBuy(state, p.quoteIn, p.slippageBps);
+  checkSlippageAck(p, quote.slippageBps);
+  if (!state.quoteIsSol) {
+    const acct = await p.connection.getAccountInfo(tokenAta(state.quoteMint!, p.user, state.quoteTokenProgram!), "confirmed");
+    const have = acct ? tokenAccountAmount(acct.data) : 0n;
+    if (have < p.quoteIn) throw new Error(`this coin is priced in ${state.quoteMint!.toBase58()}: the wallet holds ${have} of it and the buy needs ${p.quoteIn}`);
+  }
+  const ixs: TransactionInstruction[] = [];
+  if (state.venue === "curve") {
+    const q = state.quoteIsSol ? {} : { quoteMint: state.quoteMint!, quoteTokenProgram: state.quoteTokenProgram! };
+    const buy = await PUMP_SDK.getBuyExactQuoteInV3InstructionRaw({ user: p.user, mint: p.mint, spendableQuoteIn: bn(p.quoteIn), minTokensOut: bn(quote.minTokensOut), ...q });
+    ixs.push(createAssociatedTokenAccountIdempotentInstruction(p.user, tokenAta(p.mint, p.user), p.user, p.mint, TOKEN_2022_PROGRAM_ID));
+    ixs.push(...(await recipientCreates(p.connection, state, p.user, buy.keys[13]!.pubkey)), buy);
+  } else {
+    const swap = await PUMP_AMM_SDK.buyExactQuoteInV2Instructions(state.internal.swap!, bn(p.quoteIn), bn(quote.minTokensOut));
+    ixs.push(...(await poolRecipientCreates(p.connection, state, p.user, swap)), ...swap);
+  }
+  return finish(p, state.venue as "curve" | "pool", quote, ixs);
+}
+
+/**
+ * A sale for an ordinary wallet: sells exactly `tokensIn` coin base units for
+ * at least the quote's `minQuoteOut`. On a non-SOL pair it creates the
+ * wallet's quote token account when missing (the wallet pays that rent once).
+ */
+export async function buildSellTransaction(p: BuildTradeParams & { tokensIn: bigint; state?: TradeState }): Promise<BuiltTrade<SellQuote>> {
+  const state = p.state ?? (await getTradeState(p.connection, p.mint, p.user));
+  const quote = quoteSell(state, p.tokensIn, p.slippageBps);
+  checkSlippageAck(p, quote.slippageBps);
+  const coin = await p.connection.getAccountInfo(tokenAta(p.mint, p.user), "confirmed");
+  const have = coin ? tokenAccountAmount(coin.data) : 0n;
+  if (have < p.tokensIn) throw new Error(`the wallet holds ${have} base units of this coin and the sale needs ${p.tokensIn}`);
+  const ixs: TransactionInstruction[] = [];
+  if (state.venue === "curve") {
+    const q = state.quoteIsSol ? {} : { quoteMint: state.quoteMint!, quoteTokenProgram: state.quoteTokenProgram! };
+    const sell = await PUMP_SDK.getSellV3InstructionRaw({ user: p.user, mint: p.mint, amount: bn(p.tokensIn), quoteAmount: bn(quote.minQuoteOut), ...q });
+    if (!state.quoteIsSol) {
+      ixs.push(createAssociatedTokenAccountIdempotentInstruction(p.user, tokenAta(state.quoteMint!, p.user, state.quoteTokenProgram!), p.user, state.quoteMint!, state.quoteTokenProgram!));
+      ixs.push(...(await recipientCreates(p.connection, state, p.user, sell.keys[13]!.pubkey)));
+    }
+    ixs.push(sell);
+  } else {
+    const swap = await PUMP_AMM_SDK.sellV2Instructions(state.internal.swap!, bn(p.tokensIn), bn(quote.minQuoteOut));
+    ixs.push(...(await poolRecipientCreates(p.connection, state, p.user, swap)), ...swap);
+  }
+  return finish(p, state.venue as "curve" | "pool", quote, ixs);
+}
+
+/** pump.fun's permissionless `migrate_v2`, for a coin whose curve is complete and whose pool is not open yet. Costs the sender about 0.025 SOL of pump.fun's account rents. */
+export async function buildMigrateTransaction(p: { connection: Connection; user: PublicKey; mint: PublicKey; recentBlockhash?: string; computeUnitPriceMicroLamports?: number }): Promise<{ transaction: VersionedTransaction; bytes: number; recentBlockhash: string; lastValidBlockHeight: number | null }> {
+  const market = await getCoinMarket(p.connection, p.mint);
+  if (market.venue !== "migrating" || !market.quoteMint || !market.quoteTokenProgram) throw new Error("this coin is not waiting for its migration");
+  const g = await p.connection.getAccountInfo(pumpGlobalPda(), "confirmed");
+  if (!g) throw new Error("pump.fun's Global account was not found on this cluster");
+  const isSol = market.quoteMint.equals(WSOL_MINT);
+  const ix = await PUMP_SDK.migrateV2Instruction({ withdrawAuthority: PUMP_SDK.decodeGlobal(g).withdrawAuthority, mint: p.mint, user: p.user, baseTokenProgram: TOKEN_2022_PROGRAM_ID, quoteTokenProgram: market.quoteTokenProgram, ...(isSol ? {} : { quoteMint: market.quoteMint }) });
+  let blockhash = p.recentBlockhash;
+  let lastValidBlockHeight: number | null = null;
+  if (!blockhash) {
+    const bh = await p.connection.getLatestBlockhash("confirmed");
+    blockhash = bh.blockhash;
+    lastValidBlockHeight = bh.lastValidBlockHeight;
+  }
+  const pre = [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 })];
+  if (p.computeUnitPriceMicroLamports && p.computeUnitPriceMicroLamports > 0) pre.push(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: p.computeUnitPriceMicroLamports }));
+  const tx = new VersionedTransaction(new TransactionMessage({ payerKey: p.user, recentBlockhash: blockhash, instructions: [...pre, ix] }).compileToV0Message());
+  return { transaction: tx, bytes: tx.serialize().length, recentBlockhash: blockhash, lastValidBlockHeight };
+}
+
+/** Instruction that creates a wallet's own token account for `tokenMint` (idempotent): what a holder or team member needs once before a payout in a quote token or a dev-token claim can reach them. About 0.002 SOL. */
+export function createTokenAccountInstruction(p: { payer: PublicKey; owner: PublicKey; tokenMint: PublicKey; tokenProgram: PublicKey }): TransactionInstruction {
+  return createAssociatedTokenAccountIdempotentInstruction(p.payer, tokenAta(p.tokenMint, p.owner, p.tokenProgram), p.owner, p.tokenMint, p.tokenProgram);
+}
+
+// ---- displays ----------------------------------------------------------------------------------
+export interface CurveProgress {
+  /** 0 to 10000: share of the coins the curve sells that have been sold. 10000 once complete. */
+  progressBps: number;
+  complete: boolean;
+  /** Coins (base units) the curve has sold and still has for sale. */
+  tokensSold: bigint;
+  tokensLeft: bigint;
+  /** Quote units (before fees) still needed to complete the curve; 0 once complete. */
+  quoteToComplete: bigint;
+  /** Quote units raised so far (the curve's real quote reserves). */
+  quoteRaised: bigint;
+  quoteMint: PublicKey;
+  quoteDecimals: number | null;
+}
+/** Bonding-curve progress from a market read (`getCoinMarket`); null when the coin has no curve. `initialRealTokens` is pump.fun's Global value (793,100,000 coins today), read by `getCurveProgress`. */
+export function curveProgressOf(market: CoinMarket, initialRealTokens: bigint): CurveProgress | null {
+  const c = market.curve;
+  if (!c || !market.quoteMint) return null;
+  if (c.complete) return { progressBps: 10_000, complete: true, tokensSold: initialRealTokens, tokensLeft: 0n, quoteToComplete: 0n, quoteRaised: c.realQuote, quoteMint: market.quoteMint, quoteDecimals: market.quoteDecimals };
+  const sold = initialRealTokens > c.realToken ? initialRealTokens - c.realToken : 0n;
+  return {
+    progressBps: initialRealTokens > 0n ? Number((sold * 10_000n) / initialRealTokens) : 0,
+    complete: false,
+    tokensSold: sold,
+    tokensLeft: c.realToken,
+    quoteToComplete: c.virtualToken > c.realToken ? (c.virtualQuote * c.realToken) / (c.virtualToken - c.realToken) : 0n,
+    quoteRaised: c.realQuote,
+    quoteMint: market.quoteMint,
+    quoteDecimals: market.quoteDecimals,
+  };
+}
+export async function getCurveProgress(connection: Connection, mint: PublicKey): Promise<CurveProgress | null> {
+  const [market, g] = await Promise.all([getCoinMarket(connection, mint), connection.getAccountInfo(pumpGlobalPda(), "confirmed")]);
+  if (!g) throw new Error("pump.fun's Global account was not found on this cluster");
+  return curveProgressOf(market, big(PUMP_SDK.decodeGlobal(g).initialRealTokenReserves));
+}
+
+export interface MarketCap {
+  /** The unit both figures are in. NEVER print them as dollars unless `unit` is "USDC". */
+  quoteMint: PublicKey;
+  quoteDecimals: number;
+  /** "SOL", "USDC", or "token" (a custom pair: show the quote token's own symbol). */
+  unit: "SOL" | "USDC" | "token";
+  /** Price x the coin's live supply, in quote units. */
+  marketCap: bigint;
+  /** Price x a fixed 1,000,000,000 coins, in quote units: the figure milestones are measured in. */
+  marketCapFixedSupply: bigint;
+  /** Quote units per whole coin. */
+  pricePerToken: bigint;
+  venue: Venue;
+  slot: number;
+}
+/** Market cap of a coin, stating the quote unit. Null when the coin does not exist or sits between curve completion and migration (no price). */
+export function marketCapOf(market: CoinMarket): MarketCap | null {
+  if (!market.price || !market.venue || !market.quoteMint || market.quoteDecimals === null || market.marketCapFixedSupply === null) return null;
+  const unit = market.quoteMint.equals(WSOL_MINT) ? "SOL" : market.quoteMint.toBase58() === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ? "USDC" : "token";
+  return {
+    quoteMint: market.quoteMint,
+    quoteDecimals: market.quoteDecimals,
+    unit,
+    marketCap: market.marketCapLiveSupply ?? market.marketCapFixedSupply,
+    marketCapFixedSupply: market.marketCapFixedSupply,
+    pricePerToken: market.priceQuotePerToken ?? 0n,
+    venue: market.venue,
+    slot: market.slot,
+  };
+}
+export const getMarketCap = async (connection: Connection, mint: PublicKey): Promise<MarketCap | null> => marketCapOf(await getCoinMarket(connection, mint));
+
+export interface GraduationStatus {
+  /** "curve": trading on the bonding curve. "migrating": curve complete, pool not open, no trading. "pool": trading on PumpSwap. "none": no such coin. */
+  status: Venue | "none";
+  curveComplete: boolean;
+  /** The canonical PumpSwap pool once it exists. */
+  pool: PublicKey | null;
+  quoteMint: PublicKey | null;
+}
+export function graduationStatusOf(market: CoinMarket): GraduationStatus {
+  return { status: market.venue ?? "none", curveComplete: !!market.curve?.complete, pool: market.pool?.address ?? null, quoteMint: market.quoteMint };
+}
+export const getGraduationStatus = async (connection: Connection, mint: PublicKey): Promise<GraduationStatus> => graduationStatusOf(await getCoinMarket(connection, mint));
+
+export type HolderLabel = "bonding-curve" | "pool" | "vault" | "dev-lock" | "burn" | "boost-vault";
+export interface TopHolder {
+  owner: PublicKey;
+  tokenAccount: PublicKey;
+  amount: bigint;
+  /** Share of the coin's live supply, basis points. */
+  shareBps: number;
+}
+export interface TopHolders {
+  /** Wallets only, largest first: the curve, the pool's vaults, the vault's own accounts, its dev lock and burn addresses are left out. */
+  holders: TopHolder[];
+  /** What was left out, with a label, for a "where the rest is" line. */
+  excluded: (TopHolder & { label: HolderLabel })[];
+  supply: bigint;
+  slot: number;
+}
+/**
+ * The largest holders of a coin (from the RPC's 20 largest token accounts, so
+ * at most 20 rows before exclusions). Pass `programId` to also label and leave
+ * out the vault's inbox and dev lock.
+ */
+export async function getTopHolders(connection: Connection, mint: PublicKey, opts: { programId?: PublicKey; limit?: number } = {}): Promise<TopHolders> {
+  const [largest, market] = await Promise.all([connection.getTokenLargestAccounts(mint, "confirmed"), getCoinMarket(connection, mint)]);
+  const accounts = largest.value.filter((a) => BigInt(a.amount) > 0n);
+  const infos = await connection.getMultipleAccountsInfo(accounts.map((a) => a.address), "confirmed");
+  const supply = market.supply ?? 0n;
+  const curve = bondingCurvePda(mint);
+  const labels = new Map<string, HolderLabel>([[curve.toBase58(), "bonding-curve"], [pumpPoolAuthorityPda(mint).toBase58(), "pool"]]);
+  const accountLabels = new Map<string, HolderLabel>();
+  for (const b of BURN_ADDRESSES) labels.set(b, "burn");
+  if (market.quoteMint) {
+    const pool = canonicalPoolPda(mint, market.quoteMint);
+    labels.set(pool.toBase58(), "pool");
+    labels.set(boostVaultAuthorityPda(pool).toBase58(), "boost-vault");
+  }
+  if (market.pool) accountLabels.set(market.pool.poolBaseTokenAccount.toBase58(), "pool");
+  if (opts.programId) {
+    labels.set(inboxPda(opts.programId, mint).toBase58(), "vault");
+    labels.set(vaultPda(opts.programId, mint).toBase58(), "vault");
+    accountLabels.set(devLockPda(opts.programId, mint).toBase58(), "dev-lock");
+  }
+  const holders: TopHolder[] = [];
+  const excluded: TopHolders["excluded"] = [];
+  accounts.forEach((a, i) => {
+    const info = infos[i];
+    if (!info || info.data.length < 72) return;
+    const owner = new PublicKey(info.data.subarray(32, 64));
+    const amount = BigInt(a.amount);
+    const row: TopHolder = { owner, tokenAccount: a.address, amount, shareBps: supply > 0n ? Number((amount * 10_000n) / supply) : 0 };
+    const label = accountLabels.get(a.address.toBase58()) ?? labels.get(owner.toBase58());
+    if (label) excluded.push({ ...row, label });
+    else holders.push(row);
+  });
+  return { holders: holders.slice(0, opts.limit ?? 20), excluded, supply, slot: largest.context.slot };
+}
+
+// ---- recent trades ----------------------------------------------------------------------------------
+/**
+ * One trade of a coin, as the keeper indexes it into the `trades` table and
+ * as `parseTradeEvents` returns it. Amounts are bigint base units; every fee
+ * figure is copied from pump.fun's event, never computed from a schedule.
+ */
+export interface TradeRecord {
+  mint: PublicKey;
+  signature: string;
+  /** Position of the event among the pump.fun events of the transaction. */
+  eventIndex: number;
+  slot: number;
+  /** Unix seconds; null when the node did not report a block time. */
+  blockTime: number | null;
+  /** "curve-completion": the part of a curve-completing buy that pump.fun fills at the future pool's price. */
+  venue: "curve" | "curve-completion" | "pool";
+  /** "boost": pump.fun bought and burned with the pool's boost vault; there is no trader. */
+  side: "buy" | "sell" | "boost";
+  trader: PublicKey | null;
+  /** Coin base units bought or sold. */
+  tokenAmount: bigint;
+  /** Quote units the trader paid (buy) or received (sell), fees included. */
+  quoteAmount: bigint;
+  quoteMint: PublicKey;
+  feeProtocol: bigint;
+  feeCreator: bigint;
+  feeLp: bigint;
+  /** Spot price after the trade as a fraction: quote units per coin base unit (reserves after the trade). */
+  priceNum: bigint;
+  priceDen: bigint;
+  /** Price after the trade x 1,000,000,000 coins, in quote units. */
+  marketCapAfter: bigint;
+}
+/** Price of a trade record in quote units per whole coin, as a decimal string with 12 digits after the point (for a NUMERIC column or a chart). */
+export function tradePrice(t: Pick<TradeRecord, "priceNum" | "priceDen">, coinDecimals = 6): string {
+  if (t.priceDen === 0n) return "0";
+  const scaled = (t.priceNum * 10n ** BigInt(coinDecimals) * 10n ** 12n) / t.priceDen;
+  const s = scaled.toString().padStart(13, "0");
+  return `${s.slice(0, -12)}.${s.slice(-12)}`;
+}
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function base58Decode(s: string): Uint8Array {
+  let n = 0n;
+  for (const ch of s) {
+    const i = B58.indexOf(ch);
+    if (i < 0) throw new Error("not base58");
+    n = n * 58n + BigInt(i);
+  }
+  const bytes: number[] = [];
+  while (n > 0n) {
+    bytes.unshift(Number(n & 0xffn));
+    n >>= 8n;
+  }
+  for (const ch of s) {
+    if (ch !== "1") break;
+    bytes.unshift(0);
+  }
+  return Uint8Array.from(bytes);
+}
+const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
+const disc = (name: string) => sha256(new TextEncoder().encode(`event:${name}`)).subarray(0, 8);
+const D = { trade: disc("TradeEvent"), postComplete: disc("PostCompleteBuyEvent"), buy: disc("BuyEvent"), sell: disc("SellEvent"), boost: disc("BoostBuyAndBurnEvent") };
+const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+const fixedCap = (num: bigint, den: bigint) => (den > 0n ? (num * FIXED_SUPPLY) / den : 0n);
+
+export interface ParseTradeFilter {
+  /** The coin. */
+  mint: PublicKey;
+  /** Its canonical PumpSwap pool (`canonicalPoolPda(mint, quoteMint)`); needed to pick out pool trades. */
+  pool?: PublicKey;
+  /** The coin's quote mint, recorded on pool trades (the pool events do not carry it). Default wrapped SOL. */
+  quoteMint?: PublicKey;
+}
+/**
+ * Every trade of `filter.mint` in a fetched transaction, decoded from pump.fun's
+ * and PumpSwap's own events (they are emitted as inner instructions, so the
+ * transaction must be fetched with its metadata). Failed transactions give [].
+ */
+export function parseTradeEvents(tx: VersionedTransactionResponse | null, signature: string, filter: ParseTradeFilter): TradeRecord[] {
+  if (!tx || !tx.meta || tx.meta.err) return [];
+  const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta.loadedAddresses ?? undefined });
+  const out: TradeRecord[] = [];
+  let index = 0;
+  const common = { mint: filter.mint, signature, slot: tx.slot, blockTime: tx.blockTime ?? null };
+  for (const group of tx.meta.innerInstructions ?? []) {
+    for (const ix of group.instructions) {
+      const program = keys.get(ix.programIdIndex);
+      if (!program) continue;
+      const isPump = program.equals(PUMP_PROGRAM_ID);
+      const isAmm = program.equals(PUMP_AMM_PROGRAM_ID);
+      if (!isPump && !isAmm) continue;
+      let data: Uint8Array;
+      try {
+        data = base58Decode(ix.data);
+      } catch {
+        continue;
+      }
+      if (data.length < 16 || !eq(data.subarray(0, 8), EVENT_IX_TAG)) continue;
+      const d = data.subarray(8, 16);
+      const body = Buffer.from(data.subarray(16));
+      const eventIndex = index++;
+      try {
+        if (isPump && eq(d, D.trade)) {
+          const e = PUMP_SDK.decodeTradeEventBc(body);
+          if (!e.mint.equals(filter.mint)) continue;
+          const amount = big(e.quoteAmount).valueOf() > 0n ? big(e.quoteAmount) : big(e.solAmount);
+          const fees = big(e.fee) + big(e.creatorFee);
+          const vq = big(e.virtualQuoteReserves) > 0n ? big(e.virtualQuoteReserves) : big(e.virtualSolReserves);
+          const vt = big(e.virtualTokenReserves);
+          out.push({ ...common, eventIndex, venue: "curve", side: e.isBuy ? "buy" : "sell", trader: e.user, tokenAmount: big(e.tokenAmount), quoteAmount: e.isBuy ? amount + fees : amount - fees, quoteMint: e.quoteMint.equals(PublicKey.default) ? WSOL_MINT : e.quoteMint, feeProtocol: big(e.fee), feeCreator: big(e.creatorFee), feeLp: 0n, priceNum: vq, priceDen: vt, marketCapAfter: fixedCap(vq, vt) });
+        } else if (isPump && eq(d, D.postComplete)) {
+          const e = PUMP_SDK.decodePostCompleteBuyEvent(body);
+          if (!e.mint.equals(filter.mint)) continue;
+          const [num, den] = [big(e.poolQuoteReservesAfter), big(e.poolBaseReservesAfter)];
+          out.push({ ...common, eventIndex, venue: "curve-completion", side: "buy", trader: e.user, tokenAmount: big(e.baseOut), quoteAmount: big(e.quoteIn), quoteMint: e.quoteMint.equals(PublicKey.default) ? WSOL_MINT : e.quoteMint, feeProtocol: big(e.fee), feeCreator: big(e.creatorFee), feeLp: 0n, priceNum: num, priceDen: den, marketCapAfter: fixedCap(num, den) });
+        } else if (isAmm && filter.pool && (eq(d, D.buy) || eq(d, D.sell))) {
+          const quoteMint = filter.quoteMint ?? WSOL_MINT;
+          if (eq(d, D.buy)) {
+            const e = PUMP_SDK.decodeBuyEventAmm(body);
+            if (!e.pool.equals(filter.pool)) continue;
+            const num = big(e.poolQuoteTokenReserves) + big(e.virtualQuoteReserves) + big(e.quoteAmountInWithLpFee);
+            const den = big(e.poolBaseTokenReserves) - big(e.baseAmountOut);
+            out.push({ ...common, eventIndex, venue: "pool", side: "buy", trader: e.user, tokenAmount: big(e.baseAmountOut), quoteAmount: big(e.userQuoteAmountIn), quoteMint, feeProtocol: big(e.protocolFee), feeCreator: big(e.coinCreatorFee), feeLp: big(e.lpFee), priceNum: num, priceDen: den, marketCapAfter: fixedCap(num, den) });
+          } else {
+            const e = PUMP_SDK.decodeSellEventAmm(body);
+            if (!e.pool.equals(filter.pool)) continue;
+            const num = big(e.poolQuoteTokenReserves) + big(e.virtualQuoteReserves) - big(e.quoteAmountOutWithoutLpFee);
+            const den = big(e.poolBaseTokenReserves) + big(e.baseAmountIn);
+            out.push({ ...common, eventIndex, venue: "pool", side: "sell", trader: e.user, tokenAmount: big(e.baseAmountIn), quoteAmount: big(e.userQuoteAmountOut), quoteMint, feeProtocol: big(e.protocolFee), feeCreator: big(e.coinCreatorFee), feeLp: big(e.lpFee), priceNum: num > 0n ? num : 0n, priceDen: den, marketCapAfter: fixedCap(num > 0n ? num : 0n, den) });
+          }
+        } else if (isAmm && filter.pool && eq(d, D.boost)) {
+          const e = OFFLINE_PUMP_AMM_PROGRAM.coder.types.decode("boostBuyAndBurnEvent", body) as Record<string, { toString(): string } & PublicKey>;
+          if (!(e.pool as PublicKey).equals(filter.pool)) continue;
+          const num = BigInt(0);
+          out.push({ ...common, eventIndex, venue: "pool", side: "boost", trader: null, tokenAmount: big(e.baseAmountBurned ?? e.base_amount_burned ?? e.baseAmountOut ?? e.base_amount_out ?? "0"), quoteAmount: big(e.quoteAmountInUsed ?? e.quote_amount_in_used ?? "0"), quoteMint: filter.quoteMint ?? WSOL_MINT, feeProtocol: 0n, feeCreator: 0n, feeLp: 0n, priceNum: num, priceDen: 0n, marketCapAfter: 0n });
+        }
+      } catch {
+        // an event layout this SDK does not know: skip it rather than guess
+      }
+    }
+  }
+  return out;
+}
+
+export interface FetchTradesResult {
+  /** Oldest first. */
+  trades: TradeRecord[];
+  /** Newest signature looked at: pass it as `until` next time. */
+  newest: string | null;
+}
+/**
+ * Recent trades straight from the chain, without the keeper's database: reads
+ * the newest `limit` transactions of the coin's bonding curve (or, with
+ * `pool`, of its PumpSwap pool) and decodes them. One RPC call per
+ * transaction, so keep `limit` small in a browser; the indexed `trades` table
+ * is the source for a chart.
+ */
+export async function fetchRecentTrades(connection: Connection, filter: ParseTradeFilter, opts: { venue?: "curve" | "pool"; limit?: number; until?: string } = {}): Promise<FetchTradesResult> {
+  const address = opts.venue === "pool" ? filter.pool : bondingCurvePda(filter.mint);
+  if (!address) throw new Error("pass filter.pool to read pool trades");
+  const sigs = await connection.getSignaturesForAddress(address, { limit: opts.limit ?? 25, until: opts.until }, "confirmed");
+  const trades: TradeRecord[] = [];
+  for (const s of [...sigs].reverse()) {
+    if (s.err) continue;
+    const tx = await connection.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    trades.push(...parseTradeEvents(tx, s.signature, filter));
+  }
+  return { trades, newest: sigs[0]?.signature ?? null };
+}

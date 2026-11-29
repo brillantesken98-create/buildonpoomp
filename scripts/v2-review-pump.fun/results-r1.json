@@ -1,0 +1,222 @@
+{
+ "ammGlobal": {
+  "boostAuthority": "HTVZVEQMBsNanubDPTs3CxDAEGNFQHJY8c1441iy2S5r",
+  "boostEnabled": true,
+  "disableFlags": 0,
+  "admin": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi"
+ },
+ "payer": "AKpsNj1JLZQwidLS61wGeWtRvcy2HkTeYLCe3Pik8fgi",
+ "S1_usdc_gap_and_boost": {
+  "curveAtCompletion": {
+   "dataLen": 206,
+   "lamports": 2324640,
+   "vToken": "279900000000000",
+   "vQuote": "16453433376",
+   "realToken": "0",
+   "realQuote": "12161433376",
+   "complete": true,
+   "creator": "GRiQPQCcVhP4kjLaKWXtjJrwBAstVJrWx5A7mLHMyUTa",
+   "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+   "creatorFeeBps": "0",
+   "canEditCreatorFee": false,
+   "creatorFeeUnswept": "44444446",
+   "protocolFeesUnswept": "70370375",
+   "depth": 0,
+   "initialVQuote": "4292000000",
+   "marketCap": "58783256077"
+  },
+  "collectOnCompleteUnmigratedCurve": {
+   "ok": true,
+   "inboxGain": "44444446",
+   "curveCreatorFeeAfter": "0"
+  },
+  "sellOnCompleteCurve": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump/src/trade_v3.rs:152. Error Code: BondingCurveComplete. Error Number: 6005. Error Message: The bonding curve has completed and liquidity migrated to raydium..",
+    "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x1775"
+   ]
+  },
+  "buyOnCompleteCurve": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump/src/trade_v3.rs:152. Error Code: BondingCurveComplete. Error Number: 6005. Error Message: The bonding curve has completed and liquidity migrated to raydium..",
+    "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x1775"
+   ]
+  },
+  "curveQuoteAccountBeforeMigrate": "14885185184",
+  "migrate": {
+   "ok": true
+  },
+  "afterMigrate": {
+   "poolBase": "169843538249001",
+   "poolQuoteVault": "12298614244",
+   "virtualQuote": "2516200565",
+   "effective": "14814814809",
+   "marketCap": "87226249298",
+   "curveQuoteAccountAfter": "70370375",
+   "boostVault": "3wDneC3K6eXRnSErdZkFNv1vpwhugBigqFHnsgFdC28D",
+   "boostVaultAccount": {
+    "exists": true,
+    "lamports": 2039280,
+    "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "dataLen": 165,
+    "executable": false
+   },
+   "boostVaultBalance": "2516200565"
+  },
+  "initBoostByStranger": {
+   "ok": true
+  },
+  "boostBuyAndBurnByStranger": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump-amm/src/state/global_config.rs:297. Error Code: InvalidAdmin. Error Number: 6005. Error Message: InvalidAdmin.",
+    "Program pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA failed: custom program error: 0x1775"
+   ]
+  },
+  "afterBoostAttempts": {
+   "poolQuoteVault": "12298614244",
+   "virtualQuote": "2516200565",
+   "effective": "14814814809",
+   "marketCap": "87226249298",
+   "boostVaultBalance": "2516200565"
+  },
+  "traderHolds": "830156461750999",
+  "sellAllOnPool": {
+   "ok": true,
+   "received": "12151030870",
+   "poolAfter": {
+    "quoteVault": "144508720",
+    "virtualQuote": "2396289075",
+    "effective": "2540797795",
+    "base": "1000000000000000",
+    "marketCap": "2540797795"
+   }
+  }
+ },
+ "S2_usdc_cto_new_creator": {
+  "adminCto": {
+   "ok": true,
+   "instructions": 3,
+   "inboxGainAtCto": "2962963"
+  },
+  "curveCreatorAfter": {
+   "creator": "93sQ7t3FtCnG4ZvCBdrhqRDpDDF9p4otNK2TSuXv7FaB",
+   "isInbox": false,
+   "isNewCreator": true
+  },
+  "creatorFeeOnCurveAfterMoreTrades": "2962963",
+  "vaultStyleCollectAfterCto": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump/src/sweep_fees.rs:145. Error Code: ConstraintSeeds. Error Number: 2006. Error Message: A seeds constraint was violated.",
+    "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x7d6"
+   ],
+   "inboxGain": "0"
+  },
+  "completeAfterCto": true,
+  "vaultStyleCollectOnCompleteCurveAfterCto": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump/src/sweep_fees.rs:145. Error Code: ConstraintSeeds. Error Number: 2006. Error Message: A seeds constraint was violated.",
+    "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x7d6"
+   ]
+  },
+  "collectOnlyNoSweep": {
+   "ok": true
+  },
+  "migrate": {
+   "ok": true
+  },
+  "poolCoinCreator": {
+   "coinCreator": "93sQ7t3FtCnG4ZvCBdrhqRDpDDF9p4otNK2TSuXv7FaB",
+   "isInbox": false
+  }
+ },
+ "S3_usdc_cto_holder_rewards": {
+  "holderRewardEnabled": true,
+  "adminCto": {
+   "ok": true
+  },
+  "curveAfter": {
+   "creator": "Egv6aPpxzG5YMAHjiwpqDn1HqhoudZc3E17pc3ApVbEQ",
+   "inbox": "9RbR6ZZUJtnPh61Es6P4g9hKMhuJp9h4b9Kc3QAKrPJR",
+   "isHolderRewardByte124": 1
+  },
+  "vaultStyleCollectAfter": {
+   "ok": false,
+   "error": "Simulation failed. ",
+   "logs": [
+    "Program log: AnchorError thrown in programs/pump/src/sweep_fees.rs:145. Error Code: ConstraintSeeds. Error Number: 2006. Error Message: A seeds constraint was violated.",
+    "Program 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x7d6"
+   ]
+  }
+ },
+ "S4_custom_pair_admin_switches": {
+  "threw": "provided too many arguments false,100,30,[object Object] to instruction updateCreatorFeeConfig expecting: creatorFeeConfigurable,maxConfigurableCreatorFeeBps"
+ },
+ "S5_usdc_delisted": {
+  "rateBefore": {
+   "ok": true,
+   "creatorFeeBpsOfNet": 30,
+   "storedCreatorFeeBps": "0",
+   "view": {
+    "lp": 0,
+    "protocol": 95,
+    "creator": 30,
+    "cu": 3589
+   }
+  },
+  "removeQuoteMint": {
+   "ok": true
+  },
+  "whitelistAfter": [
+   "11111111111111111111111111111111"
+  ],
+  "rateAfter": {
+   "ok": true,
+   "creatorFeeBpsOfNet": 30,
+   "storedCreatorFeeBps": "0",
+   "view": {
+    "lp": 0,
+    "protocol": 95,
+    "creator": 30,
+    "cu": 3589
+   }
+  },
+  "sellAfter": {
+   "ok": true
+  },
+  "vaultStyleCollectAfter": {
+   "ok": true,
+   "inboxGain": "6753177"
+  },
+  "completeAfter": true,
+  "migrateAfter": {
+   "ok": true
+  },
+  "pool": {
+   "virtualQuote": "2516200567",
+   "quoteVault": "11035210196",
+   "effective": "13551410763",
+   "marketCap": "72983344824"
+  },
+  "poolRate": {
+   "ok": true,
+   "creatorFeeBpsOfSpend": 93.87,
+   "storedCreatorFeeBps": "0",
+   "view": {
+    "lp": 20,
+    "protocol": 5,
+    "creator": 95,
+    "cu": 6311
+   }
+  }
+ }
+}

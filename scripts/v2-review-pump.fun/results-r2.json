@@ -1,0 +1,181 @@
+{
+ "restore": {
+  "addUsdc": {
+   "ok": true
+  },
+  "ammCreatorFeeOn": {
+   "ok": true
+  }
+ },
+ "M": {
+  "poolA_before": {
+   "base": "206582936111310",
+   "quoteVault": "67536297155",
+   "virtualQuote": "17584505293",
+   "effective": "85120802448",
+   "creatorFees": "0",
+   "protocolFees": "0",
+   "supply": "1000000000000000",
+   "marketCap": "412041788398"
+  },
+  "solPoolBoostVault": {
+   "account": {
+    "exists": true,
+    "lamports": 17586544573,
+    "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "dataLen": 165,
+    "executable": false
+   },
+   "balance": "17584505293"
+  },
+  "setupCostLamports": 13928040,
+  "curveB": {
+   "dataLen": 206,
+   "lamports": 2324640,
+   "vToken": "1073000000000000",
+   "vQuote": "36428777493664",
+   "realToken": "793100000000000",
+   "realQuote": "0",
+   "complete": false,
+   "creator": "4Rv571Ae6bAGT2Bs3xVCQENXiL4UR3GF48PQFh3kPeLm",
+   "quoteMint": "BMZp82MExX3nJu3SFWrPWVScgBCz3nosh3Vkqkx2z87P",
+   "creatorFeeBps": "30",
+   "canEditCreatorFee": false,
+   "creatorFeeUnswept": "0",
+   "protocolFeesUnswept": "0",
+   "depth": 1,
+   "initialVQuote": "36428777493664",
+   "marketCap": "33950398409752"
+  },
+  "spike_1_25x": {
+   "buyHops": [
+    "pool:BMZp/So11",
+    "curve:6wkt/BMZp"
+   ],
+   "buy": {
+    "ok": true
+   },
+   "poolA_atPeak": {
+    "base": "184729474103659",
+    "quoteVault": "77652896514",
+    "virtualQuote": "17537680839",
+    "effective": "95190577353",
+    "creatorFees": "0",
+    "protocolFees": "46824454",
+    "supply": "1000000000000000",
+    "marketCap": "515297181540"
+   },
+   "lift": 1.2505,
+   "creatorFeeAccruedOnA_buyLeg": "0",
+   "protocolFeeAccruedOnA_buyLeg": "46824454",
+   "curveB_atPeak": {
+    "complete": false
+   },
+   "sell": {
+    "ok": true
+   },
+   "poolA_after": {
+    "base": "206452207525021",
+    "quoteVault": "67639525328",
+    "virtualQuote": "17535176870",
+    "effective": "85174702198",
+    "creatorFees": "0",
+    "protocolFees": "49328423",
+    "supply": "1000000000000000",
+    "marketCap": "412563775505"
+   },
+   "creatorFeeAccruedOnA_total": "0",
+   "wsolLeft": "0",
+   "capitalLamports": "10163423812",
+   "lossLamports": "152371715",
+   "lossPctOfCapital": 1.4992,
+   "lossPctOfDepth": 0.179
+  },
+  "spike_2x": {
+   "buyHops": [
+    "pool:BMZp/So11",
+    "curve:6wkt/BMZp"
+   ],
+   "buy": {
+    "ok": true
+   },
+   "poolA_atPeak": {
+    "base": "145874521229023",
+    "quoteVault": "103174716041",
+    "virtualQuote": "17370703036",
+    "effective": "120545419077",
+    "creatorFees": "0",
+    "protocolFees": "213802257",
+    "supply": "1000000000000000",
+    "marketCap": "826363768404"
+   },
+   "lift": 2.0029,
+   "creatorFeeAccruedOnA_buyLeg": "0",
+   "protocolFeeAccruedOnA_buyLeg": "164473834",
+   "curveB_atPeak": {
+    "complete": false
+   },
+   "sell": {
+    "ok": true
+   },
+   "poolA_after": {
+    "base": "206089828544186",
+    "quoteVault": "67962571724",
+    "virtualQuote": "17361897798",
+    "effective": "85324469522",
+    "creatorFees": "0",
+    "protocolFees": "222607495",
+    "supply": "1000000000000000",
+    "marketCap": "414015917838"
+   },
+   "creatorFeeAccruedOnA_total": "0",
+   "wsolLeft": "0",
+   "capitalLamports": "35699664546",
+   "lossLamports": "496335466",
+   "lossPctOfCapital": 1.3903,
+   "lossPctOfDepth": 0.5827
+  },
+  "specBaseline": {
+   "direct_1_25x": {
+    "lossPctOfDepth": 0.28
+   },
+   "direct_2x": {
+    "lossPctOfDepth": 0.97,
+    "lossPctOfCapital": 2.31
+   }
+  }
+ },
+ "B": {
+  "before": {
+   "base": "206790022813221",
+   "quoteVault": "9651700643",
+   "virtualQuote": "2516200569",
+   "effective": "12167901212",
+   "creatorFees": "0",
+   "protocolFees": "0",
+   "supply": "1000000000000000",
+   "marketCap": "58841819573",
+   "boostVault": "2516200569"
+  },
+  "setBoostAuthority": {
+   "ok": true
+  },
+  "boostBuyAndBurn": {
+   "ok": true
+  },
+  "after": {
+   "base": "171355429628363",
+   "quoteVault": "12167901212",
+   "virtualQuote": "2516200569",
+   "effective": "14684101781",
+   "creatorFees": "0",
+   "protocolFees": "0",
+   "supply": "964565406815142",
+   "marketCap": "82657296817",
+   "boostVault": "0"
+  },
+  "marketCapChange": 1.4047,
+  "priceChange": 1.4563,
+  "supplyBurned": "35434593184858"
+ }
+}

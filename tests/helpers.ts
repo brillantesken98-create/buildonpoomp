@@ -87,6 +87,60 @@ export const epochPda = (vault: PublicKey, epochId: number | bigint) => {
   b.writeBigUInt64LE(BigInt(epochId));
   return pda([Buffer.from("epoch"), vault.toBuffer(), b]);
 };
+export const devEpochPda = (vault: PublicKey, epochId: number | bigint) => {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(BigInt(epochId));
+  return pda([Buffer.from("dev_epoch"), vault.toBuffer(), b]);
+};
+export const milestonesPda = (mint: PublicKey) => pda([Buffer.from("milestones"), mint.toBuffer()]);
+export const bondingCurveOf = (mint: PublicKey) =>
+  PublicKey.findProgramAddressSync([Buffer.from("bonding-curve"), mint.toBuffer()], PUMP_PROGRAM_ID)[0];
+
+/** pump.fun's SOL seed (Global.initial_virtual_quote_reserves) on the test bed's snapshot. */
+export const SOL_SEED = 30_000_000_000n;
+export const USDC = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+
+/**
+ * Version 1's rules in the version 2 shape (V2 spec 12.1): the same split in
+ * both phases with no reserve share, one team member at 10,000 bps (the old
+ * creator wallet, passed as the remaining account), one-snapshot rewards, no
+ * minimum balance, no reserve deadline.
+ */
+export function v1Rules(o: {
+  creatorWallet: PublicKey;
+  buybackBps: number;
+  holdersBps: number;
+  creatorBps: number;
+  buybackMaxSpend: BN;
+  buybackMinIntervalSecs?: BN;
+  buybackMaxSlippageBps?: number;
+  lock?: boolean;
+  [k: string]: any;
+}) {
+  const { buybackBps, holdersBps, creatorBps, ...rest } = o;
+  const split = { buybackBps, holdersBps, creatorBps, reserveBps: 0 };
+  return {
+    splits: [split, { ...split }],
+    teamBps: [10_000],
+    buybackMinIntervalSecs: new BN(10),
+    buybackMaxSlippageBps: 500,
+    loyaltyMode: 0,
+    loyaltyBoostBps: 0,
+    loyaltyLookbackSecs: new BN(0),
+    minEligibleBalance: new BN(0),
+    reserveDeadlineTs: new BN(0),
+    lock: false,
+    ...rest,
+  };
+}
+/** The accounts a SOL coin leaves out (Anchor sends the program id for null). */
+export const NO_TOKEN_QUOTE = {
+  quoteTokenProgram: null,
+  inboxQuoteAccount: null,
+  launcherQuoteAccount: null,
+  associatedTokenProgram: null,
+};
+export const asRemaining = (keys: PublicKey[]) => keys.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }));
 export const programDataPda = () =>
   pda([PROGRAM_ID.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"));
 
@@ -395,14 +449,14 @@ export interface PumpFees {
  * get_fees_with_quote_mint view, called through a simulation. `configProgram`
  * is pump (curve) or PumpSwap (pool).
  */
-export async function fetchPumpFees(conn: Connection, payer: PublicKey, configProgram: PublicKey, marketCap: bigint): Promise<PumpFees> {
+export async function fetchPumpFees(conn: Connection, payer: PublicKey, configProgram: PublicKey, marketCap: bigint, quoteMint: PublicKey = WSOL): Promise<PumpFees> {
   const feeConfig = PublicKey.findProgramAddressSync([Buffer.from("fee_config"), configProgram.toBuffer()], PUMP_FEE_PROGRAM_ID)[0];
   const data = Buffer.alloc(8 + 1 + 16 + 32);
   Buffer.from([154, 237, 138, 92, 162, 2, 162, 187]).copy(data, 0);
   data[8] = 1;
   data.writeBigUInt64LE(marketCap & ((1n << 64n) - 1n), 9);
   data.writeBigUInt64LE(marketCap >> 64n, 17);
-  WSOL.toBuffer().copy(data, 25);
+  quoteMint.toBuffer().copy(data, 25);
   const ix = new TransactionInstruction({
     programId: PUMP_FEE_PROGRAM_ID,
     keys: [
@@ -423,6 +477,29 @@ export async function fetchPumpFees(conn: Connection, payer: PublicKey, configPr
 export const min = (...v: bigint[]) => v.reduce((a, b) => (b < a ? b : a));
 
 /**
+ * The program's impact cap in hundredths of a basis point of the reserves:
+ * min(maxBps, (protocol + creator_lo x (1 - creator share)) / 2), with
+ * creator_lo the lower of the schedule rate and the coin's own rate.
+ */
+export function impactCapCenti(fees: PumpFees, creatorShareBps: bigint, maxBps: bigint, coinRate = 0n): bigint {
+  const lo = coinRate === 0n ? fees.creator : min(fees.creator, coinRate);
+  const feeCenti = fees.protocol * 100n + (lo * (10_000n - creatorShareBps)) / 100n;
+  return min(feeCenti / 2n, maxBps * 100n);
+}
+
+/**
+ * The creator share the program's impact cap assumes (util::cap_creator_share):
+ * an unlocked vault counts as 100% (its rules can still change before the
+ * sandwich's fees are collected); a locked one uses the graduated split after
+ * the latch and the larger of the two splits before it.
+ */
+export function capCreatorShare(vault: { locked: boolean; graduated: boolean; splits: { creatorBps: number }[] }): bigint {
+  if (!vault.locked) return 10_000n;
+  if (vault.graduated) return BigInt(vault.splits[1].creatorBps);
+  return BigInt(Math.max(vault.splits[0].creatorBps, vault.splits[1].creatorBps));
+}
+
+/**
  * Everything the program derives for a curve buyback, from the same inputs:
  * fees, impact cap, what the curve has left, the most a call may spend and the
  * min_tokens_out floor.
@@ -431,20 +508,24 @@ export async function curveBuybackPlan(
   conn: Connection,
   payer: PublicKey,
   curve: ReturnType<typeof decodeCurve>,
-  vault: { buybackLamports: any; buybackMaxSpendLamports: any; buybackMaxSlippageBps: number },
+  vault: { buybackAmount: any; buybackMaxSpend: any; buybackMaxSlippageBps: number; splits: { creatorBps: number }[]; graduated: boolean; locked: boolean },
 ) {
   const marketCap = (curve.virtualQuote * 1_000_000_000_000_000n) / curve.virtualToken;
   const fees = await fetchPumpFees(conn, payer, PUMP_PROGRAM_ID, marketCap);
-  const capBps = min(fees.nonLp / 2n, 50n);
-  const impactCap = (curve.virtualQuote * capBps) / 10_000n;
+  // V2 spec 5.3: only the part of the creator fee the vault's own team cannot
+  // get back counts; kept in hundredths of a basis point.
+  const capCenti = impactCapCenti(fees, capCreatorShare(vault), 50n);
+  const capBps = capCenti / 100n;
+  const impactCap = (curve.virtualQuote * capCenti) / 1_000_000n;
   const toComplete = (curve.virtualQuote * curve.realToken) / (curve.virtualToken - curve.realToken);
-  const bucket = BigInt(vault.buybackLamports.toString());
-  const maxSpend = BigInt(vault.buybackMaxSpendLamports.toString());
+  const bucket = BigInt(vault.buybackAmount.toString());
+  const maxSpend = BigInt(vault.buybackMaxSpend.toString());
   const allowed = min(bucket, maxSpend, impactCap, toComplete - 1n);
   const slippage = BigInt(vault.buybackMaxSlippageBps);
   return {
     fees,
     capBps,
+    capCenti,
     impactCap,
     toComplete,
     bucket,

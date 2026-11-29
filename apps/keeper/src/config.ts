@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import bs58 from "bs58";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { INBOX_RESERVE_LAMPORTS, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, REWARDS_CLAIM_DELAY_SECS } from "@bop/sdk";
+import { createHash } from "node:crypto";
+import { INBOX_RESERVE_LAMPORTS, LATCH_FALLBACK_SECS, MAX_SAMPLE_PERIOD_SLOTS, MILESTONE_REARM_COOLDOWN_SECS, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, REWARDS_CLAIM_DELAY_SECS, SAMPLES_PER_PERIOD } from "@bop/sdk";
 import type { Level } from "./log.js";
 
 export interface Config {
@@ -18,7 +19,7 @@ export interface Config {
   dryRun: boolean;
   port: number;
   logLevel: Level;
-  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number };
+  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number; trades: number; sampling: number; milestones: number };
   /** Up to this many extra seconds, chosen at random, are added to a coin's pause between two buybacks. */
   buybackJitterSecs: number;
   /** Tolerance below the fee-adjusted spot quote; clamped to each vault's own maximum. */
@@ -37,6 +38,28 @@ export interface Config {
   extraExcludedOwners: string[];
   /** Below this the keeper logs a warning and skips buybacks (they need 0.01 SOL to lend). */
   minKeeperBalanceLamports: bigint;
+  // ---- version 2 ----
+  /** Token-quote coins: the collect and payout thresholds are the coin's seed divided by this (SOL coins use the *_LAMPORTS settings). */
+  tokenQuoteThresholdDivisor: bigint;
+  /** The program's wait between note_completion and latch_graduation (1 h in production; a test build uses seconds). */
+  latchFallbackSecs: number;
+  /** F2: length of a sampling period in slots (the program allows 9000 to 432000 in production). */
+  samplePeriodSlots: number;
+  /** A sample taken more than this many slots after its target is marked late in the published file. */
+  sampleLateSlots: number;
+  /** Fewest samples a loyalty-weighted fee epoch's window may have. */
+  minWindowSamples: number;
+  /** HMAC key the sampling seeds are derived from. Never logged. */
+  sampleMasterSecret: Uint8Array;
+  /** F4 / F5: while a confirmation window is open the next reading is sent after a random delay in this range (seconds). */
+  observeMinDelaySecs: number;
+  observeMaxDelaySecs: number;
+  /** The program's cooldown before a disarmed milestone may arm again (15 min in production). */
+  rearmCooldownSecs: number;
+  /** How often a sent transaction's status is polled (ms). */
+  confirmPollMs: number;
+  /** Trades indexer: most transactions read per coin, venue and tick (the rest waits for the next tick). */
+  maxTradeTxPerTick: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -124,6 +147,13 @@ export function loadConfig(env: Env = process.env): Config {
   const rewardsKey = env.REWARDS_KEYPAIR?.trim() ? parseKeypair(env.REWARDS_KEYPAIR, "REWARDS_KEYPAIR") : keeper;
   const level = (env.LOG_LEVEL?.trim().toLowerCase() || "info") as Level;
   if (!["debug", "info", "warn", "error"].includes(level)) throw new Error("LOG_LEVEL must be debug, info, warn or error");
+  // "The master secret lives with the rewards key": derived from it unless one is configured.
+  const secretText = env.SAMPLE_MASTER_SECRET?.trim();
+  if (secretText && secretText.length < 32) throw new Error("SAMPLE_MASTER_SECRET must be at least 32 characters");
+  const sampleMasterSecret = Uint8Array.from(createHash("sha256").update(secretText ? `bop-sample-master:${secretText}` : Buffer.concat([Buffer.from("bop-sample-master-key:"), Buffer.from(rewardsKey.secretKey)])).digest());
+  const observeMin = int(env, "OBSERVE_MIN_DELAY_SECS", 40, 0, 3600);
+  const observeMax = int(env, "OBSERVE_MAX_DELAY_SECS", 80, 0, 3600);
+  if (observeMax < observeMin) throw new Error("OBSERVE_MAX_DELAY_SECS must not be below OBSERVE_MIN_DELAY_SECS");
   const extra = (env.EXCLUDED_HOLDERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   for (const e of extra) {
     try {
@@ -150,6 +180,9 @@ export function loadConfig(env: Env = process.env): Config {
       rewards: int(env, "REWARDS_INTERVAL_SECS", 3600, 1),
       index: int(env, "INDEX_INTERVAL_SECS", 15, 1),
       claims: int(env, "CLAIMS_INTERVAL_SECS", 300, 1),
+      trades: int(env, "TRADES_INTERVAL_SECS", 10, 1),
+      sampling: int(env, "SAMPLING_INTERVAL_SECS", 20, 1),
+      milestones: int(env, "MILESTONES_INTERVAL_SECS", 15, 1),
     },
     buybackJitterSecs: int(env, "BUYBACK_JITTER_SECS", 45, 0, 86_400),
     buybackSlippageBps: int(env, "BUYBACK_SLIPPAGE_BPS", 100, 1, 1000),
@@ -165,6 +198,17 @@ export function loadConfig(env: Env = process.env): Config {
     priorityFeeMicroLamports: int(env, "PRIORITY_FEE_MICROLAMPORTS", 0, 0),
     extraExcludedOwners: extra,
     minKeeperBalanceLamports: big(env, "MIN_KEEPER_BALANCE_LAMPORTS", 50_000_000n, 0n),
+    tokenQuoteThresholdDivisor: big(env, "TOKEN_QUOTE_THRESHOLD_DIVISOR", 3_000n, 1n),
+    latchFallbackSecs: int(env, "LATCH_FALLBACK_SECS", LATCH_FALLBACK_SECS, 1),
+    samplePeriodSlots: int(env, "SAMPLE_PERIOD_SLOTS", 54_000, SAMPLES_PER_PERIOD, MAX_SAMPLE_PERIOD_SLOTS),
+    sampleLateSlots: int(env, "SAMPLE_LATE_SLOTS", 150, 1),
+    minWindowSamples: int(env, "MIN_WINDOW_SAMPLES", SAMPLES_PER_PERIOD, 1, 10_000),
+    sampleMasterSecret,
+    observeMinDelaySecs: observeMin,
+    observeMaxDelaySecs: observeMax,
+    rearmCooldownSecs: int(env, "REARM_COOLDOWN_SECS", MILESTONE_REARM_COOLDOWN_SECS, 0),
+    confirmPollMs: int(env, "CONFIRM_POLL_MS", 400, 50, 10_000),
+    maxTradeTxPerTick: int(env, "MAX_TRADE_TX_PER_TICK", 500, 1, 100_000),
   };
 }
 
@@ -194,5 +238,9 @@ export function describeConfig(c: Config): Record<string, unknown> {
     rewardsClaimDelaySecs: c.rewardsClaimDelaySecs,
     crankClaims: c.crankClaims,
     migrateGraduated: c.migrateGraduated,
+    tokenQuoteThresholdDivisor: c.tokenQuoteThresholdDivisor.toString(),
+    samplePeriodSlots: c.samplePeriodSlots,
+    minWindowSamples: c.minWindowSamples,
+    observeDelaySecs: [c.observeMinDelaySecs, c.observeMaxDelaySecs],
   };
 }

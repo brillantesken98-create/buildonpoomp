@@ -1,0 +1,58 @@
+import type { ReactNode } from "react";
+import { HelpDot } from "@/components/ui/HelpDot";
+import type { Pose } from "@/components/Logo";
+
+export type Question = {
+  id: string;
+  q: string;
+  /** The answer in a word or three, set large. Facts: spelled right. */
+  verdict: string;
+  tone: "green" | "butter" | "peach" | "blush";
+  a: ReactNode;
+  /** How poomp takes it. */
+  pose: Pose;
+};
+
+// The three objections first, then the rest. Every fact is from the old page's answers, word for word where it counts.
+export const QUESTIONS: Question[] = [
+  {
+    id: "keys", q: "do you hold my keys or my fees?", verdict: "no.", tone: "blush", pose: "looking",
+    a: <>you launch from your own wallet and we never see a key. creator fees go to the coin&rsquo;s vault{"\u00a0"}<HelpDot label="the vault">A program. It only moves money by the rules set at launch.</HelpDot>, not to us. this is a devnet preview, so right now it is all test money.</>,
+  },
+  {
+    id: "listed", q: "will my coin still show on pump.fun?", verdict: "yes.", tone: "green", pose: "happy",
+    a: <>it is a pump.fun coin, created by pump.fun&rsquo;s own program, listed and traded there like every other one. the only difference is where its creator fees go. that is our one idea.</>,
+  },
+  {
+    id: "cost", q: "what does it cost?", verdict: "Fee to confirm", tone: "butter", pose: "oops",
+    a: <>our own platform fee is not decided, so we are not going to make one up. pump.fun&rsquo;s fees stay what they are{"\u00a0"}<HelpDot label="pump.fun's creator fee">0.30% on the bonding curve, then 0.95% down to 0.05% on PumpSwap as market cap grows. Paid in SOL. pump.fun sets it, not us.</HelpDot>.</>,
+  },
+  {
+    id: "pumpfun", q: "is this pump.fun?", verdict: "no.", tone: "blush", pose: "idle",
+    a: <>this is an independent project and it is not affiliated with pump.fun. the logo is a brick with googly eyes. that was meant to be a clue.</>,
+  },
+  {
+    id: "off", q: "can pump.fun switch this off?", verdict: "yes.", tone: "peach", pose: "oops",
+    a: <>pump.fun sets the creator fee and can change it or send it somewhere else. if that happens, your coin carries on as a normal pump.fun coin and the vault stops getting fed.</>,
+  },
+  {
+    id: "keeper", q: "what if the keeper stops?", verdict: "money stays put.", tone: "green", pose: "sleepy",
+    a: <>the money stays in the vault under the same rules. nothing gets redirected. what stops is the doing: collecting, buying back, burning and paying out each need the keeper{"\u00a0"}<HelpDot label="the keeper">The keeper triggers each step. The rules are automatic. The button pressing is not.</HelpDot> to trigger them.</>,
+  },
+  {
+    id: "lottery", q: "is there a lottery?", verdict: "no.", tone: "blush", pose: "idle",
+    a: <>no draw, no wheel, no lucky wallet, no pooled presale. holder rewards are paid pro rata{"\u00a0"}<HelpDot label="pro rata">Your share of the holder bucket matches your share of the coins held.</HelpDot>. it is boring. boring is the feature.</>,
+  },
+  {
+    id: "audit", q: "is it audited?", verdict: "no. not yet.", tone: "butter", pose: "hiding",
+    a: <>it is a devnet preview and nothing is live on mainnet. treat it like something a brick wrote, because one did.</>,
+  },
+  {
+    id: "fixed", q: "what can’t i change?", verdict: "pump.fun’s rules.", tone: "peach", pose: "looking",
+    a: <>the supply (1,000,000,000, with 6 decimals), the bonding curve, and transfer taxes: there are none and you can&rsquo;t add any. names stop at 32 characters and tickers at 13.</>,
+  },
+  {
+    id: "firstblock", q: "what is the first-block fee?", verdict: "pump.fun’s, not ours.", tone: "butter", pose: "looking",
+    a: <>pump.fun&rsquo;s program charges an extra fee on anyone who buys or sells a coin in the block it is created in, except one account fixed at creation. here that is the coin&rsquo;s own vault, so the locked dev buy does not pay it. a buy from your own wallet in that block does{"\u00a0"}<HelpDot label="the first-block fee">After that first block nobody pays it. pump.fun sets the rate. When this site is connected to a chain, the launch form reads it from pump.fun&rsquo;s program and shows it at the dev buy step. We never show a rate we have not read.</HelpDot>.</>,
+  },
+];

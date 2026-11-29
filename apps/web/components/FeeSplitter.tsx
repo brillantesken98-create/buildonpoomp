@@ -1,6 +1,7 @@
 "use client";
-import Link from "next/link";
 import { useId, useState, type CSSProperties } from "react";
+import { Button } from "@/components/ui/Button";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import s from "./FeeSplitter.module.css";
 
 export type Split = { buybackBurnBps: number; holderRewardsBps: number; creatorPayoutBps: number };
@@ -29,13 +30,29 @@ export function rebalance(split: Split, key: keyof Split, next: number): Split {
   return { ...split, [key]: value, [a]: nextA, [b]: rest - nextA };
 }
 
-export function FeeSplitter(props: { value?: Split; defaultValue?: Split; onChange?: (s: Split) => void; showOutcome?: boolean; continueHref?: string }) {
-  const { value, defaultValue, onChange, showOutcome = false, continueHref } = props;
+type Props = {
+  value?: Split;
+  defaultValue?: Split;
+  onChange?: (s: Split) => void;
+  /** Shows, on each brick, what that share of every 1 SOL of creator fees does, and the platform fee slot under them. */
+  showOutcome?: boolean;
+  /** Adds a button that carries the split to the launch form (?burn=&holders=&creator=). */
+  continueHref?: string;
+};
+
+/**
+ * The fee split as three fully round bricks in the three fee colours (green burns, peach pays holders, butter pays
+ * the creator). Each brick is a real range input, so it works with a thumb, a mouse and the arrow keys; moving one
+ * rebalances the other two, so the three always add up to 100%.
+ */
+export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false, continueHref }: Props) {
   const [inner, setInner] = useState<Split>(defaultValue ?? DEFAULT_SPLIT);
   const split = value ?? inner;
   const id = useId();
   // The share the visitor is moving: its brick tracks the thumb with no easing while the other two ease.
   const [live, setLive] = useState<keyof Split | null>(null);
+  // The brick that was just let go: it wobbles once.
+  const [dropped, setDropped] = useState<keyof Split | null>(null);
 
   const set = (key: keyof Split, next: number) => {
     setLive(key);
@@ -53,10 +70,15 @@ export function FeeSplitter(props: { value?: Split; defaultValue?: Split; onChan
       <div className={s.rows} role="group" aria-label="Creator fee split">
         {PARTS.map((p) => (
           <div key={p.key} className={s.row} data-part={p.part} data-live={live === p.key ? "" : undefined}>
-            <label className={s.label} htmlFor={`${id}-${p.part}`}>{p.label}</label>
-            <output className={s.value} htmlFor={`${id}-${p.part}`}>{percent(split[p.key])}</output>
-            <div className={s.track}>
-              <span className={`brick ${s.fill}`} style={{ "--p": split[p.key] / TOTAL_BPS } as CSSProperties} aria-hidden="true" />
+            <div className={s.head}>
+              <label className={s.label} htmlFor={`${id}-${p.part}`}>{p.label}</label>
+              <span className={s.figures}>
+                {showOutcome ? <span className={s.sol}>{solOf(split[p.key])} SOL</span> : null}
+                <output className={s.value} htmlFor={`${id}-${p.part}`}>{percent(split[p.key])}</output>
+              </span>
+            </div>
+            <div className={s.track} data-dropped={dropped === p.key ? "" : undefined} onAnimationEnd={() => setDropped(null)}>
+              <span className={s.fill} style={{ "--p": split[p.key] / TOTAL_BPS } as CSSProperties} aria-hidden="true"><span className={s.grip} /></span>
               <input
                 id={`${id}-${p.part}`}
                 className={s.range}
@@ -66,7 +88,8 @@ export function FeeSplitter(props: { value?: Split; defaultValue?: Split; onChan
                 step={STEP_BPS}
                 value={split[p.key]}
                 onChange={(e) => set(p.key, Number(e.target.value))}
-                aria-valuetext={percent(split[p.key])}
+                onPointerUp={() => setDropped(p.key)}
+                aria-valuetext={`${percent(split[p.key])}: ${solOf(split[p.key])} SOL of every 1 SOL ${p.outcome}`}
               />
             </div>
           </div>
@@ -74,18 +97,12 @@ export function FeeSplitter(props: { value?: Split; defaultValue?: Split; onChan
       </div>
 
       {showOutcome ? (
-        <div className={s.outcome}>
-          <p className={s.lede}>Of every 1 SOL of creator fees that reaches the vault:</p>
-          <ul className={s.list}>
-            {PARTS.map((p) => (
-              <li key={p.key}><span className={s.amount}>{solOf(split[p.key])} SOL</span> <span>{p.outcome}</span></li>
-            ))}
-          </ul>
-          <p className="small muted">Before any platform fee. Platform fee: Fee to confirm.</p>
-        </div>
+        <p className={s.note}>
+          Of every 1 SOL of creator fees that reaches the vault, before any platform fee. Platform fee: Fee to confirm.
+        </p>
       ) : null}
 
-      {href ? <Link className={`button ${s.go}`} href={href}>Launch with this split</Link> : null}
+      {href ? <Button href={href} iconEnd={<ArrowRightIcon />} className={s.go}>launch with this split</Button> : null}
       <noscript><p className="small muted">The bricks need JavaScript to move. This is the default split.</p></noscript>
     </div>
   );

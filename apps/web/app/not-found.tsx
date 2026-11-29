@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { BrickMark } from "@/components/Logo";
-import s from "@/components/landing/NotFound.module.css";
+import { ViewTransition } from "react";
+import { Poomp } from "@/components/Logo";
+import { Button } from "@/components/ui/Button";
+import { PresetSticker } from "@/components/decor/stickers";
+import { ConfettiField } from "@/components/decor/ConfettiField";
+import s from "./not-found.module.css";
 
 export const metadata: Metadata = {
   title: "404, this brick fell off",
@@ -10,15 +13,25 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <section className={`wrap ${s.lost}`} aria-labelledby="lost-title">
-      <div className={s.mark} aria-hidden="true"><BrickMark size={120} /></div>
-      <h1 id="lost-title" className="display">this brick fell off</h1>
-      <p className="lead">404. there is no page at this address. we checked twice, because the first time we forgot what we were looking for.</p>
-      <ul className={s.links}>
-        <li><Link className="button" href="/">Back to the start</Link></li>
-        <li><Link className="link-plain" href="/coins">see the coins</Link></li>
-        <li><Link className="link-plain" href="/launch">launch a coin</Link></li>
-      </ul>
-    </section>
+    <ViewTransition enter="page-in" exit="page-out" default="none">
+    <main id="main" className={s.page} tabIndex={-1}>
+      <section className={s.card} data-field="deep" aria-labelledby="lost-title">
+        <ConfettiField density="mid" seed={4} tones={["green", "butter", "peach", "blush"]} edgesOnly />
+        <div className={s.inner}>
+          <div className={s.art} aria-hidden="true">
+            <Poomp pose="oops" className={s.poomp} />
+            <PresetSticker name="brick" className={s.sticker} />
+          </div>
+          <h1 id="lost-title" className="display">this brick fell off</h1>
+          <p className="lead">404. there is no page at this address. we checked twice, because the first time we forgot what we were looking for.</p>
+          <ul className={s.links}>
+            <li><Button href="/">Back to the start</Button></li>
+            <li><Button tone="soft" href="/#launch">launch a coin</Button></li>
+          </ul>
+          <p className={`small ${s.status}`}>devnet preview. not affiliated with pump.fun.</p>
+        </div>
+      </section>
+    </main>
+    </ViewTransition>
   );
 }
