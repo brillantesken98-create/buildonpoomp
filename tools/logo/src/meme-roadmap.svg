@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick peeks nervously over a brick wall. Caption: when they ask for the roadmap. A note on the wall reads: roadmap, 1 brick, 2 more brick, 3 i forgor.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (hiding pose eyes, the oops sweat drop) in the
+     colours of app/globals.css. It does not update itself: if poomp's drawing changes there, redraw him here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="176" font-size="112">WHEN THEY ASK</text>
+    <text x="600" y="296" font-size="112">FOR THE ROADMAP</text>
+  </g>
+
+  <!-- nervous marks -->
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11">
+    <path d="M318 520 276 498"/><path d="M300 590 252 592"/>
+    <path d="M896 548 944 536"/><path d="M884 616 928 628"/>
+  </g>
+
+  <!-- poomp, behind the wall -->
+  <g transform="translate(600 652) scale(1.7)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-38" cy="-4" r="12" fill="#0c3630"/>
+    <circle cx="52" cy="-14" r="8" fill="#0c3630"/>
+    <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+  </g>
+
+  <!-- the wall -->
+  <g stroke="#0c3630" stroke-width="9" stroke-linejoin="round">
+    <rect x="0" y="700" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="240" y="700" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="480" y="700" width="240" height="100" rx="14" fill="#2fa873"/>
+    <rect x="720" y="700" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="960" y="700" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="1200" y="700" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="-120" y="800" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="120" y="800" width="240" height="100" rx="14" fill="#1f3329"/>
+    <rect x="360" y="800" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="600" y="800" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="840" y="800" width="240" height="100" rx="14" fill="#2fa873"/>
+    <rect x="1080" y="800" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="0" y="900" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="240" y="900" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="480" y="900" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="720" y="900" width="240" height="100" rx="14" fill="#1f3329"/>
+    <rect x="960" y="900" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="1200" y="900" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="-120" y="1000" width="240" height="100" rx="14" fill="#2fa873"/>
+    <rect x="120" y="1000" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="360" y="1000" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="600" y="1000" width="240" height="100" rx="14" fill="#1f3329"/>
+    <rect x="840" y="1000" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="1080" y="1000" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="0" y="1100" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="240" y="1100" width="240" height="100" rx="14" fill="#1f3329"/>
+    <rect x="480" y="1100" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="720" y="1100" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="960" y="1100" width="240" height="100" rx="14" fill="#2c4638"/>
+    <rect x="1200" y="1100" width="240" height="100" rx="14" fill="#2c4638"/>
+  </g>
+  <path d="M0 700H1200" stroke="#0c3630" stroke-width="12"/>
+
+  <!-- fingers over the edge -->
+  <g stroke-linecap="round" fill="none">
+    <path d="M410 678V722" stroke="#0c3630" stroke-width="50"/><path d="M410 678V722" stroke="#4ed290" stroke-width="20"/>
+    <path d="M760 678V722" stroke="#0c3630" stroke-width="50"/><path d="M760 678V722" stroke="#fcfcfc" stroke-width="20"/>
+  </g>
+
+  <!-- the roadmap, such as it is -->
+  <g transform="rotate(-3 600 940)">
+    <rect x="356" y="790" width="488" height="300" rx="10" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="600" cy="808" r="13" fill="#ffc7d4" stroke="#0c3630" stroke-width="7"/>
+    <g class="h" fill="#1f3329">
+      <text x="600" y="876" font-size="50" text-anchor="middle">roadmap</text>
+      <path d="M500 890C540 884 660 896 702 888" stroke="#1f3329" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <text x="400" y="946" font-size="46">1. brick</text>
+      <text x="400" y="1004" font-size="46">2. more brick</text>
+      <text x="400" y="1062" font-size="46">3. i forgor</text>
+    </g>
+  </g>
+  <text x="600" y="1164" class="h" font-size="30" fill="#b9d6c4" text-anchor="middle">buildonpoomp.fun</text>
+</svg>
