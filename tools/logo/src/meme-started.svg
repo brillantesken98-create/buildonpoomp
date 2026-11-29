@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Two panels. How it started: poomp the brick beside one neat little brick, dreaming of a tower. He says: 1 brick. big dreems. How it's going: poomp in a hard hat, thrilled, on top of a tall leaning tower of bricks that is shedding bricks. He says: stil bilding. dont ask.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (looking, happy and sleepy poses) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <g id="b" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+      <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+      <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    </g>
+  </defs>
+
+  <!-- LEFT: how it started -->
+  <rect width="600" height="1200" fill="#ffe7a3"/>
+  <rect y="960" width="600" height="240" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="296" y="128" font-size="100">HOW IT</text>
+    <text x="296" y="228" font-size="100">STARTED</text>
+  </g>
+  <!-- the dream -->
+  <g stroke="#0c3630" stroke-width="9" fill="#fcfffc" stroke-linejoin="round">
+    <path d="M150 520C96 512 84 440 136 418 124 356 204 316 252 352 284 296 380 300 400 356 462 332 520 388 492 444 536 476 508 548 452 540 428 590 340 594 312 556 268 596 172 580 150 520Z"/>
+    <circle cx="420" cy="628" r="20"/><circle cx="446" cy="682" r="12"/>
+  </g>
+  <g fill="none" stroke="#17694a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="262" y="508" width="44" height="26" rx="5"/><rect x="310" y="508" width="44" height="26" rx="5"/>
+    <rect x="286" y="478" width="44" height="26" rx="5"/><rect x="286" y="448" width="44" height="26" rx="5"/>
+    <rect x="286" y="418" width="44" height="26" rx="5"/><rect x="286" y="388" width="44" height="26" rx="5"/>
+    <path d="M308 380V352M308 352 334 362 308 372"/>
+    <path d="M196 440v28M182 454h28M420 424v24M408 436h24M390 500v18M381 509h18"/>
+  </g>
+  <!-- one neat little brick -->
+  <use xlink:href="#b" href="#b" transform="translate(112 916) scale(0.5)"/>
+  <path d="M112 800V842M112 842 96 824M112 842 128 824" fill="none" stroke="#17694a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="112" y="786" class="h" font-size="36" fill="#17694a" text-anchor="middle">brick</text>
+  <!-- hopeful poomp (looking pose, eyes up at the dream) -->
+  <g transform="translate(404 850) rotate(-3) scale(1.05)" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#b" href="#b"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-57" cy="-26" r="13" fill="#0c3630"/><circle cx="38" cy="-30" r="9" fill="#0c3630"/>
+    <circle cx="8" cy="48" r="8" fill="#0c3630"/>
+  </g>
+  <path d="M0 960H600" stroke="#0c3630" stroke-width="10"/>
+  <g class="h" fill="#1f3329" text-anchor="middle">
+    <text x="296" y="1058" font-size="62">1 brick.</text>
+    <text x="296" y="1136" font-size="62">big dreems.</text>
+  </g>
+
+  <!-- RIGHT: how it's going -->
+  <rect x="600" width="600" height="1200" fill="#ffd3b8"/>
+  <rect x="600" y="960" width="600" height="240" fill="#d6f6e2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="904" y="128" font-size="100">HOW IT'S</text>
+    <text x="904" y="228" font-size="100">GOING</text>
+  </g>
+  <!-- wobble and dust -->
+  <g fill="none" stroke="#0c3630" stroke-width="9" stroke-linecap="round">
+    <path d="M1150 492C1178 520 1178 560 1156 586"/>
+    <path d="M812 596C794 614 794 640 808 656"/>
+    <path d="M1112 344 1150 320M1130 404 1172 400M856 356 826 328"/>
+  </g>
+  <g fill="#fcfffc" stroke="#0c3630" stroke-width="8">
+    <circle cx="650" cy="938" r="20"/><circle cx="1168" cy="934" r="20"/>
+  </g>
+  <!-- a ladder that does not reach -->
+  <g stroke-linecap="round">
+    <path d="M664 950 760 660M724 950 820 660" fill="none" stroke="#0c3630" stroke-width="24"/>
+    <path d="M684 890H744M704 830H764M724 770H784M744 710H804" fill="none" stroke="#0c3630" stroke-width="20"/>
+    <path d="M664 950 760 660M724 950 820 660M684 890H744M704 830H764M724 770H784M744 710H804" fill="none" stroke="#ffe7a3" stroke-width="8"/>
+  </g>
+  <!-- a brick that left -->
+  <use xlink:href="#b" href="#b" transform="translate(1138 726) rotate(28) scale(0.36)"/>
+  <path d="M1108 652 1098 616M1142 644 1140 604M1172 656 1180 622" fill="none" stroke="#0c3630" stroke-width="8" stroke-linecap="round"/>
+  <!-- the tower -->
+  <use xlink:href="#b" href="#b" transform="translate(740 926) rotate(1) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(1086 926) rotate(-2) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(856 926) rotate(0) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(972 926) rotate(2) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(790 862) rotate(-4) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(1022 862) rotate(3) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(906 862) rotate(1) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(836 798) rotate(3) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(1064 798) rotate(12) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(950 798) rotate(-5) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(880 734) rotate(-7) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(996 734) rotate(4) scale(0.4)"/>
+  <!-- one of them is asleep (sleepy pose) -->
+  <g transform="translate(900 670) rotate(5) scale(0.4)" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#b" href="#b"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-1" r="11" fill="#0c3630"/><circle cx="42" cy="-11" r="7" fill="#0c3630"/>
+    <path d="M-82-12A30 30 0 0 1-22-12Z" fill="#4ed290" stroke="#0c3630" stroke-width="9"/>
+    <path d="M21-20A21 21 0 0 1 63-20Z" fill="#bad2d2" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-14 50 30 46" fill="none" stroke="#0c3630" stroke-width="10"/>
+  </g>
+  <use xlink:href="#b" href="#b" transform="translate(1016 670) rotate(-6) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(1052 606) rotate(14) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(946 606) rotate(-3) scale(0.4)"/>
+  <use xlink:href="#b" href="#b" transform="translate(994 542) rotate(6) scale(0.4)"/>
+  <!-- poomp on top, hard hat, thrilled (happy pose) -->
+  <g transform="translate(1010 438) rotate(10) scale(0.8)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <use xlink:href="#b" href="#b"/>
+    <path d="M-84-88C-84-160 40-160 40-88Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-22-142V-92" fill="none" stroke="#0c3630" stroke-width="8"/>
+    <path d="M-104-86H62" fill="none" stroke="#0c3630" stroke-width="22"/><path d="M-104-86H62" fill="none" stroke="#ffe7a3" stroke-width="8"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+  <!-- a helpful note -->
+  <g class="h" fill="#17694a" text-anchor="middle">
+    <text x="722" y="420" font-size="40">is fine</text>
+  </g>
+  <path d="M740 444C770 486 810 510 862 520M862 520 830 528M862 520 840 496" fill="none" stroke="#17694a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M600 960H1200" stroke="#0c3630" stroke-width="10"/>
+  <g class="h" fill="#1f3329" text-anchor="middle">
+    <text x="904" y="1058" font-size="62">stil bilding.</text>
+    <text x="904" y="1136" font-size="62">dont ask.</text>
+  </g>
+
+  <!-- thick divider -->
+  <rect x="588" width="24" height="1200" fill="#0c3630"/>
+</svg>

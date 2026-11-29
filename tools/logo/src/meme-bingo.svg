@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A bingo card titled trenches bingo. Nine squares: dev is asleep, wen graduate, its so over, we r so back, a free space with poomp the brick saying am brick (free), 1 more coin, king of the hil, gm, new pfp who dis. Some are stamped with a pink dauber. Poomp peeks over the top of the card holding the dauber.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (hiding pose peeking over the card, idle pose in
+     the free space) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <clipPath id="peek"><rect x="-240" y="-260" width="480" height="347"/></clipPath>
+  </defs>
+  <rect width="1200" height="1200" fill="#4ed290"/>
+  <!-- loose dauber dots on the table -->
+  <g fill="#ffc7d4" stroke="#0c3630" stroke-width="7">
+    <circle cx="72" cy="420" r="26"/><circle cx="1128" cy="640" r="30"/><circle cx="66" cy="980" r="22"/><circle cx="1134" cy="1080" r="20"/>
+  </g>
+  <g fill="#ffe7a3" stroke="#0c3630" stroke-width="7">
+    <circle cx="80" cy="700" r="20"/><circle cx="1124" cy="380" r="18"/><circle cx="1130" cy="860" r="24"/>
+  </g>
+  <g class="d" fill="#1f3329">
+    <text x="56" y="126" font-size="124">TRENCHES</text>
+    <text x="56" y="240" font-size="124">BINGO</text>
+  </g>
+  <!-- the card -->
+  <rect x="157" y="284" width="910" height="910" rx="44" fill="#0c3630"/>
+  <rect x="145" y="270" width="910" height="910" rx="44" fill="#fcfffc" stroke="#0c3630" stroke-width="12"/>
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round">
+    <rect x="170" y="295" width="272" height="272" rx="40" fill="#ffe7a3" transform="rotate(-1.5 306 431)"/>
+    <rect x="464" y="295" width="272" height="272" rx="40" fill="#ffc7d4" transform="rotate(1.2 600 431)"/>
+    <rect x="758" y="295" width="272" height="272" rx="40" fill="#cfeeb0" transform="rotate(-1 894 431)"/>
+    <rect x="170" y="589" width="272" height="272" rx="40" fill="#ffd3b8" transform="rotate(1.4 306 725)"/>
+    <rect x="464" y="589" width="272" height="272" rx="40" fill="#d6f6e2" transform="rotate(-1.2 600 725)"/>
+    <rect x="758" y="589" width="272" height="272" rx="40" fill="#ffe7a3" transform="rotate(1.5 894 725)"/>
+    <rect x="170" y="883" width="272" height="272" rx="40" fill="#b6f0d0" transform="rotate(-1.3 306 1019)"/>
+    <rect x="464" y="883" width="272" height="272" rx="40" fill="#ffd3b8" transform="rotate(1 600 1019)"/>
+    <rect x="758" y="883" width="272" height="272" rx="40" fill="#cfeeb0" transform="rotate(-1.6 894 1019)"/>
+  </g>
+  <!-- wonky dauber stamps -->
+  <g fill="#ffc7d4" fill-opacity=".9" stroke="#ffc7d4" stroke-width="12" stroke-opacity=".55">
+    <path transform="translate(-10 14) rotate(-8 306 431)" d="M214 428C210 370 262 332 318 340 376 346 410 396 400 448 392 500 338 530 284 520 244 512 216 476 214 428Z"/>
+    <path transform="translate(14 -8)" d="M806 440C796 384 842 338 900 338 956 338 996 386 988 440 980 494 934 528 880 520 838 514 812 484 806 440Z"/>
+    <path d="M512 1010C512 954 560 918 612 926 664 932 700 978 690 1030 682 1080 632 1112 582 1100 540 1090 512 1056 512 1010Z"/>
+    <path transform="translate(-12 10) rotate(10 894 725)" d="M800 716C804 664 852 632 904 640 954 648 986 694 976 744 966 794 916 822 868 810 826 800 796 762 800 716Z"/>
+  </g>
+  <g class="h" fill="#1f3329" text-anchor="middle" font-size="52">
+    <g transform="rotate(-1.5 306 431)"><text x="306" y="418">dev is</text><text x="306" y="478">asleep</text></g>
+    <g transform="rotate(1.2 600 431)"><text x="600" y="418">wen</text><text x="600" y="478">graduate</text></g>
+    <g transform="rotate(-1 894 431)"><text x="894" y="418">its so</text><text x="894" y="478">over</text></g>
+    <g transform="rotate(1.4 306 725)"><text x="306" y="712">we r</text><text x="306" y="772">so back</text></g>
+    <g transform="rotate(1.5 894 725)"><text x="894" y="712">1 more</text><text x="894" y="772">coin</text></g>
+    <g transform="rotate(-1.3 306 1019)"><text x="306" y="1006">king of</text><text x="306" y="1066">the hil</text></g>
+    <g transform="rotate(1 600 1019)"><text x="600" y="1056" font-size="120">gm</text></g>
+    <g transform="rotate(-1.6 894 1019)"><text x="894" y="1006">new pfp</text><text x="894" y="1066">who dis</text></g>
+  </g>
+  <!-- free space: small idle poomp -->
+  <g transform="rotate(-1.2 600 725)">
+    <g transform="translate(600 682) rotate(-5) scale(.62)" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+      <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+      <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+      <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+      <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+    </g>
+    <g class="h" fill="#1f3329" text-anchor="middle">
+      <text x="600" y="792" font-size="44">am brick</text>
+      <text x="600" y="836" font-size="36" fill="#17694a">(free)</text>
+    </g>
+  </g>
+  <!-- poomp peeking over the top of the card with his dauber -->
+  <g transform="translate(862 174) scale(1.1)" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(112 -52) rotate(48)">
+      <rect x="-26" y="-58" width="52" height="96" rx="14" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/>
+      <path d="M-26-20H26" fill="none" stroke="#0c3630" stroke-width="7"/>
+      <path d="M-20-58C-20-92 20-92 20-58Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="9"/>
+    </g>
+    <g clip-path="url(#peek)">
+      <g transform="translate(0 70)">
+        <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+        <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+        <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+        <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+        <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+        <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+        <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+        <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+        <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+        <circle cx="-58" cy="-30" r="12" fill="#0c3630"/><circle cx="37" cy="-34" r="8" fill="#0c3630"/>
+        <path d="M-104-80-104-98" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-104-80-104-98" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M84-82 84-100" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M84-82 84-100" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+      </g>
+    </g>
+  </g>
+  <!-- the card edge again, over poomp's cut line -->
+  <path d="M660 270H1011" fill="none" stroke="#0c3630" stroke-width="12"/>
+</svg>

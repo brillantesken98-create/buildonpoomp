@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A two row approve and disapprove meme. Top: poomp the brick leans away with one arm up, next to the words being a pil. He says: no thx. rong shape. Bottom: poomp is delighted and points with a foam finger at the words being a brick. He says: yes. am brick.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops pose on top, happy pose below) in the colours
+     of app/globals.css. It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is
+     named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="600" height="600" fill="#ffd3b8"/>
+  <rect y="600" width="600" height="600" fill="#ffe7a3"/>
+  <rect x="600" width="600" height="1200" fill="#fcfcfc"/>
+
+  <!-- top left: no thx -->
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11">
+    <path d="M552 104 572 76"/><path d="M508 86 514 48"/><path d="M456 96 448 62"/>
+    <path d="M60 96C84 80 96 112 120 96"/><path d="M48 150C72 134 84 166 108 150"/>
+  </g>
+  <g transform="translate(246 300) rotate(-11) scale(1.36)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M176-30C162-36 154-50 160-58 166-66 178-60 186-48Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <path d="M176-22C168-44 172-78 196-86 222-94 244-74 242-46 240-20 222-2 200-2 188-2 180-10 176-22Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <path d="M228-44C226-30 218-20 208-16" fill="none" stroke="#bad2d2" stroke-width="7"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+  </g>
+  <text x="300" y="540" class="h" font-size="58" fill="#1f3329" text-anchor="middle">no thx. rong shape.</text>
+
+  <!-- bottom left: yes -->
+  <g fill="#ffc7d4" stroke="#0c3630" stroke-width="6"><rect x="60" y="670" width="28" height="28" rx="5" transform="rotate(20 74 684)"/><rect x="250" y="640" width="24" height="24" rx="5" transform="rotate(-18 262 652)"/></g>
+  <g fill="#4ed290" stroke="#0c3630" stroke-width="6"><rect x="150" y="700" width="24" height="24" rx="5" transform="rotate(-30 162 712)"/><rect x="36" y="800" width="22" height="22" rx="5" transform="rotate(35 47 811)"/><rect x="330" y="640" width="24" height="24" rx="5" transform="rotate(25 342 652)"/></g>
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11">
+    <path d="M540 1014 572 1032"/><path d="M52 1040 26 1058"/>
+  </g>
+  <g transform="translate(272 912) rotate(5) scale(1.42)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M58-104V-146C58-160 68-166 80-166H178C194-166 194-140 178-140H114V-104C114-92 58-92 58-104Z" fill="#2fa873" stroke="#0c3630" stroke-width="9"/>
+    <path d="M72-112V-144" fill="none" stroke="#4ed290" stroke-width="7"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+  <text x="300" y="1138" class="h" font-size="58" fill="#1f3329" text-anchor="middle">yes. am brick.</text>
+
+  <!-- right column: the words -->
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="900" y="278" font-size="150">BEING</text>
+    <text x="900" y="428" font-size="150">A PIL</text>
+    <text x="900" y="878" font-size="150">BEING</text>
+    <text x="900" y="1022" font-size="118">A BRICK</text>
+  </g>
+
+  <!-- the grid, thick like the original -->
+  <path d="M600 0V1200M0 600H1200" stroke="#0c3630" stroke-width="16"/>
+  <rect x="8" y="8" width="1184" height="1184" fill="none" stroke="#0c3630" stroke-width="16"/>
+</svg>

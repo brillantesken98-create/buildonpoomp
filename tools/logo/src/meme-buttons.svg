@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Two panel comic. Top: a console with two big buttons labelled launch another coin and go to sleep, and poomp's arm hovering between them. Bottom: poomp the brick sweating hard. He says: dev problms.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <!-- top panel: the two buttons -->
+  <rect width="1200" height="600" fill="#ffe7a3"/>
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M30 600 120 318H1080L1170 600Z" fill="#bad2d2" stroke-width="13"/>
+    <path d="M112 344H1088" fill="none" stroke-width="9"/>
+    <!-- paper labels -->
+    <g transform="rotate(-4 310 150)">
+      <path d="M300 236V300" fill="none" stroke-width="13"/>
+      <rect x="62" y="48" width="496" height="196" rx="10" fill="#fcfcfc" stroke-width="11"/>
+    </g>
+    <g transform="rotate(3 890 150)">
+      <path d="M900 236V300" fill="none" stroke-width="13"/>
+      <rect x="662" y="48" width="456" height="196" rx="10" fill="#fcfcfc" stroke-width="11"/>
+    </g>
+    <!-- buttons -->
+    <g id="bl">
+      <ellipse cx="310" cy="470" rx="178" ry="78" fill="#1f3329" stroke-width="11"/>
+      <path d="M160 452V410H460V452C460 492 392 520 310 520 228 520 160 492 160 452Z" fill="#ffd3b8" stroke-width="11"/>
+      <ellipse cx="310" cy="410" rx="150" ry="64" fill="#ffc7d4" stroke-width="11"/>
+      <path d="M206 392C226 372 262 362 300 362" fill="none" stroke="#fcfcfc" stroke-width="10"/>
+    </g>
+    <g transform="translate(580 0)">
+      <ellipse cx="310" cy="470" rx="178" ry="78" fill="#1f3329" stroke-width="11"/>
+      <path d="M160 452V410H460V452C460 492 392 520 310 520 228 520 160 492 160 452Z" fill="#ffd3b8" stroke-width="11"/>
+      <ellipse cx="310" cy="410" rx="150" ry="64" fill="#ffc7d4" stroke-width="11"/>
+      <path d="M206 392C226 372 262 362 300 362" fill="none" stroke="#fcfcfc" stroke-width="10"/>
+    </g>
+    <!-- poomp's arm, hovering -->
+    <path d="M636 640 600 404" fill="none" stroke-width="100"/>
+    <path d="M636 640 600 404" fill="none" stroke="#4ed290" stroke-width="40"/>
+    <path transform="translate(446 398) scale(1.6)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke-width="5"/>
+    <!-- dithering marks -->
+    <g fill="none" stroke-width="10">
+      <path d="M520 372C504 392 502 416 512 438"/><path d="M490 356C468 384 466 420 480 450"/>
+      <path d="M680 372C696 392 698 416 688 438"/><path d="M710 356C732 384 734 420 720 450"/>
+    </g>
+  </g>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <g transform="rotate(-4 310 150)">
+      <text x="310" y="134" font-size="62">LAUNCH</text>
+      <text x="310" y="206" font-size="62">ANOTHER COIN</text>
+    </g>
+    <g transform="rotate(3 890 150)">
+      <text x="890" y="134" font-size="70">GO TO</text>
+      <text x="890" y="210" font-size="70">SLEEP</text>
+    </g>
+  </g>
+  <!-- bottom panel: the sweat -->
+  <rect y="600" width="1200" height="600" fill="#b6f0d0"/>
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11">
+    <path d="M132 730 78 700"/><path d="M160 880 98 880"/><path d="M1010 750 1066 716"/><path d="M1040 850 1102 846"/>
+  </g>
+  <g transform="translate(600 862) rotate(-5) scale(1.9)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+    <!-- more sweat: the same drop, moved about -->
+    <g fill="#c9f5e0" stroke="#0c3630" stroke-width="7">
+      <path transform="translate(-256 -6) rotate(-14 96 -86)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z"/>
+      <path transform="translate(-122 -12) scale(.8)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z"/>
+      <path transform="translate(-304 38) rotate(-30 96 -86)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z"/>
+      <path transform="translate(88 22) rotate(28 96 -86)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z"/>
+      <path transform="translate(16 44) scale(.75)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z"/>
+      <path transform="translate(-174 62) scale(.75)" d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z"/>
+    </g>
+  </g>
+  <text x="600" y="1152" class="h" font-size="80" fill="#1f3329" text-anchor="middle">dev problms.</text>
+  <!-- the comic's divider and frame -->
+  <path d="M0 600H1200" stroke="#0c3630" stroke-width="26"/>
+  <rect x="8" y="8" width="1184" height="1184" fill="none" stroke="#0c3630" stroke-width="16"/>
+</svg>

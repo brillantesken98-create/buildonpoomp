@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A parody of the this is fine meme. Poomp the brick sits calmly in a little hat at a small table with a mug, next to a snowman, in an empty room where it is snowing indoors. Snowdrifts climb the walls, icicles hang from the ceiling, the chair across from him is empty and a wall sign reads the trenches. He says: this is brick.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (idle pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <!-- the room: a dug-out wall of planks -->
+  <rect width="1200" height="1200" fill="#2c4638"/>
+  <g stroke="#1f3329" stroke-width="8" fill="none">
+    <path d="M150 60V860M390 60V860M640 60V860M880 60V860M1090 60V860"/>
+    <path d="M150 330H390M640 250H880M880 520H1090M0 480H150M390 600H640"/>
+  </g>
+  <!-- ceiling beam and icicles -->
+  <g stroke="#0c3630" stroke-width="8" stroke-linejoin="round">
+    <g fill="#c9f5e0">
+      <path d="M30 60 52 150 76 60Z"/><path d="M96 60 110 112 126 60Z"/><path d="M520 60 540 170 562 60Z"/><path d="M580 60 594 118 610 60Z"/>
+      <path d="M640 60 652 100 666 60Z"/><path d="M900 60 916 128 934 60Z"/><path d="M1090 60 1112 176 1136 60Z"/><path d="M1150 60 1162 110 1176 60Z"/>
+      <path d="M330 60 342 104 356 60Z"/><path d="M760 60 774 112 790 60Z"/>
+    </g>
+    <rect x="-10" y="-10" width="1220" height="70" fill="#1f3329"/>
+    <path d="M-10 0C80 28 150 14 240 26 330 38 420 12 520 24 640 38 720 14 830 26 940 38 1040 12 1210 22V-10H-10Z" fill="#fcfcfc"/>
+  </g>
+  <!-- wall sign -->
+  <path d="M110 56 96 124M430 56 446 96" stroke="#0c3630" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <g transform="translate(272 196) rotate(-5)">
+    <rect x="-226" y="-74" width="452" height="148" rx="16" fill="#ffe7a3" stroke="#0c3630" stroke-width="11"/>
+    <text x="0" y="22" class="h" font-size="62" fill="#1f3329" text-anchor="middle">the trenches</text>
+    <path d="M-232-70C-200-110-150-92-110-104-60-118-10-96 40-106 100-118 160-96 232-78 236-58 214-60 196-62 150-66 110-54 60-62 10-70-40-52-90-60-140-68-200-50-232-70Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="9" stroke-linejoin="round"/>
+  </g>
+  <!-- snow in the air, on the wall side -->
+  <g fill="#fcfcfc">
+    <circle cx="560" cy="230" r="9"/><circle cx="700" cy="170" r="7"/><circle cx="830" cy="210" r="10"/><circle cx="1010" cy="170" r="8"/><circle cx="1150" cy="250" r="9"/>
+    <circle cx="60" cy="330" r="9"/><circle cx="130" cy="430" r="7"/><circle cx="40" cy="540" r="10"/><circle cx="250" cy="380" r="8"/><circle cx="420" cy="350" r="9"/>
+    <circle cx="500" cy="440" r="8"/><circle cx="90" cy="640" r="8"/><circle cx="600" cy="690" r="9"/><circle cx="780" cy="560" r="7"/>
+    <circle cx="900" cy="610" r="10"/><circle cx="1000" cy="540" r="7"/><circle cx="1130" cy="500" r="9"/><circle cx="1060" cy="640" r="7"/>
+    <circle cx="860" cy="700" r="8"/><circle cx="1170" cy="380" r="7"/>
+  </g>
+  <g stroke="#fcfcfc" stroke-width="6" stroke-linecap="round" fill="none">
+    <path d="M940 250V298M919 262 961 286M961 262 919 286" transform="translate(0 0)"/>
+    <path d="M190 500V548M169 512 211 536M211 512 169 536"/>
+    <path d="M830 590V630M813 600 847 620M847 600 813 620"/>
+    <path d="M300 420V460M283 430 317 450M317 430 283 450"/>
+    <path d="M470 258V298M453 268 487 288M487 268 453 288"/>
+  </g>
+  <g transform="translate(0 56)">
+  <!-- the snow floor, drifting up both walls -->
+  <path d="M-10 560C50 580 110 720 220 800 320 856 430 806 540 826 690 852 800 806 900 818 1010 830 1090 700 1210 540V1210H-10Z" fill="#f1fbf2" stroke="#0c3630" stroke-width="11" stroke-linejoin="round"/>
+  <g fill="none" stroke="#bad2d2" stroke-width="10" stroke-linecap="round">
+    <path d="M40 700C70 760 110 810 170 850"/><path d="M1160 690C1130 750 1090 800 1040 840"/>
+    <path d="M420 1080C480 1062 550 1066 600 1084"/><path d="M300 920C330 912 360 912 390 920"/>
+  </g>
+  <!-- footprints leaving -->
+  <g fill="#bad2d2" transform="translate(40 -48)">
+    <ellipse cx="900" cy="1080" rx="26" ry="13" transform="rotate(20 900 1080)"/><ellipse cx="968" cy="1128" rx="26" ry="13" transform="rotate(24 968 1128)"/>
+    <ellipse cx="1046" cy="1138" rx="26" ry="13" transform="rotate(20 1046 1138)"/><ellipse cx="1118" cy="1178" rx="26" ry="13" transform="rotate(24 1118 1178)"/>
+  </g>
+  <!-- floor shadows -->
+  <g fill="#bad2d2"><ellipse cx="350" cy="1010" rx="170" ry="22"/><ellipse cx="724" cy="1022" rx="120" ry="18"/><ellipse cx="1020" cy="1024" rx="120" ry="18"/></g>
+  <!-- the empty chair -->
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round" stroke-linecap="round" fill="#ffd3b8">
+    <rect x="948" y="870" width="26" height="154" rx="8"/><rect x="1076" y="870" width="26" height="154" rx="8"/>
+    <path d="M950 850V640C950 622 962 612 980 612H1070C1088 612 1100 622 1100 640V850Z"/>
+    <path d="M990 660H1014V800H990ZM1036 660H1060V800H1036Z" fill="#2c4638"/>
+    <path d="M944 618C960 580 1010 596 1030 584 1060 566 1100 590 1106 618 1090 630 960 630 944 618Z" fill="#fcfcfc"/>
+    <rect x="926" y="846" width="198" height="36" rx="12"/>
+    <path d="M940 846C948 806 990 816 1012 796 1044 770 1096 806 1108 846Z" fill="#fcfcfc"/>
+  </g>
+  <!-- stool -->
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round" fill="#ffd3b8">
+    <rect x="250" y="860" width="26" height="150" rx="8"/><rect x="424" y="860" width="26" height="150" rx="8"/>
+    <rect x="216" y="822" width="268" height="44" rx="16"/>
+  </g>
+  <!-- poomp, idle, in a small hat -->
+  <g transform="translate(350 696) rotate(-3) scale(1.5)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-64-92C-66-140 18-144 18-94Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-60-112C-40-106-4-106 16-112" fill="none" stroke="#0c3630" stroke-width="7"/>
+    <path d="M-92-90C-50-82 6-84 46-94" fill="none" stroke="#0c3630" stroke-width="20"/><path d="M-92-90C-50-82 6-84 46-94" fill="none" stroke="#ffd3b8" stroke-width="7"/>
+    <path d="M-50-130C-46-152-2-154 6-132-10-124-34-124-50-130Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="7"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+  </g>
+  <!-- the small table and the mug -->
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="710" y="800" width="30" height="210" rx="8" fill="#ffd3b8"/>
+    <path d="M650 1018C670 996 780 996 800 1018Z" fill="#ffd3b8"/>
+    <rect x="576" y="776" width="300" height="38" rx="14" fill="#ffd3b8"/>
+    <path d="M786 776C790 750 846 748 866 776Z" fill="#fcfcfc"/>
+    <path d="M740 704C790 696 794 752 740 746" fill="none" stroke-width="26"/><path d="M740 704C790 696 794 752 740 746" fill="none" stroke="#ffe7a3" stroke-width="8"/>
+    <path d="M648 680H744V752C744 766 734 776 720 776H672C658 776 648 766 648 752Z" fill="#ffe7a3"/>
+    <path d="M648 680C664 662 728 662 744 680Z" fill="#fcfcfc"/>
+  </g>
+  <g fill="none" stroke="#fcfcfc" stroke-width="8" stroke-linecap="round"><path d="M676 640C664 624 688 612 676 594"/><path d="M714 644C702 628 726 616 714 598"/></g>
+  <!-- a snowman, the only one who stayed -->
+  <g transform="translate(4 -40)" stroke="#0c3630" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M64 1000 16 968M30 978 22 950M176 1000 226 972M210 980 222 954" fill="none"/>
+    <circle cx="120" cy="1062" r="70" fill="#fcfcfc"/>
+    <circle cx="120" cy="958" r="48" fill="#fcfcfc"/>
+    <path d="M118 962 162 972 118 980Z" fill="#ffd3b8" stroke-width="7"/>
+    <circle cx="102" cy="944" r="6" fill="#0c3630" stroke="none"/><circle cx="136" cy="942" r="6" fill="#0c3630" stroke="none"/>
+    <circle cx="120" cy="1040" r="6" fill="#0c3630" stroke="none"/><circle cx="120" cy="1074" r="6" fill="#0c3630" stroke="none"/>
+  </g>
+  </g>
+  <!-- speech bubble -->
+  <g transform="translate(0 40)"><path d="M590 300H1090C1126 300 1150 324 1150 358V420C1150 454 1126 478 1090 478H700L560 560 610 478H590C554 478 530 454 530 420V358C530 324 554 300 590 300Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="11" stroke-linejoin="round"/>
+  <text x="840" y="416" class="h" font-size="78" fill="#1f3329" text-anchor="middle">this is brick.</text></g>
+  <!-- snow in front -->
+  <g fill="#fcfcfc" stroke="#0c3630" stroke-width="5">
+    <circle cx="250" cy="1150" r="12"/><circle cx="560" cy="940" r="10"/><circle cx="860" cy="930" r="11"/><circle cx="620" cy="1100" r="11"/><circle cx="470" cy="1110" r="11"/><circle cx="780" cy="1150" r="12"/><circle cx="1160" cy="1090" r="10"/>
+  </g>
+</svg>
