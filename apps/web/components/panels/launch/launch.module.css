@@ -86,6 +86,64 @@
   .devAmount { grid-column: auto; }
 }
 
+/* ---- The extras step: six quiet rows, two across. Each opens a small pop-up; its state sits at its right end. ---- */
+.extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.extraRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); min-width: 0; min-height: var(--target); padding: var(--space-1) var(--space-4); border: 2px solid transparent; border-radius: var(--radius-control); background: var(--soft); color: var(--soft-ink); text-align: start; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.extraLabel { font-weight: 600; line-height: 1.25; }
+.extraState { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--step-small); line-height: 1.25; overflow-wrap: anywhere; }
+.extraState svg { flex: none; width: 1rem; height: 1rem; }
+.extraRow[data-on] { background: var(--green); }
+.extraRow[data-on] .extraState { color: var(--deep); }
+.extraRow[aria-disabled="true"] { background: transparent; border-color: var(--soft); cursor: default; }
+.extraRow[data-invalid] .extraState { color: var(--danger); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) {
+  .extraRow:not([aria-disabled="true"]):hover { background: var(--button); color: var(--button-ink); }
+  .extraRow:not([aria-disabled="true"]):hover .extraState { color: var(--button-ink); }
+}
+/* Inside an option's pop-up: one switch, then its fields. The pop-up's body scrolls if a long list needs it. */
+.extraForm { display: grid; gap: var(--space-3); min-width: 0; }
+.extraForm .field > div:last-child { min-height: 0; }
+/* The pop-up is one narrow column at every screen width: its paired fields stay two across, never three. */
+.extraForm .devFields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.say { color: var(--muted); font-size: var(--step-small); line-height: 1.45; max-width: none; }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.choice { position: relative; display: grid; place-items: center; min-height: var(--target); padding: 0 var(--space-4); border: 2px solid transparent; border-radius: var(--radius-round); background: var(--soft); color: var(--soft-ink); font-weight: 600; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.choice:has(input:checked) { background: var(--button); color: var(--button-ink); }
+.choice:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
+.choice[data-disabled] { background: transparent; border-color: var(--soft); color: var(--muted); cursor: not-allowed; }
+.rows { display: grid; gap: var(--space-3); min-width: 0; }
+/* One row of a list, with its own message under it when the message names it. */
+.rowBlock { display: grid; gap: var(--space-2); min-width: 0; }
+/* A milestone: the reading takes the room (up to ten digits), the share is three digits at most. */
+.rowLine { display: grid; grid-template-columns: minmax(0, 1fr) 7rem auto; align-items: end; gap: var(--space-2); min-width: 0; }
+.rowLine .field, .teamLine .field { gap: var(--space-1); }
+.rowLine label, .teamLine label { font-size: var(--step-small); }
+.rowLine input, .teamLine input { padding-inline-start: var(--space-3); }
+.rowLine .field:not(.rowPct) input, .teamWallet input { padding-inline-end: var(--space-3); }
+/* A one-character unit needs less room than the control keeps for "SOL" or a counter. */
+.rowLine .rowPct div[data-trailing] input, .teamLine .rowPct div[data-trailing] input { padding-inline-end: 2.25rem; }
+/* A team wallet: the address on a line of its own, then its share, the address's last characters and the remove button. */
+.teamLine { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; grid-template-areas: "wallet wallet wallet" "share ends remove"; align-items: end; gap: var(--space-2); min-width: 0; }
+.teamWallet { grid-area: wallet; }
+.teamLine .rowPct { grid-area: share; }
+.teamLine .rowRemove { grid-area: remove; }
+.teamEnds { grid-area: ends; display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: 3.25rem; color: var(--muted); font-size: var(--step-small); white-space: nowrap; overflow: hidden; }
+.rowRemove { margin-bottom: 0.25rem; }
+.rowAdd { justify-self: start; }
+.pairCols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
+.pairCols dt { color: var(--muted); font-size: var(--step-small); line-height: 1.3; }
+.pairCols dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The review's two splits, side by side under the lock tag, and a team's rows. */
+.twoSplits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-1); }
+/* An extra's row holds several sentences: each stands apart from the next. */
+.kvRow dd .sub + .sub { margin-top: var(--space-2); }
+.teamRow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); }
+/* A coin's milestones, one short line each: the reading, what it releases, and how far it is from launch and graduation. */
+.msList { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; font-size: var(--step-small); font-weight: 400; line-height: 1.4; }
+.msAt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.kvRow dd .msList + .sub { margin-top: var(--space-2); }
+.labelShort { display: none; }
 .reviewLine { color: var(--tile-muted); font-size: var(--step-small); line-height: 1.45; max-width: 52ch; }
 .outcome { padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--mint-soft); color: var(--deep); font-size: var(--step-small); font-weight: 600; line-height: 1.4; max-width: none; }
 .outcome[data-tone="warning"] { background: var(--butter); }
@@ -150,6 +208,7 @@
 .legend > div::before { content: ""; flex: none; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-round); border: 1.5px solid var(--outline); background: var(--fee-burn); }
 .legend > div[data-part="holders"]::before { background: var(--fee-holders); }
 .legend > div[data-part="creator"]::before { background: var(--fee-creator); }
+.legend > div[data-part="reserve"]::before { background: var(--paper); }
 .legend dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Rows: a quiet label, the answer beside it. No stripes: space tells the rows apart. */
 .kv { display: grid; gap: var(--space-3); margin: 0; }
@@ -261,6 +320,13 @@
   .layout:has([data-step]:not([hidden]):not([data-step="name"])) .lede { display: none; }
   .body { --poomp-w: 4.5rem; }
   .devFields { row-gap: var(--space-1); }
+  /* Six rows in two columns: the label sits over its state, and the draft strip gives them its room. */
+  .extras { gap: var(--space-1) var(--space-2); }
+  /* Small labels on one line, so three rows of two stay under the longest name's chips on a 360 by 740 screen. */
+  .extraRow { padding-inline: var(--space-3); }
+  .extraLabel { font-size: var(--step-small); white-space: nowrap; }
+  .extraState { line-height: 1.2; }
+  .layout:has([data-step="extras"]:not([hidden])) .strip { display: none; }
   /* On a phone the line gives its place to the hint of the field being typed in, so the step is never taller than it was. */
   .stepBody:has(.devFields :is(input, textarea):focus) .firstBlock { display: none; }
   .steps { gap: var(--space-3); }
@@ -283,6 +349,19 @@
   .firstBlockRow .sub { display: inline; margin-inline-start: var(--space-2); }
   .firstBlockMore { display: none; }
   .checked .groups, .checked .group { grid-column: 1 / -1; }
+  /* Inside an opened group the answer sits under its label: a 170px column made a tall ribbon of every sentence. */
+  .groupBody .kvRow { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  /* Two splits with their figures: the row takes the full width and the two columns stand one over the other. */
+  .kvRow.kvWide { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .twoSplits { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+}
+/* The narrowest phones: the one long row label gives way to its short form. */
+@media (max-width: 23.999rem) {
+  .labelFull { display: none; }
+  .labelShort { display: inline; }
+  /* Six chips above the dev buy's three fields: without their pencils and a little narrower they keep to two rows. */
+  .steps > ul button { max-width: 7rem; padding-inline: var(--space-3); }
+  .steps > ul button svg { display: none; }
 }
 
 /* ---- Tablets, upright: one centred column with room for the note. ---- */

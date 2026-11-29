@@ -12,8 +12,11 @@ import { Claim } from "./Claim";
 import { CopyButton } from "./CopyButton";
 import { DevBuyRecovery } from "./DevBuyRecovery";
 import { DevLock } from "./DevLock";
+import { EligibleHelp, LoyaltyRules, MilestoneRules, TeamRules } from "./Extras";
 import { Tabs, type TabItem } from "./Tabs";
+import { Trade } from "./Trade";
 import { CLUSTER_NAME, DETACHED, PUMP_SITE_HAS_COIN, compact, count, explorerAddress, explorerName, isoDate, isoStamp, pumpCoinUrl, quoteAmount, ruleParts, splitWords, supplyShare } from "./format";
+import type { CoinExtras } from "@/lib/coin-extras";
 import type { Round } from "./rounds";
 import s from "./dialog.module.css";
 
@@ -47,7 +50,8 @@ export function coinDialogFrame(coin: Coin): { title: ReactNode; lede: ReactNode
  * its receipts, a connected wallet's claim, and the coin's own facts.
  * Screen question, as before: what has this coin's vault done with its creator fees?
  */
-export function CoinDetails({ coin, events, rounds }: { coin: Coin; events: VaultEvent[]; rounds: Round[] }) {
+/** `extras`: what a version 2 vault adds (team, milestones, loyalty), or null when it was not read. Nothing about them is printed then. */
+export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coin; events: VaultEvent[]; rounds: Round[]; extras?: CoinExtras | null }) {
   const sums = sumsOf(coin, events);
   const rows = activityRows(events, rounds);
   // Every amount the vault holds or pays is in the coin's quote token: SOL on a coin launched here.
@@ -93,7 +97,7 @@ export function CoinDetails({ coin, events, rounds }: { coin: Coin; events: Vaul
             <dd><span className={`${s.figureValue} nums`}>{compact(sums.burnedTokens)}</span> <span className={s.figureUnit}>{coin.symbol}</span></dd>
           </div>
           <div className={s.figure3} data-part="holders">
-            <dt>To holders{coin.isExample ? <span className={s.exTag}> example</span> : null}</dt>
+            <dt>Holder rewards{coin.isExample ? <span className={s.exTag}> example</span> : null}</dt>
             <dd><span className={`${s.figureValue} nums`}>{solAmount(sums.toHoldersLamports)}</span> <span className={s.figureUnit}>{unit}</span></dd>
           </div>
           <div className={s.figure3} data-part="creator">
@@ -141,11 +145,18 @@ export function CoinDetails({ coin, events, rounds }: { coin: Coin; events: Vaul
         {parts.map((p) => (
           <li key={p.key} className={s.legendItem}>
             <span className={s.swatch} data-part={p.key} aria-hidden="true" />
-            <span className={s.legendWhat}><span className={s.strong}>{p.label}</span><span className={s.sub}>{p.does}</span></span>
+            <span className={s.legendWhat}><span className={s.strong}>{p.label}{p.key === "holders" ? <EligibleHelp minCoins={extras?.minEligibleCoins ?? 0} /> : null}</span><span className={s.sub}>{p.does}</span></span>
             <span className={`${s.legendShare} nums`}>{pct(p.bps)}</span>
           </li>
         ))}
       </ul>
+      {extras && !noCoin ? (
+        <>
+          <LoyaltyRules extras={extras} locked={coin.rules.locked} />
+          <TeamRules extras={extras} unit={unit} decimals={decimals} locked={coin.rules.locked} tokenQuote={coin.quote.kind !== 0} />
+          <MilestoneRules extras={extras} unit={unit} decimals={decimals} locked={coin.rules.locked} bound={bound} detached={detached} />
+        </>
+      ) : null}
       <dl className={s.kv}>
         <div className={s.kvRow}>
           <dt>Platform fee</dt>
@@ -195,7 +206,7 @@ export function CoinDetails({ coin, events, rounds }: { coin: Coin; events: Vaul
           <dd><span className="nums">{solAmount(sums.boughtBackLamports)}</span> <span className={s.unit}>{unit}</span><span className={s.sub}>bought {count(sums.boughtTokens)} {coin.symbol}</span></dd>
         </div>
         <div>
-          <dt>To holders{coin.isExample ? <span className={s.exTag}> example</span> : null}</dt>
+          <dt>Holder rewards{coin.isExample ? <span className={s.exTag}> example</span> : null}</dt>
           <dd><span className="nums">{solAmount(sums.toHoldersLamports)}</span> <span className={s.unit}>{unit}</span><span className={s.sub}>{coin.loyalty ? "rewards weighted over time, claimed so far" : coin.totals ? "pro rata rewards, claimed so far" : "pro rata rewards"}</span></dd>
         </div>
         <div>
@@ -253,9 +264,10 @@ export function CoinDetails({ coin, events, rounds }: { coin: Coin; events: Vaul
 
   const tabs: TabItem[] = [
     { id: "coin", label: "coin", content: overview },
+    { id: "trade", label: "trade", content: <Trade mint={coin.mint} symbol={coin.symbol} unit={unit} decimals={decimals} quoteKind={coin.quote.kind} quoteMint={coin.quote.mint} isExample={coin.isExample} noCoin={noCoin} detached={detached} /> },
     { id: "rules", label: "rules", content: rules },
     { id: "vault", label: "vault", content: vault },
-    { id: "devlock", label: "dev lock", content: <DevLock lock={coin.devLock} symbol={coin.symbol} pending={coin.devBuyPending ? { amount: solAmount(coin.devBuyPending), unit, bound } : null} noCoin={noCoin} /> },
+    { id: "devlock", label: "dev lock", content: <DevLock lock={coin.devLock} symbol={coin.symbol} unit={unit} decimals={decimals} milestones={extras?.milestones.filter((m) => m.devReleaseBps > 0) ?? []} minCoins={extras?.minEligibleCoins ?? 0} pending={coin.devBuyPending ? { amount: solAmount(coin.devBuyPending), unit, bound } : null} noCoin={noCoin} /> },
     { id: "activity", label: "activity", content: activity },
     ...(live ? [{ id: "claim", label: "claim", content: <div className={s.stack}><DevBuyRecovery mint={coin.mint} launcher={coin.launcher} /><Claim mint={coin.mint} unit={unit} decimals={decimals} /></div> }] : []),
     { id: "about", label: "about", content: about },

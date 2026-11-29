@@ -1,9 +1,11 @@
+import { readCoinExtras } from "@/lib/coin-extras";
 import { readCoin } from "@/lib/platform";
 import { RouteDialog } from "@/components/ui/RouteDialog";
 import { CoinDetails, coinDialogFrame } from "./CoinDetails";
 import { FreshOnShow } from "./FreshOnShow";
 import { NoCoin } from "./NoCoin";
 import { readRounds } from "./rounds";
+import s from "./dialog.module.css";
 
 /**
  * What /coins/[mint] puts on top of the one page: the coin's details in a dialog that is a route, so the address
@@ -11,7 +13,7 @@ import { readRounds } from "./rounds";
  * A mint nobody launched here gets the no-coin dialog; a database that did not answer says so and shows nothing false.
  */
 export async function CoinDialog({ mint }: { mint: string }) {
-  const [read, rounds] = await Promise.all([readCoin(mint), readRounds(mint)]);
+  const [read, rounds, extras] = await Promise.all([readCoin(mint), readRounds(mint), readCoinExtras(mint)]);
   // Rendered here, not thrown with notFound(): this part streams in after the page, where a thrown not-found
   // would reach the browser as an error. The route's metadata already says "Coin not found" and noindex.
   if (read.state === "missing") return <FreshOnShow><NoCoin /></FreshOnShow>;
@@ -28,8 +30,8 @@ export async function CoinDialog({ mint }: { mint: string }) {
   const frame = coinDialogFrame(coin);
   return (
     <FreshOnShow>
-      <RouteDialog size="l" screen title={frame.title} lede={frame.lede} footer={frame.footer}>
-        <CoinDetails coin={coin} events={events} rounds={rounds} />
+      <RouteDialog size="l" screen className={s.coinDialog} title={frame.title} lede={frame.lede} footer={frame.footer}>
+        <CoinDetails coin={coin} events={events} rounds={rounds} extras={extras} />
       </RouteDialog>
     </FreshOnShow>
   );

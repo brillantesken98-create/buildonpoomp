@@ -13,6 +13,8 @@ type Shared = {
   error?: string | null;
   /** Show the error now, whether or not the field was left: set it when a step or the form is submitted. */
   showError?: boolean;
+  /** Marks the input as wrong when its message is printed somewhere else (a list's own message, tied in with aria-describedby). */
+  invalid?: boolean;
   /** Adds "optional" after the label. */
   optional?: boolean;
   /** Something small after the label, usually a <HelpDot>. */
@@ -31,7 +33,7 @@ export type FieldProps = InputField | AreaField;
  * Typing is never delayed or animated. Pass value/onChange (or defaultValue) like a plain input.
  */
 export function Field(props: FieldProps) {
-  const { label, hint, hintAlways, error, showError, optional, help, trailing, className, multiline, id: givenId, onBlur, ...rest } = props;
+  const { label, hint, hintAlways, error, showError, invalid, optional, help, trailing, className, multiline, id: givenId, onBlur, ...rest } = props;
   const auto = useId();
   const id = givenId ?? auto;
   const [left, setLeft] = useState(false);
@@ -39,7 +41,7 @@ export function Field(props: FieldProps) {
   const leave = (to: EventTarget | null) => { if (!(to instanceof Element && to.closest("[data-help]"))) setLeft(true); };
   const shown = error && (left || showError) ? error : null;
   const described = [hint ? `${id}-hint` : null, shown ? `${id}-error` : null, rest["aria-describedby"] ?? null].filter(Boolean).join(" ") || undefined;
-  const common = { id, className: s.input, "aria-invalid": shown ? true : undefined, "aria-describedby": described } as const;
+  const common = { id, className: s.input, "aria-invalid": shown || invalid ? true : undefined, "aria-describedby": described } as const;
   return (
     <div className={className ? `${s.field} ${className}` : s.field} data-help-scope="">
       <div className={s.labelRow}>

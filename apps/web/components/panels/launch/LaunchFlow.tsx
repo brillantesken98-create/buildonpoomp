@@ -19,6 +19,7 @@ import {
   bytes, errorCount, firstError, initialValues, length, megabytes, parseAmount, quoteLaunch, solAmount, submitLaunch, toInput, validateValues, validatedFacts,
   type FieldKey, type FormValues, type LaunchResult, type LaunchSession,
 } from "@/lib/launch";
+import { EXTRAS_KEYS, EXTRA_LIMITS, PAIR_UNIT, SAY, devHolderBps, extrasOn, isOn, reserveShown, type LaunchFacts } from "@/lib/launch-extras";
 import { isBusy, statusAfterEdit, submitAction, type Status } from "@/lib/launch-status";
 import { estimateLamports, estimateLine, readingLine } from "@/lib/block0";
 import { CONFIG } from "@/lib/config";
@@ -28,13 +29,14 @@ import { short } from "@/lib/platform-shared";
 import { getSigner } from "@/lib/wallet/store";
 import { useWallet } from "@/lib/wallet/useWallet";
 import { CoinPreview, CoinStrip, LockArt, Wall } from "./art";
-import { FIRST_BLOCK, HELP, PRETEND_WALLET, STEP, STEP_IDS, type StepId } from "./copy";
+import { EXTRAS_TEXT, FIRST_BLOCK, HELP, PAYOUT_WITH_TEAM, PRETEND_WALLET, STEP, STEP_IDS, type StepId } from "./copy";
+import { Extras, extraRowId, isExtrasKey, optionOf, type ExtrasHandle, type FactsState } from "./Extras";
 import { useFirstBlockFee } from "./useFirstBlockFee";
 import { ReviewDialog } from "./ReviewDialog";
 import s from "./launch.module.css";
 
-/** The id of the control that takes focus for each field's error. */
-export const FIELD_ID: Record<FieldKey, string> = {
+/** The id of the control that takes focus for each field's error. The extras have none here: focus goes to the option's row, and its pop-up opens on the field. */
+export const FIELD_ID: Record<Exclude<FieldKey, (typeof EXTRAS_KEYS)[number]>, string> = {
   name: "launch-name",
   symbol: "launch-symbol",
   description: "launch-description",
@@ -58,6 +60,7 @@ const STEP_FIELDS: Record<StepId, FieldKey[]> = {
   payout: ["payoutWallet"],
   lock: [],
   devbuy: ["devSol", "cliffDays", "vestDays"],
+  extras: [...EXTRAS_KEYS],
   review: [],
 };
 const stepOf = (key: FieldKey): StepId => STEP_IDS.find((id) => STEP_FIELDS[id].includes(key)) ?? "name";
@@ -104,7 +107,11 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   // A price belongs to the wallet it was simulated for. If the wallet changes or leaves, the price is gone.
   const status: Status = held.kind === "quoted" && held.wallet !== connectedWallet ? { kind: "idle" } : held;
   const busy = isBusy(status);
-  const rules = { forLaunch: enabled };
+  /** A launch that is half done (and can still be finished from this page) or whose fate is not known: the form cannot be edited until it is settled. */
+  const formHeld = status.kind === "unknown" || (status.kind === "partial" && !status.done && !status.restored);
+  // What the chain says about pump.fun's starting figures and whether USDC is on (see the effect under `step`).
+  const [facts, setFacts] = useState<{ value: LaunchFacts | null; state: FactsState }>({ value: null, state: "off" });
+  const rules = { forLaunch: enabled, facts: facts.value };
   // False in the server's HTML, true once this component runs in the browser. Until then the launch button is off,
   // so a press of Enter before the script loads cannot send the form to the address bar as a plain GET.
   const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -127,11 +134,40 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
 
   // Focus asked for by the form (the first field with an error). It runs after StepShell has opened the step.
   const [focusAsk, setFocusAsk] = useState<{ key: FieldKey; n: number } | null>(null);
+  const extras = useRef<ExtrasHandle>(null);
+  const valuesNow = useRef(values);
+  useEffect(() => { valuesNow.current = values; });
   useEffect(() => {
     if (!focusAsk) return;
-    const id = focusAsk.key === "image" || focusAsk.key === "description" ? PICTURE_ID : FIELD_ID[focusAsk.key];
-    document.getElementById(id)?.focus();
+    const { key } = focusAsk;
+    if (isExtrasKey(key)) {
+      // An extra's field lives in a pop-up: focus its row (so closing the pop-up returns there), then open it on the field.
+      document.getElementById(extraRowId(optionOf(key, valuesNow.current)))?.focus();
+      extras.current?.openField(key);
+      return;
+    }
+    document.getElementById(key === "image" || key === "description" ? PICTURE_ID : FIELD_ID[key])?.focus();
   }, [focusAsk]);
+
+  // pump.fun's starting figures (where a new coin's price starts, the reading at graduation) and whether USDC is
+  // switched on: read when the extras step or the review opens, never before, and only when a chain is configured.
+  // Until they are read the form checks everything else; the chain checks the rest when the launch is priced.
+  const wantFacts = enabled && (step === "extras" || step === "review");
+  useEffect(() => {
+    if (!wantFacts) return;
+    let live = true;
+    (async () => {
+      setFacts((was) => (was.state === "ok" ? was : { value: was.value, state: "reading" }));
+      try {
+        const { readLaunchFacts } = await import("@/lib/chain/launch");
+        const value = await readLaunchFacts();
+        if (live) setFacts({ value, state: "ok" });
+      } catch {
+        if (live) setFacts((was) => ({ value: was.value, state: was.value ? "ok" : "failed" }));
+      }
+    })();
+    return () => { live = false; };
+  }, [wantFacts, step]);
   const focusField = (key: FieldKey) => {
     open(stepOf(key));
     setFocusAsk((was) => ({ key, n: (was?.n ?? 0) + 1 }));
@@ -154,13 +190,14 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
 
   /** Change values. A result that described the old values is cleared; a record of something on the chain stays. (lib/launch-status.ts) */
   const change = (patch: Partial<FormValues>) => {
-    if (busy) return;
+    // While a launch is half done or its fate is not known, what will be sent is what was priced: the form is held as it was.
+    if (busy || formHeld) return;
     setValues({ ...values, ...patch });
     const after = statusAfterEdit(status);
     if (after !== status) setStatus(after);
   };
   const pickImage = (file: File | null) => {
-    if (busy) return;
+    if (busy || formHeld) return;
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
     previewUrl.current = file && LIMITS.imageTypes.includes(file.type) ? URL.createObjectURL(file) : null;
     setPreview(previewUrl.current);
@@ -395,9 +432,23 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   const { split } = values;
   const splitText = [split.buybackBurnBps, split.holderRewardsBps, split.creatorPayoutBps].map((bps) => bps / 100).join(" / ");
   const devSol = parseAmount(values.devSol);
+  const unit = PAIR_UNIT[values.pair];
+  const extrasCount = extrasOn(values).length;
+  // What two of the extras change about the earlier steps: a team takes the creator share from the payout wallet, and
+  // dev-lock milestones take their share of the dev buy out of what unlocks by date.
+  const teamOn = isOn("team", values);
+  const inTeam = teamOn && values.team.some((t) => t.wallet.trim() === values.payoutWallet.trim());
+  const holderBps = devHolderBps(toInput(values).extras);
+  const allToHolders = holderBps >= EXTRA_LIMITS.bps;
+  const reserveBps = reserveShown(toInput(values).extras, split);
+  const payoutRole = teamOn
+    ? `${inTeam ? SAY.payoutInTeam : SAY.payoutNoFees}${allToHolders ? "" : values.devBuyOn ? ` ${holderBps > 0 ? "The creator's part of the dev buy" : "The dev buy"} unlocks to this address.` : " A locked dev buy would unlock to this address."}`
+    : null;
+  const splitOutcome = { ...(isOn("loyalty", values) ? { holders: "goes to eligible holders, weighted by time held" } : {}), ...(teamOn ? { creator: "goes to the team" } : {}) };
   // pump.fun's first-block fee rate: asked for while the dev buy step or the review is open, never before, and asked
   // again when the step changes, when the review dialog opens, and every few seconds in between.
-  const devLamports = values.devBuyOn && !errors.devSol ? estimateLamports(devSol) : null;
+  // The estimate is in lamports, so it is only worked out for a SOL dev buy; a USDC one keeps the facts and drops the figure.
+  const devLamports = values.devBuyOn && !errors.devSol && values.pair === "sol" ? estimateLamports(devSol) : null;
   const firstBlock = useFirstBlockFee(step === "devbuy" || step === "review", devLamports, `${step} ${reviewOpens}`);
   const firstBlockNow = readingLine(firstBlock);
   const firstBlockCost = estimateLine(firstBlock, devLamports, solAmount(devSol));
@@ -493,27 +544,29 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
             </div>
           </Step>
 
-          <Step id="split" label={STEP.split.label} title={<>{STEP.split.title} <HelpDot label="the split">{HELP.split}<br /><br />{HELP.splitParts}</HelpDot></>} summary={valid("split") ? splitText : undefined} actions={actions()}>
+          <Step id="split" label={STEP.split.label} title={<>{STEP.split.title} <HelpDot label="the split">{HELP.split(unit)}<br /><br />{HELP.splitParts}<br /><br />{HELP.splitWho(toInput(values).extras.minEligibleCoins !== null)}</HelpDot></>} summary={valid("split") ? splitText : undefined} actions={actions()}>
             <div className={s.stepBody} id={FIELD_ID.split} tabIndex={-1} aria-describedby={errors.split && show("split") ? `${FIELD_ID.split}-error` : undefined}>
-              <FeeSplitter value={split} onChange={(next) => change({ split: next })} showOutcome />
+              <FeeSplitter value={split} onChange={(next) => change({ split: next })} showOutcome unit={unit} outcome={splitOutcome} />
               {errors.split && show("split") ? <p className={s.error} id={`${FIELD_ID.split}-error`}><AlertIcon /><span>{errors.split}</span></p> : null}
             </div>
           </Step>
 
-          <Step id="payout" label={STEP.payout.label} title={STEP.payout.title} summary={valid("payout") ? (!enabled && pretend ? "pretend" : short(values.payoutWallet.trim())) : undefined} actions={actions()}>
+          <Step id="payout" label={STEP.payout.label} title={teamOn ? PAYOUT_WITH_TEAM.title : STEP.payout.title} summary={valid("payout") ? (!enabled && pretend ? "pretend" : short(values.payoutWallet.trim())) : undefined} actions={actions()}>
             <div className={s.stepBody}>
               <Field
-                id={FIELD_ID.payoutWallet} name={FIELD_ID.payoutWallet} className={s.field} label="Creator payout wallet" value={values.payoutWallet}
+                id={FIELD_ID.payoutWallet} name={FIELD_ID.payoutWallet} className={s.field} label={teamOn ? PAYOUT_WITH_TEAM.label : "Creator payout wallet"} value={values.payoutWallet}
                 onChange={(e) => { if (!busy) setPayoutEdited(true); change({ payoutWallet: e.target.value }); }}
                 error={errors.payoutWallet ?? null} showError={show("payoutWallet")}
                 hint={
                   !enabled
-                    ? "A Solana address, 32 to 44 characters. Wallet connect is not wired into this preview yet. Later this starts as your connected wallet."
+                    ? `A Solana address, 32 to 44 characters. ${payoutRole ?? "Wallet connect is not wired into this preview yet. Later this starts as your connected wallet."}`
                     : !connectedWallet
-                      ? "A Solana address, 32 to 44 characters. Connect a wallet and this fills in with it."
-                      : values.payoutWallet === connectedWallet
-                        ? "Filled in from your connected wallet. Change it if the creator share should go somewhere else. A locked dev buy unlocks to this address too."
-                        : `Not your connected wallet (${short(connectedWallet)}). The creator share goes to the address typed here${values.devBuyOn ? ", and so do the dev buy tokens when their lock opens, even though your wallet pays for them" : ", and so would a locked dev buy"}.`
+                      ? `A Solana address, 32 to 44 characters. ${payoutRole ?? "Connect a wallet and this fills in with it."}`
+                      : payoutRole
+                        ? `${values.payoutWallet === connectedWallet ? "Filled in from your connected wallet." : `Not your connected wallet (${short(connectedWallet)}).`} ${payoutRole}`
+                        : values.payoutWallet === connectedWallet
+                          ? `Filled in from your connected wallet. Change it if the creator share should go somewhere else.${allToHolders ? "" : ` ${holderBps > 0 ? "The creator's part of a locked dev buy" : "A locked dev buy"} unlocks to this address too.`}`
+                          : `Not your connected wallet (${short(connectedWallet)}). The creator share goes to the address typed here${allToHolders ? "" : values.devBuyOn ? `, and so ${holderBps > 0 ? "does the creator's part of the dev buy when its lock opens, even though your wallet pays for it" : "do the dev buy tokens when their lock opens, even though your wallet pays for them"}` : ", and so would a locked dev buy"}.`
                 }
                 autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next"
               />
@@ -543,22 +596,22 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
             </div>
           </Step>
 
-          <Step id="devbuy" label={STEP.devbuy.label} title={STEP.devbuy.title} summary={valid("devbuy") ? (values.devBuyOn ? `${solAmount(devSol)} SOL` : "none") : undefined} actions={actions()}>
+          <Step id="devbuy" label={STEP.devbuy.label} title={STEP.devbuy.title} summary={valid("devbuy") ? (values.devBuyOn ? `${solAmount(devSol)} ${unit}` : "none") : undefined} actions={actions()}>
             <div className={s.stepBody}>
               <div className={s.switchLine}>
                 <Switch
                   id="launch-dev-on" name="launch-dev-on" label="Buy some at launch, and lock it" checked={values.devBuyOn}
                   onChange={(e) => change({ devBuyOn: e.target.checked })}
-                  hint={values.devBuyOn ? undefined : "No dev buy. The launch creates the coin and its vault, and buys nothing."}
+                  hint={values.devBuyOn ? undefined : values.devMsOn ? EXTRAS_TEXT.devNeedsBuy : "No dev buy. The launch creates the coin and its vault, and buys nothing."}
                 />
-                <HelpDot label="the locked dev buy">{HELP.devBuy}<br /><br />{HELP.devBuyTo}</HelpDot>
+                <HelpDot label="the locked dev buy">{HELP.devBuy(unit)}<br /><br />{HELP.devBuyTo}{holderBps > 0 ? <><br /><br />{HELP.devBuyToPart}</> : null}</HelpDot>
               </div>
               {values.devBuyOn ? (
                 <div className={s.devFields}>
                   <Field
-                    id={FIELD_ID.devSol} name={FIELD_ID.devSol} className={`${s.field} ${s.devAmount}`} label="Amount" trailing="SOL" inputMode="decimal" value={values.devSol}
+                    id={FIELD_ID.devSol} name={FIELD_ID.devSol} className={`${s.field} ${s.devAmount}`} label="Amount" trailing={unit} inputMode="decimal" value={values.devSol}
                     onChange={(e) => change({ devSol: e.target.value })} error={errors.devSol ?? null} showError={show("devSol")}
-                    hint="SOL the launch spends on your own coin." autoComplete="off" enterKeyHint="next"
+                    hint={`${unit} the launch spends on your own coin.`} autoComplete="off" enterKeyHint="next"
                   />
                   <Field
                     id={FIELD_ID.cliffDays} name={FIELD_ID.cliffDays} className={s.field} label="Cliff" trailing="days" inputMode="numeric" value={values.cliffDays}
@@ -577,12 +630,21 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
             </div>
           </Step>
 
+          <Step id="extras" label={STEP.extras.label} title={STEP.extras.title} summary={valid("extras") ? (extrasCount ? `${extrasCount} on` : "none") : undefined} actions={actions()}>
+            <div className={s.stepBody}>
+              <Extras
+                ref={extras} values={values} errors={errors} show={show} change={change} enabled={enabled} facts={facts.value} factsState={facts.state}
+                onNeedDevBuy={() => setStep("devbuy")}
+              />
+            </div>
+          </Step>
+
           <Step
             id="review" label={STEP.review.label} title={STEP.review.title}
             actions={<>{actions(true)}<Button iconEnd={<ArrowRightIcon />} data-autofocus="" data-press="review" onPointerDown={arm} onClick={onPress} aria-label={status.kind === "idle" || status.kind === "invalid" ? "read the review" : "open the review"}><span className={s.wideOnly}>{status.kind === "idle" || status.kind === "invalid" ? "read the " : "open the "}</span>review</Button></>}
           >
             <div className={s.stepBody}>
-              <SplitBar burnBps={split.buybackBurnBps} holdersBps={split.holderRewardsBps} creatorBps={split.creatorPayoutBps} locked={values.locked} size="l" />
+              <SplitBar burnBps={split.buybackBurnBps - reserveBps} holdersBps={split.holderRewardsBps} creatorBps={split.creatorPayoutBps} reserveBps={reserveBps} locked={values.locked} size="l" />
               <p className={s.reviewLine}>
                 One list of exactly what this launch does{enabled ? ", then its price. Your wallet stays closed until you say so." : ". Launching is off in this preview, so nothing gets signed."} Platform fee: {enabled ? "read from the chain when you price it" : "Fee to confirm"}.
               </p>
@@ -590,6 +652,14 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
             </div>
           </Step>
         </StepShell>
+
+        {/* A launch that is half done, or sent and not yet known, holds the form as it was priced: said on every step, one press from its box. */}
+        {formHeld ? (
+          <p className={`${s.outcome} ${s.found}`} data-tone="warning" role="status">
+            {status.kind === "unknown" ? "This launch was sent and its fate is not known yet, so the form is held as it was priced." : "This launch is half done, so the form is held as it was priced."}{" "}
+            <button type="button" className={`link ${s.act}`} onClick={(e) => { reviewOpen.current = true; review.current?.open(e); }}>Open it</button>
+          </p>
+        ) : null}
 
         {/* A launch found again after a reload has no step of its own: with an empty form the review step cannot be
             reached, so its box is one press away from wherever the form is. */}
@@ -654,7 +724,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
 
         <ReviewDialog
           ref={review} values={values} errors={errors} status={status} today={today} enabled={enabled} ready={ready} picture={preview}
-          walletId={WALLET_ID} launcher={connectedWallet} firstBlock={firstBlock}
+          walletId={WALLET_ID} launcher={connectedWallet} firstBlock={firstBlock} facts={facts.value}
           onFix={focusField} onRetry={() => settleHalf("retry")} onRefund={() => settleHalf("refund")}
           onClose={() => { reviewOpen.current = false; }} onDone={() => review.current?.close()}
         />

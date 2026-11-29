@@ -31,8 +31,8 @@ const BEATS: Beat[] = [
   },
   {
     id: "pay", name: "Burn and pay out", title: "it burns and pays",
-    body: <>a keeper{"\u00a0"}<HelpDot label="the keeper">Collecting, buying back, burning and paying out each need the keeper to trigger them. The rules are automatic; the button pressing is not. If it stops, the money stays in the vault under the same rules.</HelpDot> pokes the vault. it buys the coin back and burns it, pays holders pro rata{"\u00a0"}<HelpDot label="pro rata">Your share of the holder bucket matches your share of the coins held.</HelpDot> and pays the creator. every step leaves a receipt on chain.</>,
-    say: "It burns and pays. A keeper pokes the vault. It buys the coin back and burns it, pays holders pro rata and pays the creator. Every step leaves a receipt on chain.",
+    body: <>a keeper{"\u00a0"}<HelpDot label="the keeper">Collecting, buying back, burning and paying out each need the keeper to trigger them. The rules are automatic; the button pressing is not. If it stops, the money stays in the vault under the same rules.</HelpDot> pokes the vault. it buys the coin back and burns it, pays eligible holders{"\u00a0"}<HelpDot label="eligible holders">Pro rata to the coins held, or weighted by time held if the creator chose that. Wallets owned by programs, and wallets under a minimum balance if the coin sets one, receive nothing.</HelpDot> and pays the creator. every step leaves a receipt on chain.</>,
+    say: "It burns and pays. A keeper pokes the vault. It buys the coin back and burns it, pays eligible holders and pays the creator. Every step leaves a receipt on chain.",
   },
 ];
 const LAST = BEATS.length - 1;

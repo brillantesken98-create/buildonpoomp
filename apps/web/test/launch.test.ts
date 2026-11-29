@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BUYBACK_LIMITS, DEFAULT_SPLIT, LAUNCH_ENABLED, NOT_ENABLED_MESSAGE, devBuyUnlockLine, lockSchedule, quoteLaunch, solExact, submitLaunch, validate, walletError, type LaunchInput } from "../lib/launch";
+import { NO_EXTRAS } from "../lib/launch-extras";
 import { isBusy, statusAfterEdit, submitAction, type Status } from "../lib/launch-status";
 import { fieldsProblem } from "../lib/metadata-rules";
 
 const WALLET = "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW";
-const input: LaunchInput = { name: "brick", symbol: "BRICK", description: "", image: null, split: DEFAULT_SPLIT, locked: true, payoutWallet: WALLET, devBuy: null };
+const input: LaunchInput = { name: "brick", symbol: "BRICK", description: "", image: null, split: DEFAULT_SPLIT, locked: true, payoutWallet: WALLET, devBuy: null, extras: NO_EXTRAS };
 const file = (type: string, size: number) => ({ type, size, name: "x" }) as unknown as File;
 
 test("with no environment the launch is off and both doors say so without touching a chain", async () => {
@@ -23,7 +24,7 @@ test("a real launch needs a picture, and SOL has 9 decimals", () => {
   assert.match(validate(input, { forLaunch: true }).image ?? "", /Pick a picture/);
   assert.deepEqual(validate({ ...input, image: file("image/png", 10) }, { forLaunch: true }), {});
   assert.match(validate({ ...input, image: file("image/svg+xml", 10) }, { forLaunch: true }).image ?? "", /not a PNG/);
-  const dev = (sol: number) => validate({ ...input, image: file("image/png", 10), devBuy: { sol, cliffDays: 30, vestDays: 180 } }, { forLaunch: true }).devSol;
+  const dev = (sol: number) => validate({ ...input, image: file("image/png", 10), devBuy: { amount: sol, cliffDays: 30, vestDays: 180 } }, { forLaunch: true }).devSol;
   assert.equal(dev(0.5), undefined);
   assert.equal(dev(0.1), undefined);
   assert.equal(dev(0.000000001), undefined);

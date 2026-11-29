@@ -10,9 +10,9 @@ export const TOTAL_BPS = 10000;
 export const STEP_BPS = 500;
 export const DEFAULT_SPLIT: Split = { buybackBurnBps: 6000, holderRewardsBps: 2500, creatorPayoutBps: 1500 };
 
-const PARTS: { key: keyof Split; part: string; label: string; outcome: string; query: string }[] = [
+const PARTS: { key: keyof Split; part: "burn" | "holders" | "creator"; label: string; outcome: string; query: string }[] = [
   { key: "buybackBurnBps", part: "burn", label: "Buyback and burn", outcome: "buys the coin back and burns it", query: "burn" },
-  { key: "holderRewardsBps", part: "holders", label: "Holder rewards", outcome: "goes to holders, pro rata", query: "holders" },
+  { key: "holderRewardsBps", part: "holders", label: "Holder rewards", outcome: "goes to eligible holders, pro rata", query: "holders" },
   { key: "creatorPayoutBps", part: "creator", label: "Creator payout", outcome: "goes to the creator", query: "creator" },
 ];
 
@@ -34,8 +34,14 @@ type Props = {
   value?: Split;
   defaultValue?: Split;
   onChange?: (s: Split) => void;
-  /** Shows, on each brick, what that share of every 1 SOL of creator fees does, and the platform fee slot under them. */
+  /** Shows, on each brick, what that share of every 1 SOL (or 1 `unit`) of creator fees does, and the platform fee slot under them. */
   showOutcome?: boolean;
+  /** What the coin's fees are paid in: "SOL" unless the launch picked another pair. */
+  unit?: string;
+  /** What a share does, where the launch changes it (holder rewards weighted by time held, a creator payout shared by a team). Read out with each brick. */
+  outcome?: Partial<Record<"burn" | "holders" | "creator", string>>;
+  /** Names the group when a page holds more than one splitter. */
+  label?: string;
   /** Adds a button that carries the split to the launch form (?burn=&holders=&creator=). */
   continueHref?: string;
 };
@@ -45,7 +51,7 @@ type Props = {
  * the creator). Each brick is a real range input, so it works with a thumb, a mouse and the arrow keys; moving one
  * rebalances the other two, so the three always add up to 100%.
  */
-export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false, continueHref }: Props) {
+export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false, unit = "SOL", outcome, label = "Creator fee split", continueHref }: Props) {
   const [inner, setInner] = useState<Split>(defaultValue ?? DEFAULT_SPLIT);
   const split = value ?? inner;
   const id = useId();
@@ -67,13 +73,13 @@ export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false
 
   return (
     <div className={s.splitter}>
-      <div className={s.rows} role="group" aria-label="Creator fee split">
+      <div className={s.rows} role="group" aria-label={label}>
         {PARTS.map((p) => (
           <div key={p.key} className={s.row} data-part={p.part} data-live={live === p.key ? "" : undefined}>
             <div className={s.head}>
               <label className={s.label} htmlFor={`${id}-${p.part}`}>{p.label}</label>
               <span className={s.figures}>
-                {showOutcome ? <span className={s.sol}>{solOf(split[p.key])} SOL</span> : null}
+                {showOutcome ? <span className={s.sol}>{solOf(split[p.key])} {unit}</span> : null}
                 <output className={s.value} htmlFor={`${id}-${p.part}`}>{percent(split[p.key])}</output>
               </span>
             </div>
@@ -89,7 +95,7 @@ export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false
                 value={split[p.key]}
                 onChange={(e) => set(p.key, Number(e.target.value))}
                 onPointerUp={() => setDropped(p.key)}
-                aria-valuetext={`${percent(split[p.key])}: ${solOf(split[p.key])} SOL of every 1 SOL ${p.outcome}`}
+                aria-valuetext={`${percent(split[p.key])}: ${solOf(split[p.key])} ${unit} of every 1 ${unit} ${outcome?.[p.part] ?? p.outcome}`}
               />
             </div>
           </div>
@@ -98,7 +104,7 @@ export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false
 
       {showOutcome ? (
         <p className={s.note}>
-          Of every 1 SOL of creator fees that reaches the vault, before any platform fee. Platform fee: Fee to confirm.
+          Of every 1 {unit} of creator fees that reaches the vault, before any platform fee. Platform fee: Fee to confirm.
         </p>
       ) : null}
 

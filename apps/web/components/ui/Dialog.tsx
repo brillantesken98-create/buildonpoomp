@@ -14,6 +14,8 @@ type DialogProps = {
   /** Call ref.current.open(event) from the trigger's onClick. */
   ref?: Ref<DialogHandle>;
   title: ReactNode;
+  /** Something small beside the title that is not part of the dialog's name, usually a <HelpDot>. */
+  titleAside?: ReactNode;
   /** One calm sentence under the title. */
   lede?: ReactNode;
   /** s: a short explanation. m: the default. l: a working surface (a coin's details). */
@@ -44,7 +46,7 @@ const isElement = (v: unknown): v is Element => typeof Element !== "undefined" &
  * poomp peeking over its top edge (decoration: only when there is room above, never on a full-height dialog).
  * Its body is the one place on the site that may scroll.
  */
-export function Dialog({ ref, title, lede, size = "m", field = "paper", footer, openOnMount, origin, onClose, screen, className, children }: DialogProps) {
+export function Dialog({ ref, title, titleAside, lede, size = "m", field = "paper", footer, openOnMount, origin, onClose, screen, className, children }: DialogProps) {
   const el = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -96,7 +98,9 @@ export function Dialog({ ref, title, lede, size = "m", field = "paper", footer, 
       <div className={s.dialogBox} data-field={field}>
         <header className={s.dialogHead}>
           <div>
-            <h2 ref={heading} id={titleId} tabIndex={-1} className={s.dialogTitle}>{title}</h2>
+            {titleAside ? (
+              <div className={s.dialogTitleRow}><h2 ref={heading} id={titleId} tabIndex={-1} className={s.dialogTitle}>{title}</h2>{titleAside}</div>
+            ) : <h2 ref={heading} id={titleId} tabIndex={-1} className={s.dialogTitle}>{title}</h2>}
             {lede ? <p className={s.dialogLede}>{lede}</p> : null}
           </div>
           <button type="button" className={s.iconButton} data-tone="soft" aria-label="Close" onClick={() => el.current?.close()}><CloseIcon /></button>

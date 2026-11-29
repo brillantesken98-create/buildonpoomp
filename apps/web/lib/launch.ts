@@ -6,6 +6,7 @@ import type { Failure, FailureKind } from "./chain/errors";
 import type { LaunchSession, Quote, Stage } from "./chain/launch";
 import { base58Decode } from "./base58";
 import { CONFIG } from "./config";
+import { EXTRAS_KEYS, PAIR_DECIMALS, PAIR_UNIT, creatorPart, holderPart, extrasDefaults, extrasFacts, parseExtras, validateExtras, type ExtrasKey, type ExtrasValues, type LaunchExtras, type LaunchFacts } from "./launch-extras";
 import { textProblem } from "./metadata-rules";
 import type { Signer } from "./wallet/store";
 
@@ -19,8 +20,12 @@ export type LaunchInput = {
   split: Split;
   locked: boolean;
   payoutWallet: string;
-  devBuy: { sol: number; cliffDays: number; vestDays: number } | null;
+  /** `amount` is a decimal in the pair's unit: SOL for a SOL coin, USDC for a USDC coin. */
+  devBuy: { amount: number; cliffDays: number; vestDays: number } | null;
+  /** The six extras, parsed. Every one is off (null) unless the visitor switched it on. See lib/launch-extras.ts. */
+  extras: LaunchExtras;
 };
+export type { LaunchExtras, LaunchFacts };
 export type LaunchResult =
   /** `signature` is the transaction that created the coin; `vaultSignature` is the vault's own transaction when the launch took two. */
   | { ok: true; mint: string; signature: string; vaultSignature?: string | null }
@@ -55,13 +60,20 @@ export const BUYBACK_LIMITS = { maxSpendLamports: 250_000_000, minIntervalSecond
  * Where a locked dev buy ends up. The vault releases it to the creator payout wallet, whoever paid for it, so a
  * launch that sends the creator share somewhere else sends the dev buy there too. Said wherever the dev buy is described.
  */
-export function devBuyUnlockLine(payoutWallet: string, launcher: string | null): string {
-  if (launcher && payoutWallet === launcher) return "When the lock opens, the tokens go to the creator payout wallet, which is the wallet paying for them.";
-  return `When the lock opens, the tokens go to the creator payout wallet ${payoutWallet}, not to the wallet that pays for them.`;
+export function devBuyUnlockLine(payoutWallet: string, launcher: string | null, holderBps = 0): string {
+  // Dev-lock milestones carve their share out at the buy: it never unlocks by date and never goes to the payout wallet.
+  if (holderBps >= TOTAL_BPS) return `None of the tokens unlock by date or go to the creator payout wallet. ${holderPart(holderBps)}`;
+  const what = holderBps > 0 ? `the creator's ${percent(TOTAL_BPS - holderBps)} of the tokens goes` : "the tokens go";
+  const tail = holderBps > 0 ? ` ${holderPart(holderBps)}` : "";
+  if (launcher && payoutWallet === launcher) return `When the lock opens, ${what} to the creator payout wallet, which is the wallet paying for them.${tail}`;
+  return `When the lock opens, ${what} to the creator payout wallet ${payoutWallet}, not to the wallet that pays for them.${tail}`;
 }
 
 /** The dev lock's schedule in words, exactly as the vault runs it: nothing before the cliff, then evenly from the cliff to the last day. */
-export function lockSchedule(cliffDays: number, vestDays: number): string {
+export function lockSchedule(cliffDays: number, vestDays: number, holderBps = 0): string {
+  // With dev-lock milestones the schedule is the creator's part only; the rest is released at milestones, never by date.
+  if (holderBps >= TOTAL_BPS) return `Nothing unlocks by date. ${holderPart(holderBps)}`;
+  if (holderBps > 0) return `${creatorPart(TOTAL_BPS - holderBps, cliffDays, vestDays)} ${holderPart(holderBps)}`;
   if (cliffDays >= vestDays) return `Nothing unlocks for ${days(cliffDays)} after the buy. Then everything unlocks at once.`;
   if (cliffDays === 0) return `The tokens unlock evenly from the buy to day ${vestDays.toLocaleString("en-US")} after it.`;
   return `Nothing unlocks for the first ${days(cliffDays)} after the buy. Then the tokens unlock evenly from day ${cliffDays.toLocaleString("en-US")} to day ${vestDays.toLocaleString("en-US")}.`;
@@ -84,10 +96,10 @@ export const LIMITS = {
 export const IMAGE_TYPE_NAMES = "PNG, JPEG, GIF or WebP";
 export const IMAGE_ACCEPT = LIMITS.imageTypes.join(",");
 
-export type FieldKey = "name" | "symbol" | "description" | "image" | "split" | "payoutWallet" | "devSol" | "cliffDays" | "vestDays";
+export type FieldKey = "name" | "symbol" | "description" | "image" | "split" | "payoutWallet" | "devSol" | "cliffDays" | "vestDays" | ExtrasKey;
 export type Errors = Partial<Record<FieldKey, string>>;
 /** Reading order of the form: focus goes to the first of these that has an error. */
-export const FIELD_ORDER: readonly FieldKey[] = ["name", "symbol", "description", "image", "split", "payoutWallet", "devSol", "cliffDays", "vestDays"];
+export const FIELD_ORDER: readonly FieldKey[] = ["name", "symbol", "description", "image", "split", "payoutWallet", "devSol", "cliffDays", "vestDays", ...EXTRAS_KEYS];
 export const FIELD_LABEL: Record<FieldKey, string> = {
   name: "Name",
   symbol: "Ticker",
@@ -98,6 +110,17 @@ export const FIELD_LABEL: Record<FieldKey, string> = {
   devSol: "Dev buy amount",
   cliffDays: "Cliff",
   vestDays: "Vesting",
+  pair: "Pair",
+  gradSplit: "Split after graduation",
+  loyaltyBoost: "Loyalty boost",
+  loyaltyLookback: "Loyalty period",
+  minEligible: "Minimum balance",
+  team: "Team",
+  reservePct: "Share set aside",
+  reserveDeadline: "Burn deadline",
+  burnMilestones: "Burn milestones",
+  devMilestones: "Dev-lock milestones",
+  confirmHours: "Confirmation time",
 };
 
 /** What the form holds while it is being typed: text stays text until it is checked. */
@@ -113,7 +136,7 @@ export type FormValues = {
   devSol: string;
   cliffDays: string;
   vestDays: string;
-};
+} & ExtrasValues;
 
 export const EMPTY_VALUES: FormValues = {
   name: "",
@@ -127,6 +150,7 @@ export const EMPTY_VALUES: FormValues = {
   devSol: "",
   cliffDays: "30",
   vestDays: "180",
+  ...extrasDefaults(DEFAULT_SPLIT),
 };
 
 export const length = (text: string) => Array.from(text).length;
@@ -159,7 +183,8 @@ export function toInput(values: FormValues): LaunchInput {
     split: values.split,
     locked: values.locked,
     payoutWallet: values.payoutWallet.trim(),
-    devBuy: values.devBuyOn ? { sol: parseAmount(values.devSol), cliffDays: parseDays(values.cliffDays), vestDays: parseDays(values.vestDays) } : null,
+    devBuy: values.devBuyOn ? { amount: parseAmount(values.devSol), cliffDays: parseDays(values.cliffDays), vestDays: parseDays(values.vestDays) } : null,
+    extras: parseExtras(values),
   };
 }
 
@@ -186,7 +211,7 @@ export function splitError(split: Split): string | undefined {
 }
 
 /** Every rule the form enforces. Returns one message per field that fails; an empty object means it passes. */
-export function validate(input: LaunchInput, opts: { forLaunch?: boolean } = {}): Errors {
+export function validate(input: LaunchInput, opts: { forLaunch?: boolean; facts?: LaunchFacts | null } = {}): Errors {
   const errors: Errors = {};
   const name = input.name.trim();
   const symbol = input.symbol.trim();
@@ -225,10 +250,13 @@ export function validate(input: LaunchInput, opts: { forLaunch?: boolean } = {})
   if (wallet) errors.payoutWallet = wallet;
 
   if (input.devBuy) {
-    const { sol, cliffDays, vestDays } = input.devBuy;
-    if (!Number.isFinite(sol)) errors.devSol = "Type an amount in SOL, like 0.5.";
-    else if (sol <= 0) errors.devSol = "A dev buy must be more than 0 SOL. Turn the dev buy off if you do not want one.";
-    else if (opts.forLaunch && !Number.isInteger(Math.round(sol * 1e9 * 1e3) / 1e3)) errors.devSol = "SOL has 9 decimal places. Use fewer digits after the point.";
+    const { amount, cliffDays, vestDays } = input.devBuy;
+    // The dev buy is paid in what the coin is priced in: SOL (9 decimal places) or USDC (6).
+    const unit = PAIR_UNIT[input.extras.pair] ?? "SOL";
+    const places = PAIR_DECIMALS[input.extras.pair] ?? 9;
+    if (!Number.isFinite(amount)) errors.devSol = `Type an amount in ${unit}, like ${unit === "SOL" ? "0.5" : "50"}.`;
+    else if (amount <= 0) errors.devSol = `A dev buy must be more than 0 ${unit}. Turn the dev buy off if you do not want one.`;
+    else if (opts.forLaunch && !Number.isInteger(Math.round(amount * 10 ** places * 1e3) / 1e3)) errors.devSol = `${unit} has ${places} decimal places. Use fewer digits after the point.`;
 
     if (!Number.isInteger(vestDays) || vestDays < 1) errors.vestDays = "Type whole days, 1 or more, like 180.";
     else if (vestDays > LIMITS.days) errors.vestDays = `Keep the vesting to ${days(LIMITS.days)} or fewer.`;
@@ -236,10 +264,12 @@ export function validate(input: LaunchInput, opts: { forLaunch?: boolean } = {})
     if (!Number.isInteger(cliffDays) || cliffDays < 0) errors.cliffDays = "Type whole days, like 30. Use 0 for no cliff.";
     else if (!errors.vestDays && cliffDays > vestDays) errors.cliffDays = `The cliff cannot be longer than the vesting (${days(vestDays)}).`;
   }
+  // The extras: only the ones that are on. With none on this adds nothing.
+  Object.assign(errors, validateExtras(input.extras, { split: input.split }, opts.facts));
   return errors;
 }
 
-export const validateValues = (values: FormValues, opts: { forLaunch?: boolean } = {}): Errors => validate(toInput(values), opts);
+export const validateValues = (values: FormValues, opts: { forLaunch?: boolean; facts?: LaunchFacts | null } = {}): Errors => validate(toInput(values), opts);
 export const firstError = (errors: Errors): FieldKey | undefined => FIELD_ORDER.find((key) => errors[key]);
 export const errorCount = (errors: Errors) => FIELD_ORDER.filter((key) => errors[key]).length;
 
@@ -263,7 +293,8 @@ export function validatedFacts(input: LaunchInput): string[] {
     `The split adds up to 100%: ${percent(split.buybackBurnBps)} buyback and burn, ${percent(split.holderRewardsBps)} holder rewards, ${percent(split.creatorPayoutBps)} creator payout.`,
     input.locked ? "The split is set to lock forever." : "The split is set to stay changeable by you.",
     "The payout wallet decodes to a Solana address.",
-    devBuy ? `Dev buy of ${solAmount(devBuy.sol)} SOL, cliff ${days(devBuy.cliffDays)}, vesting ${days(devBuy.vestDays)}.` : "No dev buy.",
+    devBuy ? `Dev buy of ${solAmount(devBuy.amount)} ${PAIR_UNIT[input.extras.pair]}, cliff ${days(devBuy.cliffDays)}, vesting ${days(devBuy.vestDays)}.` : "No dev buy.",
+    ...extrasFacts(input),
   ];
 }
 
@@ -284,11 +315,13 @@ export function splitFromQuery(query: Query): Split {
 
 /** The form's starting values: the query string first, then the connected wallet, then blanks. */
 export function initialValues(query: Query, connectedWallet: string | null = null): FormValues {
+  const split = splitFromQuery(query);
   return {
     ...EMPTY_VALUES,
+    ...extrasDefaults(split),
     name: one(query.name).slice(0, QUERY_TEXT_CAP),
     symbol: one(query.symbol).slice(0, QUERY_TEXT_CAP),
-    split: splitFromQuery(query),
+    split,
     payoutWallet: connectedWallet ?? "",
   };
 }

@@ -86,7 +86,7 @@ export function DevBuyRecovery({ mint, launcher }: { mint: string; launcher: str
           <div className={s.claimRow}>
             <div>
               <p className={`${s.claimAmount} nums`}>{amount}</p>
-              <p className={s.faint}>Sitting in this coin&apos;s vault for a dev buy that did not happen. Only this wallet can move it. {waiting.canRefund ? "Buy at the current price, or take it back." : "It can be spent on the buy at the current price. It cannot be taken back, because this vault releases dev tokens to holders at milestones."}</p>
+              <p className={s.faint}>Sitting in this coin&apos;s vault for a dev buy that did not happen. Only this wallet can move it. {waiting.canRefund ? "Buy at the current price, or take it back." : "It can be spent on the buy at the current price. It cannot be taken back, because this vault releases dev tokens to eligible holders at milestones."}</p>
             </div>
             <div className={s.actions}>
               <Button tone="soft" size="s" onClick={() => settle("retry")} aria-disabled={busy || undefined}>{busy && work.what === "retry" ? "Check your wallet" : "Try the dev buy again"}</Button>

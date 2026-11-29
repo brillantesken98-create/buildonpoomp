@@ -139,6 +139,14 @@
 .claimRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
 .claimAmount { font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Compact lists (a team's wallets, a coin's milestones): one line each, its figure first, told apart by the soft tone step. */
+.lines { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.line { display: grid; grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-4); min-height: var(--target); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-radius: var(--radius-inner); font-size: var(--step-small); line-height: 1.4; }
+.line:nth-child(odd) { background: var(--tile); }
+.line:nth-child(odd) .copy { background: var(--paper); }
+.lineLead { font-weight: 600; white-space: nowrap; }
+.lineText { min-width: 0; padding-block: var(--space-1); overflow-wrap: anywhere; }
+.line[data-milestone="overtaken"] .lineLead, .line[data-milestone="overtaken"] .lineText { color: var(--muted); }
 .recovery { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-tile); background: var(--butter); color: var(--deep); }
 .recovery .faint, .recovery .unit { color: var(--deep); }
 .recovery .claimRow { background: var(--paper); }
@@ -199,8 +207,18 @@
   /* Six tabs do not fit a phone: they stay on ONE row that slides sideways and snaps, instead of wrapping to two. */
   .tablist { flex-wrap: nowrap; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; border-radius: var(--radius-round); }
   .tablist::-webkit-scrollbar { display: none; }
+  /* Where more tabs wait past an edge, the row fades out there. This is an alpha mask on the row itself (it says
+     "this slides"), not a gradient fill: no colour is painted. */
+  /* taste-skill-ignore: an alpha mask marking a scroll edge, not a painted gradient. */ .tablist[data-more-end] { mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent); }
+  /* taste-skill-ignore: an alpha mask marking a scroll edge, not a painted gradient. */ .tablist[data-more-start] { mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent); }
+  /* taste-skill-ignore: an alpha mask marking a scroll edge, not a painted gradient. */ .tablist[data-more-start][data-more-end] { mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent); }
   .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kvRow { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .line { grid-template-columns: minmax(0, 1fr) auto; padding-left: var(--space-3); }
+  .lineLead { grid-column: 1 / -1; padding-top: var(--space-1); }
+  .line:has(.copy) .lineLead { grid-column: 1; }
+  .line:has(.copy) .lineText { grid-column: 1; }
+  .line .copy { grid-column: 2; grid-row: 1 / span 2; }
   .chart { --y-lane: 2.75rem; }
   .xTick:nth-child(even) { display: none; }
   /* The table: line 1 the action and its amount, line 2 the time and the receipt. */
@@ -215,6 +233,59 @@
   .time { grid-area: time; font-size: var(--step-small); }
   .receipt { grid-area: receipt; font-size: var(--step-small); }
   .table tbody tr.emptyRow { display: block; }
+}
+
+/* ---- Trade: buy or sell on pump.fun from the connected wallet. Operate UI: nothing here moves but the controls'
+   own press. Two columns where there is room (the form, then the quote and the button), one on a phone. Both sides
+   of the buy / sell control share one neutral tone: no green for buy, no red for sell. ---- */
+.trade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--space-4) var(--space-5); min-width: 0; }
+.tradeForm, .tradeQuote, .slip { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.tradeVenue { font-size: var(--step-small); }
+.tradeNote { color: var(--muted); font-size: var(--step-small); line-height: 1.4; overflow-wrap: anywhere; }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-round); background: var(--tile); }
+.seg[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.segButton { min-height: var(--target); padding: 0 var(--space-3); border-radius: var(--radius-round); color: var(--ink); font-size: var(--step-small); font-weight: 600; line-height: 1; white-space: nowrap; transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.segButton[aria-checked="true"] { background: var(--button); color: var(--button-ink); }
+.segButton[aria-disabled="true"]:not([aria-checked="true"]) { color: var(--muted); cursor: default; }
+.segButton:focus-visible { border-radius: var(--radius-round); }
+.useAll { justify-content: center; min-width: var(--target); }
+.holds { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: var(--target); margin-top: calc(var(--space-2) * -1); color: var(--muted); font-size: var(--step-small); }
+.quote { display: grid; gap: var(--space-1); margin: 0; }
+.quote[hidden] { display: none; }
+.quoteRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--target); padding: var(--space-1) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
+.quoteRow dt { flex: none; color: var(--muted); font-size: var(--step-small); font-weight: 600; }
+.quoteRow dd { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.quoteRow[data-limit] { padding-right: var(--space-1); }
+.gear { flex: none; background: var(--paper); }
+.gear[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.feeLine { color: var(--muted); font-size: var(--step-small); line-height: 1.4; }
+.feeLine [data-help] { margin-left: var(--space-2); vertical-align: middle; }
+.tradeGo { display: grid; }
+.tradeSays { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--step-small); line-height: 1.4; overflow-wrap: anywhere; }
+.tradeSays:empty { display: none; }
+.receipt { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
+.receipt .textLink { min-height: 0; }
+.check { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-3); min-height: var(--target); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); font-weight: 600; cursor: pointer; }
+.checkInput { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--button); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .segButton:not([aria-checked="true"]):not([aria-disabled="true"]):hover { background: var(--mint-soft); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .segButton:not([aria-disabled="true"]):active { transform: scale(var(--press)); transition-duration: var(--t-press), var(--t-hover), var(--t-hover); transition-timing-function: var(--ease-out), ease, ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .segButton { transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+}
+@media (max-width: 48em) {
+  .trade { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .tradeForm, .tradeQuote { gap: var(--space-2); }
+  .quoteRow { padding-left: var(--space-3); }
+  /* One column: the tab's one action keeps to the bottom edge of the pop-up, so it is on screen whatever is above it.
+     The links out give it their place on this tab (they are on every other tab). */
+  .tradeGo { position: sticky; bottom: calc(var(--space-2) * -1); z-index: 1; margin-inline: calc(var(--space-1) * -1); padding: var(--space-2) var(--space-1); background: var(--field, var(--paper)); }
+  .coinDialog:has(.tabPanel:not([hidden]) > .trade) > div > footer { display: none; }
+  /* What is brought into view stops clear of the button that keeps to the bottom edge. */
+  .tradeSays { scroll-margin-block: var(--space-3) 5rem; }
 }
 
 /* ---- Scripts off: no tabs; every view is shown, one under the other, each under its own name. ---- */

@@ -8,15 +8,17 @@ import {
   TransactionExpiredBlockheightExceededError, TransactionMessage, VersionedTransaction,
 } from "@solana/web3.js";
 import {
-  BOP_VAULT_IDL_JSON, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, USDC_QUOTE,
+  BOP_VAULT_IDL_JSON, FIXED_SUPPLY, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, QUOTE_USDC, SOL_QUOTE, USDC_QUOTE,
   bondingCurvePda, buildLaunchTransaction, buildUnsignedTransaction, cancelDevBuyInstruction, claimRewardInstruction, closeUnboundVaultInstruction,
-  curveMarketCap, devBuyInstruction, estimateLaunchCost, fetchPumpFees, fromHex, getCoinMarket, getLaunchLookupAddresses, getVaultState, isSolQuote, minOutFloor, totalFeeBps,
-  type VaultState,
+  curveMarketCap, devBuyInstruction, estimateLaunchCost, fetchPumpFees, fromHex, getCoinMarket, getLaunchLookupAddresses, getPlatformState, getVaultState, gradCapOf,
+  isCustomQuote, isQuoteKindAllowed, isSolQuote, milestoneFloors, minOutFloor, resolveLaunchQuote, tokenAccountAmount, tokenAta, totalFeeBps,
+  type ResolvedLaunchQuote, type VaultState,
 } from "@bop/sdk";
 import { base58Encode } from "@/lib/base58";
 import { CONFIG, clusterMismatch } from "@/lib/config";
 import { IMAGE_EXT, META, contentBytes, toHex, uploadMessage } from "@/lib/metadata-rules";
 import { BUYBACK_LIMITS, devBuyUnlockLine, type LaunchInput } from "@/lib/launch";
+import { PAIR_DECIMALS, PAIR_UNIT, SAY, devHolderBps, reserveDeadlineAt, rulesDigest, toSdkParams, wholeAtLeast, type LaunchFacts, type PairFacts, type TestLimits } from "@/lib/launch-extras";
 import { forgetHalfLaunch, rememberHalfLaunch } from "@/lib/launch-memory";
 import { quoteSymbol } from "@/lib/platform-shared";
 import type { Signer } from "@/lib/wallet/store";
@@ -24,7 +26,6 @@ import { type Failure, type IdlError, errFromSendMessage, failureFromChain, fail
 
 /** A dev buy fails instead of filling when it would get more than this much less than the quote. */
 export const DEV_BUY_SLIPPAGE_BPS = 500;
-const DAY = 86_400;
 const SIGNATURE_FEE = 5_000;
 /**
  * Only for a two-transaction launch with a dev buy whose second transaction could not be priced in full (see
@@ -60,8 +61,25 @@ export type Quote = {
   balanceLamports: number;
   enough: boolean;
   platformFeeBps: number | null;
-  /** `minTokensBase` is the exact floor in base units, as a string: the launch that is signed must carry the same one. */
-  devBuy: { lamports: number; minTokens: number; expectedTokens: number; minTokensBase: string } | null;
+  /**
+   * `units` is the deposit in the pair's smallest units (lamports, or millionths of a USDC). `minTokensBase` is the
+   * exact floor in base units, as a string: the launch that is signed must carry the same one.
+   */
+  devBuy: { units: number; minTokens: number; expectedTokens: number; minTokensBase: string } | null;
+  /** What the coin is priced in ("SOL" or "USDC") and that unit's decimal places. Every line above is SOL: rent and network fees always are. */
+  unit: string;
+  decimals: number;
+  /** What the launch takes in the pair's token besides SOL (a USDC dev buy), and what the wallet holds of it. Both 0 on a SOL coin. */
+  quoteTokens: number;
+  quoteBalance: number;
+  /** Everything about the vault's rules that was priced and reviewed (lib/launch-extras.ts rulesDigest). Null until a launch was built. */
+  rulesDigest: string | null;
+  /** From the built launch, in the pair's smallest units: the most one buyback spends, and the readings (price x 1 billion coins) of a new coin and at graduation. Null until a launch was built. */
+  buybackMaxSpend: number | null;
+  launchReading: number | null;
+  graduationReading: number | null;
+  /** Unix seconds: the burn reserve's deadline, fixed when this launch was priced. Null when nothing is set aside. */
+  reserveDeadlineTs: number | null;
 };
 /**
  * A priced launch. `tables` is the lookup table that was read and checked when it was priced; the launch is built
@@ -71,6 +89,10 @@ export type Quote = {
  */
 export type LaunchSession = {
   quote: Quote; mint: Keypair; launcher: string; tables: AddressLookupTableAccount[];
+  /** Fixed when the launch was priced, and used by every later build of it, so the vault that is signed is the one that was priced. */
+  reserveDeadlineTs: number | null;
+  /** Only ever set by the end-to-end test, for a test build of the vault program. */
+  testLimits?: TestLimits;
   progress?: { input: LaunchInput; uri: string; vaultSignature: string | null };
 };
 export type Pending = NonNullable<Failure["sent"]>;
@@ -93,6 +115,11 @@ export type Deps = {
    * launch with a dev buy: a table that holds fewer addresses makes the launch larger, as a longer site address would.
    */
   lookupTables?: AddressLookupTableAccount[];
+  /**
+   * Only for a TEST build of the vault program (its confirmation times are seconds), and only from the end-to-end
+   * test: the limits the SDK checks a milestone table's confirmation time against. Never set by the site.
+   */
+  testLimits?: TestLimits;
 };
 
 const fail = (failure: Failure): { ok: false } & Failure => ({ ok: false, ...failure });
@@ -191,59 +218,69 @@ export function lookupTableProblem(state: { addresses: PublicKey[]; deactivation
   return null;
 }
 
-const lamportsOf = (sol: number) => BigInt(Math.round(sol * 1e9));
 const wholeTokens = (base: bigint) => Number(base) / 1e6;
 
-const split = (input: LaunchInput) => ({ buybackBurnBps: input.split.buybackBurnBps, holderRewardsBps: input.split.holderRewardsBps, creatorPayoutBps: input.split.creatorPayoutBps, burnReserveBps: 0 });
-
-function launchParams(input: LaunchInput, launcher: PublicKey, mint: PublicKey, uri: string) {
-  const dev = input.devBuy;
-  return {
-    launcher, mint, uri,
-    name: input.name, symbol: input.symbol,
-    mayhemMode: false, // the vault refuses mayhem-mode coins, so the site never offers it
-    // The form asks for one split and a SOL coin. Version 2 of the vault keeps two splits (on the bonding curve, after
-    // graduation): the one split is sent as both, written out so the review can say so. Nothing else version 2 added
-    // is asked for, so nothing else is sent: one payout wallet (no team list), no burn reserve, no milestones, no
-    // loyalty weighting (rewards are one snapshot per round, as before).
-    quote: { kind: "sol" as const },
-    rules: { bonding: split(input), graduated: split(input), locked: input.locked },
-    creatorPayoutWallet: new PublicKey(input.payoutWallet),
-    // The site sets these three itself and the review shows them, so they are passed on purpose, not left to a default.
-    buyback: { maxSpend: BigInt(BUYBACK_LIMITS.maxSpendLamports), minIntervalSeconds: BUYBACK_LIMITS.minIntervalSeconds, maxSlippageBps: BUYBACK_LIMITS.maxSlippageBps },
-    // The form counts vesting from launch with the cliff inside it; the program counts vesting after the cliff.
-    devBuy: dev ? { solAmount: dev.sol, slippageBps: DEV_BUY_SLIPPAGE_BPS, cliffSeconds: dev.cliffDays * DAY, vestSeconds: (dev.vestDays - dev.cliffDays) * DAY } : undefined,
-  };
+type Fixed = Pick<LaunchSession, "reserveDeadlineTs" | "testLimits">;
+/**
+ * The one mapping from the form to the SDK's launch builder (lib/launch-extras.ts toSdkParams, which has the tests),
+ * with its addresses turned into keys. Pricing, the stand-in that measures a dev buy's rent, the launch that is
+ * signed and the finishing of a half-done launch all build from this, with the same fixed deadline.
+ */
+function launchParams(input: LaunchInput, launcher: PublicKey, mint: PublicKey, uri: string, fixed: Fixed) {
+  const p = toSdkParams(input, launcher.toBase58(), mint.toBase58(), uri, { buyback: BUYBACK_LIMITS, devBuySlippageBps: DEV_BUY_SLIPPAGE_BPS, reserveDeadlineTs: fixed.reserveDeadlineTs, testLimits: fixed.testLimits });
+  const { team, ...rest } = p;
+  return { ...rest, launcher, mint, creatorPayoutWallet: new PublicKey(p.creatorPayoutWallet), ...(team ? { team: team.map((t) => ({ wallet: new PublicKey(t.wallet), bps: t.bps })) } : {}) };
 }
 
+const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
 /**
  * What one transaction of the launch does, in the order it does it. The last transaction always ends by binding the
  * vault to the coin (the locked dev buy does it, or `activate` when there is none), so a coin is never created here
- * without its vault in force.
+ * without its vault in force. Every rule is written when the vault is made, so each extra that is on adds one line
+ * to the transaction that makes the vault.
  */
 export function steps(label: TxLabel, input: LaunchInput, launcher: string): string[] {
   const dev = input.devBuy;
-  const vault = `Creates the coin's vault with your fee split${input.locked ? ", locked forever" : ", changeable by you"}, and ${input.payoutWallet} as the creator payout wallet. The same split applies on the bonding curve and after graduation.`;
+  const x = input.extras;
+  const unit = PAIR_UNIT[x.pair];
+  const how = input.locked ? ", locked forever" : ", changeable by you";
+  // With a team the creator share goes to the team's wallets; the payout wallet is paid from fees only if it is one of them.
+  const vault = x.team
+    ? `Creates the coin's vault with your fee split${how}, and ${input.payoutWallet} as the payout wallet. ${x.team.some((t) => t.wallet === input.payoutWallet) ? SAY.payoutInTeam : `${SAY.payoutNoFees}${dev ? "" : " With no dev buy it receives nothing."}`} ${x.gradSplit ? SAY.twoSplits : SAY.oneSplit}`
+    : `Creates the coin's vault with your fee split${how}, and ${input.payoutWallet} as the creator payout wallet. ${x.gradSplit ? SAY.twoSplits : SAY.oneSplit}`;
+  const extras = [
+    x.pair === "usdc" ? `Prices the coin in USDC. ${SAY.pair("usdc")}` : null,
+    x.loyalty && x.minEligibleCoins !== null ? `Weights holder rewards by time held: up to ${x.loyalty.boostBps / 100}% extra after ${plural(x.loyalty.lookbackDays, "day")}, for wallets holding ${x.minEligibleCoins.toLocaleString("en-US")} coins or more.` : null,
+    x.team ? `Shares the creator share between ${plural(x.team.length, "team wallet")}.` : null,
+    x.burn ? `Sets ${x.burn.reserveBps / 100}% of fees aside, released by ${plural(x.burn.milestones.length, "burn milestone")}, with a deadline ${plural(x.burn.deadlineDays, "day")} after this launch was priced.` : null,
+    x.devMilestones ? `Sets ${plural(x.devMilestones.length, "dev-lock milestone")} that release ${x.devMilestones.reduce((a, m) => a + m.releaseBps, 0) / 100}% of the locked dev tokens to eligible holders.` : null,
+  ].filter((line): line is string => line !== null);
   const coin = `Creates ${input.name} (${input.symbol}) on pump.fun, with the vault's inbox as its creator.`;
   const bind = dev
-    ? [`Buys the coin with ${label === "create" ? `the ${dev.sol} SOL deposit` : `${dev.sol} SOL`} in the same transaction, locks what it bought, and binds the vault to the coin.`, devBuyUnlockLine(input.payoutWallet, launcher)]
+    ? [`Buys the coin with ${label === "create" ? `the ${dev.amount} ${unit} deposit` : `${dev.amount} ${unit}`} in the same transaction, locks what it bought, and binds the vault to the coin.`, devBuyUnlockLine(input.payoutWallet, launcher, devHolderBps(x))]
     : ["Binds the vault to the coin, so the split is in force from the first trade."];
-  if (label === "init-vault") return [vault, ...(dev ? [`Deposits ${dev.sol} SOL in the vault for the dev buy in the next transaction.`] : [])];
+  if (label === "init-vault") return [vault, ...extras, ...(dev ? [`Deposits ${dev.amount} ${unit} in the vault for the dev buy in the next transaction.`] : [])];
   if (label === "create") return [coin, ...bind];
-  return [vault, coin, ...bind];
+  return [vault, ...extras, coin, ...bind];
 }
 
 /**
  * Why the transaction about to be signed is not the one that was priced and described, or null when it is.
- * Compared on everything the review promised: one transaction or two, the platform fee, and the dev buy's floor.
+ * Compared on everything the review promised: one transaction or two, the platform fee, the dev buy's floor, and
+ * the vault's rules (the pair, both splits, the team, loyalty weighting, the minimum balance, the burn deadline and
+ * the milestone table) as one digest.
  */
-export function planMismatch(quote: Quote, plan: { atomic: boolean; transactions: { label: TxLabel }[]; platformFeeBps: number; devBuy: { minTokensOut: bigint } | null }): string | null {
+export function planMismatch(quote: Quote, plan: { atomic: boolean; transactions: { label: TxLabel }[]; platformFeeBps: number; devBuy: { minTokensOut: bigint } | null } & Partial<Parameters<typeof rulesDigest>[0]>): string | null {
   if (plan.atomic !== quote.atomic || plan.transactions.length !== quote.transactions.length) {
     return `it was priced as ${quote.transactions.length === 1 ? "one transaction" : `${quote.transactions.length} transactions`} and would now be ${plan.transactions.length === 1 ? "one" : plan.transactions.length}`;
   }
   if (plan.transactions.some((t, i) => t.label !== quote.transactions[i].label)) return "its transactions are not the ones that were listed";
   if (plan.platformFeeBps !== quote.platformFeeBps) return `the platform fee was ${(quote.platformFeeBps ?? 0) / 100}% when it was priced and is ${plan.platformFeeBps / 100}% now`;
   if ((plan.devBuy?.minTokensOut.toString() ?? null) !== (quote.devBuy?.minTokensBase ?? null)) return "the dev buy's quote moved since it was priced";
+  if (plan.quote && plan.rules && plan.milestoneTable && plan.milestoneConfirmSeconds !== undefined) {
+    const now = rulesDigest({ quote: plan.quote, rules: plan.rules, milestoneTable: plan.milestoneTable, milestoneConfirmSeconds: plan.milestoneConfirmSeconds });
+    if (now !== quote.rulesDigest) return "the vault's rules are not the ones that were reviewed";
+  }
   return null;
 }
 /**
@@ -261,10 +298,62 @@ function tooLarge(error: unknown, usedTable: boolean): ({ ok: false } & Failure)
     detail: error.message,
   });
 }
+/**
+ * The SDK's refusals of a launch it will not build, in the form's words. The form's own checks come first (lib/
+ * launch-extras.ts), so these are reached only when the chain says something the form could not know: USDC switched
+ * off on the platform, or pump.fun starting coins somewhere else than when the floors were read.
+ */
+function refused(error: unknown, input: LaunchInput): ({ ok: false } & Failure) | null {
+  if (!(error instanceof Error)) return null;
+  const unit = PAIR_UNIT[input.extras.pair];
+  const decimals = PAIR_DECIMALS[input.extras.pair];
+  if (/switched off on this platform|does not list USDC/.test(error.message)) return fail({ kind: "invalid", reason: `${SAY.usdcOff}, so this launch was not built. Nothing was signed. Choose SOL as the pair and price it again.`, detail: error.message });
+  const first = /first milestone must be at least (\d+)/.exec(error.message);
+  if (first) return fail({ kind: "invalid", reason: `Burn milestones: the lowest reading allowed is ${wholeAtLeast(BigInt(first[1]), decimals).toLocaleString("en-US")} ${unit}, about 2.15 times the launch reading. Nothing was signed.`, detail: error.message });
+  const dev = /releases dev tokens, so it must be at least (\d+)/.exec(error.message);
+  if (dev) return fail({ kind: "invalid", reason: `Dev-lock milestones: dev tokens are only released after graduation. The lowest reading allowed is ${wholeAtLeast(BigInt(dev[1]), decimals).toLocaleString("en-US")} ${unit}. Nothing was signed.`, detail: error.message });
+  if (/reserveDeadline must be/.test(error.message)) return fail({ kind: "invalid", reason: "The burn deadline has to be 7 to 730 days away when the launch is built, and this one no longer is. Nothing was signed. Price the launch again: that fixes a new deadline.", detail: error.message });
+  if (/^invalid launch: /.test(error.message)) return fail({ kind: "invalid", reason: "This launch was refused before it was built, so nothing was signed. Check the extras step and price it again.", detail: error.message });
+  return null;
+}
 const stale = (why: string) => fail({ kind: "invalid", reason: `This launch changed since it was priced: ${why}. Nothing was signed. Price it again.` });
 
 /** A URI of exactly the length the real one will have, so the simulated rent matches the launch. */
 const placeholderUri = () => `${CONFIG.siteUrl}/m/${"0".repeat(META.idChars)}.json`;
+
+let factsRead: { at: number; value: Promise<LaunchFacts> } | null = null;
+const FACTS_FOR_MS = 30_000;
+/**
+ * What the extras step needs from the chain before it can check a milestone or offer USDC: whether the platform has
+ * USDC launches switched on, and for each pair what pump.fun gives a coin created now (where its price starts, the
+ * reading at graduation, and the two floors the vault holds milestones to). Read when the step opens, kept 30 seconds.
+ * Signs nothing and sends nothing. `fresh` asks the chain again whatever was kept.
+ */
+export function readLaunchFacts(opts: { fresh?: boolean } = {}): Promise<LaunchFacts> {
+  if (!opts.fresh && factsRead && Date.now() - factsRead.at < FACTS_FOR_MS) return factsRead.value;
+  const value = (async (): Promise<LaunchFacts> => {
+    const { connection, programId } = await chain();
+    const facts = (r: ResolvedLaunchQuote): PairFacts => {
+      const gradCap = gradCapOf({ virtualToken: r.initialVirtualToken, virtualQuote: r.seed, realToken: r.initialRealToken });
+      return { decimals: r.decimals, seed: r.seed, launchCap: (r.seed * FIXED_SUPPLY) / r.initialVirtualToken, gradCap, ...milestoneFloors(r.seed, gradCap) };
+    };
+    const [platform, sol] = await Promise.all([getPlatformState(connection, { programId }), resolveLaunchQuote(connection, { kind: "sol" })]);
+    if (!platform) throw new Error("The platform's settings could not be read from the network.");
+    let usdc: PairFacts | null = null;
+    if (isQuoteKindAllowed(platform, QUOTE_USDC)) {
+      // "pump.fun does not list USDC here" is an answer (USDC is off); any other failure is "not read", and is thrown.
+      usdc = await resolveLaunchQuote(connection, { kind: "usdc" }).then(facts, (error: unknown) => {
+        if (error instanceof Error && /does not list USDC/.test(error.message)) return null;
+        throw error;
+      });
+    }
+    return { sol: facts(sol), usdc };
+  })();
+  const read = { at: Date.now(), value };
+  factsRead = read;
+  value.catch(() => { if (factsRead === read) factsRead = null; });
+  return value;
+}
 
 type Spend = { err: unknown; logs: string[] | null; took: number | null };
 /** Simulates one transaction (unsigned) and reads what it would take from the wallet, its network fee included. */
@@ -289,8 +378,8 @@ async function createOnly(connection: Connection, from: VersionedTransaction, ta
  * built, and when that fits one transaction it is simulated whole; what it takes beyond the vault, the deposit and
  * its own coin's creation is the dev buy's part, which does not depend on the name. Null when no such stand-in fits.
  */
-async function devBuyRent(connection: Connection, programId: PublicKey, tables: AddressLookupTableAccount[], input: LaunchInput, launcher: PublicKey, mint: PublicKey, balance: number, known: number): Promise<number | null> {
-  const standIn = await buildLaunchTransaction({ connection, programId, lookupTables: tables, ...launchParams({ ...input, name: "a", symbol: "a" }, launcher, mint, placeholderUri()) });
+async function devBuyRent(connection: Connection, programId: PublicKey, tables: AddressLookupTableAccount[], input: LaunchInput, launcher: PublicKey, mint: PublicKey, balance: number, known: number, fixed: Fixed): Promise<number | null> {
+  const standIn = await buildLaunchTransaction({ connection, programId, lookupTables: tables, ...launchParams({ ...input, name: "a", symbol: "a" }, launcher, mint, placeholderUri(), fixed) });
   if (!standIn.atomic) return null;
   const whole = standIn.transactions[0].transaction;
   const create = await createOnly(connection, whole, tables, launcher);
@@ -310,42 +399,64 @@ export async function prepareLaunch(input: LaunchInput, launcherAddress: string,
     const tables = deps.lookupTables ?? configured;
     const launcher = new PublicKey(launcherAddress);
     const mint = Keypair.generate();
-    const devLamports = input.devBuy ? lamportsOf(input.devBuy.sol) : BigInt(0);
-    const [balance, estimate] = await Promise.all([
+    const x = input.extras;
+    const usdc = x.pair === "usdc";
+    const unit = PAIR_UNIT[x.pair];
+    const decimals = PAIR_DECIMALS[x.pair];
+    // The dev buy is paid in what the coin is priced in: lamports for a SOL coin, millionths of a USDC for a USDC coin.
+    const devUnits = input.devBuy ? BigInt(Math.round(input.devBuy.amount * 10 ** decimals)) : BigInt(0);
+    // A burn reserve's deadline is fixed here, once. Every later build of this launch uses the same one.
+    const fixed: Fixed = { reserveDeadlineTs: reserveDeadlineAt(x, Date.now()), testLimits: deps.testLimits };
+    const [balance, estimate, quoteBalance] = await Promise.all([
       connection.getBalance(launcher, "confirmed"),
-      estimateLaunchCost(connection, { programId, devBuyAmount: devLamports }),
+      estimateLaunchCost(connection, { programId, quote: usdc ? USDC_QUOTE : SOL_QUOTE, devBuyAmount: devUnits, milestones: Boolean(x.burn || x.devMilestones) }),
+      usdc ? connection.getAccountInfo(tokenAta(USDC_QUOTE.mint, launcher, USDC_QUOTE.tokenProgram), "confirmed").then((a) => (a ? Number(tokenAccountAmount(a.data)) : 0)) : 0,
     ]);
-    // A SOL coin: the deposit is lamports. The 0.01 SOL the SDK also lists (refundableCushion) is lent and handed back
-    // inside the dev buy, so it is not a cost: it is the "spare" the wallet must hold, checked in `enough` below.
-    const known = Number(estimate.vaultRent + estimate.inboxReserve + estimate.devBuyAmount);
+    // Lamports the launch is known to take before anything is simulated. A SOL dev buy is lamports; a USDC one is
+    // USDC and is priced on its own line. The 0.01 SOL the SDK also lists for a SOL dev buy (refundableCushion) is lent
+    // and handed back inside the dev buy, so it is not a cost: it is the "spare" the wallet must hold, checked in `enough`.
+    const known = Number(estimate.vaultRent + estimate.milestonesRent + estimate.inboxReserve + estimate.inboxQuoteAccountRent + (usdc ? BigInt(0) : estimate.devBuyAmount));
+    const quoteTokens = Number(estimate.totalQuoteTokens);
     const spare = Number(estimate.refundableCushion);
     const baseLines: QuoteLine[] = [
-      ...(input.devBuy ? [{ label: "Dev buy", lamports: Number(estimate.devBuyAmount), note: "spent on your own coin, then locked" }] : []),
+      ...(input.devBuy && !usdc ? [{ label: "Dev buy", lamports: Number(estimate.devBuyAmount), note: "spent on your own coin, then locked" }] : []),
       { label: "Vault rent", lamports: Number(estimate.vaultRent), note: "keeps the vault account alive" },
+      ...(estimate.milestonesRent > BigInt(0) ? [{ label: "Milestone table rent", lamports: Number(estimate.milestonesRent), note: "keeps the milestones account alive" }] : []),
       { label: "Inbox reserve", lamports: Number(estimate.inboxReserve), note: "keeps the vault's inbox alive" },
+      ...(estimate.inboxQuoteAccountRent > BigInt(0) ? [{ label: `Inbox ${unit} account rent`, lamports: Number(estimate.inboxQuoteAccountRent), note: `the account the vault receives ${unit} in` }] : []),
     ];
     const usedTables = deps.noLookupTable ? [] : tables;
-    const short = (plan: { atomic: boolean; transactions: Quote["transactions"]; binding: Quote["binding"]; platformFeeBps: number | null; devBuy: Quote["devBuy"] } | null): LaunchSession => ({
-      mint, launcher: launcherAddress, tables: usedTables,
+    const of = { unit, decimals, quoteTokens, quoteBalance, reserveDeadlineTs: fixed.reserveDeadlineTs };
+    type Priced = Pick<Quote, "atomic" | "transactions" | "binding" | "platformFeeBps" | "devBuy" | "rulesDigest" | "buybackMaxSpend" | "launchReading" | "graduationReading">;
+    const short = (plan: Priced | null): LaunchSession => ({
+      mint, launcher: launcherAddress, tables: usedTables, ...fixed,
       quote: {
         mint: mint.publicKey.toBase58(), atomic: plan?.atomic ?? true, transactions: plan?.transactions ?? [], binding: plan?.binding ?? null, exact: false, secondUnpriced: false, marginLamports: 0,
         totalLamports: known + 2 * SIGNATURE_FEE, lines: [...baseLines, { label: "Network fee", lamports: 2 * SIGNATURE_FEE, note: "two signatures" }],
-        balanceLamports: balance, enough: false, platformFeeBps: plan?.platformFeeBps ?? null, devBuy: plan?.devBuy ?? null,
+        balanceLamports: balance, enough: false, platformFeeBps: plan?.platformFeeBps ?? null, devBuy: plan?.devBuy ?? null, ...of,
+        rulesDigest: plan?.rulesDigest ?? null, buybackMaxSpend: plan?.buybackMaxSpend ?? null, launchReading: plan?.launchReading ?? null, graduationReading: plan?.graduationReading ?? null,
       },
     });
-    // Pricing pump.fun's side needs a simulation, and a simulation needs a wallet that can pay for it.
-    if (balance < known + 2 * SIGNATURE_FEE) return { ok: true, session: short(null) };
+    // Pricing pump.fun's side needs a simulation, and a simulation needs a wallet that can pay for it, in SOL and,
+    // for a USDC dev buy, in USDC.
+    if (balance < known + 2 * SIGNATURE_FEE || quoteBalance < quoteTokens) return { ok: true, session: short(null) };
 
-    const plan = await buildLaunchTransaction({ connection, programId, lookupTables: usedTables, ...launchParams(input, launcher, mint.publicKey, placeholderUri()) });
-    // This form only ever asks for a SOL coin, and every figure below is printed as SOL: refuse anything else here.
-    if (!isSolQuote(plan.quote)) return fail({ kind: "invalid", reason: "This launch was built on a pair other than SOL, which this form does not offer. Nothing was signed." });
+    const plan = await buildLaunchTransaction({ connection, programId, lookupTables: usedTables, ...launchParams(input, launcher, mint.publicKey, placeholderUri(), fixed) });
+    // This form offers SOL and USDC. Anything else (a custom pair) is refused here: no figure below would be true for it.
+    if (isCustomQuote(plan.quote) || plan.quoteDecimals !== decimals || isSolQuote(plan.quote) === usdc) return fail({ kind: "invalid", reason: "This launch was built on a pair this form does not offer. Nothing was signed." });
     const transactions = plan.transactions.map((t) => ({ label: t.label, bytes: t.bytes, does: steps(t.label, input, launcherAddress) }));
-    const devBuy = plan.devBuy ? { lamports: Number(plan.devBuy.amount), minTokens: wholeTokens(plan.devBuy.minTokensOut), expectedTokens: wholeTokens(plan.devBuy.expectedTokensBeforeFees), minTokensBase: plan.devBuy.minTokensOut.toString() } : null;
-    const priced = { atomic: plan.atomic, transactions, binding: plan.binding, platformFeeBps: plan.platformFeeBps, devBuy };
+    const devBuy = plan.devBuy ? { units: Number(plan.devBuy.amount), minTokens: wholeTokens(plan.devBuy.minTokensOut), expectedTokens: wholeTokens(plan.devBuy.expectedTokensBeforeFees), minTokensBase: plan.devBuy.minTokensOut.toString() } : null;
+    const priced: Priced = {
+      atomic: plan.atomic, transactions, binding: plan.binding, platformFeeBps: plan.platformFeeBps, devBuy, rulesDigest: rulesDigest(plan),
+      buybackMaxSpend: Number(plan.rules.buybackMaxSpend), launchReading: Number(plan.launchMarketCap), graduationReading: Number(plan.graduationMarketCap),
+    };
     const first = plan.transactions[0];
     const sim = await spendOf(connection, first.transaction, launcherAddress, balance);
     if (sim.err) {
       if (isInsufficientFunds(sim.err, sim.logs)) return { ok: true, session: short(priced) };
+      // Only the chain can tell that a team wallet is a program: the vault refuses it when the vault is made.
+      // With no team the vault is sent the payout wallet as its one member, so the same refusal is about that wallet.
+      if (sim.logs?.some((line) => /InvalidTeam/.test(line))) return fail({ kind: "simulation", reason: `${x.team ? SAY.teamProgram : SAY.payoutProgram} Nothing was signed.` });
       return fail(failureFromChain(sim.err, sim.logs, { ...decodeOpts(), stage: "The launch did not pass its simulation, so no wallet was opened" }));
     }
     if (sim.took === null) return fail({ kind: "network", reason: "The RPC node simulated the launch but did not report the wallet's balance afterwards, so there is no exact cost to show." });
@@ -370,7 +481,7 @@ export async function prepareLaunch(input: LaunchInput, launcherAddress: string,
       if (alone.took === null) return fail({ kind: "network", reason: "The RPC node simulated the coin's creation but did not report the wallet's balance afterwards, so there is no exact cost to show." });
       secondRent = alone.took - feeOf(create);
       if (plan.binding === "dev-buy") {
-        const opened = await devBuyRent(connection, programId, usedTables, input, launcher, mint.publicKey, balance, known).catch(() => null);
+        const opened = await devBuyRent(connection, programId, usedTables, input, launcher, mint.publicKey, balance, known, fixed).catch(() => null);
         if (opened === null) secondUnpriced = true;
         else secondRent += opened;
       }
@@ -388,18 +499,18 @@ export async function prepareLaunch(input: LaunchInput, launcherAddress: string,
     return {
       ok: true,
       session: {
-        mint, launcher: launcherAddress, tables: usedTables,
-        quote: { mint: mint.publicKey.toBase58(), ...priced, exact: true, secondUnpriced, marginLamports: margin, totalLamports: total, lines, balanceLamports: balance, enough: balance >= total + spare + margin },
+        mint, launcher: launcherAddress, tables: usedTables, ...fixed,
+        quote: { mint: mint.publicKey.toBase58(), ...priced, ...of, exact: true, secondUnpriced, marginLamports: margin, totalLamports: total, lines, balanceLamports: balance, enough: balance >= total + spare + margin && quoteBalance >= quoteTokens },
       },
     };
   } catch (error) {
-    return tooLarge(error, Boolean(CONFIG.lookupTable) && !deps.noLookupTable) ?? fail(failureFromThrown(error, "Pricing the launch"));
+    return tooLarge(error, Boolean(CONFIG.lookupTable) && !deps.noLookupTable) ?? refused(error, input) ?? fail(failureFromThrown(error, "Pricing the launch"));
   }
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-type Built = { transaction: VersionedTransaction; recentBlockhash: string; lastValidBlockHeight: number | null };
+export type Built = { transaction: VersionedTransaction; recentBlockhash: string; lastValidBlockHeight: number | null };
 type Signed = { ok: true; signed: VersionedTransaction; signature: string; unchanged: boolean };
 
 /**
@@ -491,7 +602,7 @@ async function sendSigned(connection: Connection, built: Built, { signed, signat
 
 
 /** Sign, send and confirm one transaction. */
-async function signSendConfirm(connection: Connection, built: Built, signer: Signer, extra: Keypair[], what: string, on: (stage: "sign" | "send" | "confirm") => void): Promise<Sent> {
+export async function signSendConfirm(connection: Connection, built: Built, signer: Signer, extra: Keypair[], what: string, on: (stage: "sign" | "send" | "confirm") => void): Promise<Sent> {
   on("sign");
   const signed = await signBuilt(built, signer, extra, what);
   if (!signed.ok) return signed;
@@ -585,8 +696,8 @@ export async function vaultRecovery(mintAddress: string, wallet: string): Promis
     // Only when pump.fun has not created the coin: a vault whose coin exists may still be bound, and is not ours to close.
     const curve = await connection.getAccountInfo(bondingCurvePda(mint), "confirmed");
     if (curve) return null;
-    // quoteDecimals is 0 until a vault is bound; SOL is the only quote whose decimals are known without it
-    return { kind: "unbound", amount, decimals: isSolQuote(vault.quote) ? 9 : vault.quoteDecimals, unit, canRefund: true };
+    // quoteDecimals is 0 until a vault is bound; SOL and USDC are the quotes whose decimals are known without it
+    return { kind: "unbound", amount, decimals: isSolQuote(vault.quote) ? 9 : vault.quote.kind === QUOTE_USDC ? PAIR_DECIMALS.usdc : vault.quoteDecimals, unit, canRefund: true };
   }
   if (vault.devBuyDone || vault.devBuyPendingAmount === BigInt(0)) return null;
   return { kind: "dev-buy", amount, decimals: vault.quoteDecimals, unit, canRefund: !vault.devHasShares };
@@ -652,13 +763,13 @@ export async function executeLaunch(input: LaunchInput, signer: Signer, session:
     // Built with the lookup table that was read when it was priced, and never for a higher platform fee than the
     // one that was shown. Built once before the wallet opens, so a launch that changed costs no signature.
     const launcher = new PublicKey(signer.address);
-    const build = (uri: string) => buildLaunchTransaction({ connection, programId, lookupTables: tables, maxPlatformFeeBps: session.quote.platformFeeBps ?? undefined, ...launchParams(input, launcher, session.mint.publicKey, uri) });
+    const build = (uri: string) => buildLaunchTransaction({ connection, programId, lookupTables: tables, maxPlatformFeeBps: session.quote.platformFeeBps ?? undefined, ...launchParams(input, launcher, session.mint.publicKey, uri, session) });
     const changed = (error: unknown) => (error instanceof Error && /platform fee is \d+ bps, above/.test(error.message) ? stale("the platform fee went up") : null);
     try {
       const early = planMismatch(session.quote, await build(placeholderUri()));
       if (early) return stale(early);
     } catch (error) {
-      return changed(error) ?? tooLarge(error, tables.length > 0) ?? fail(failureFromThrown(error, "Building the launch"));
+      return changed(error) ?? tooLarge(error, tables.length > 0) ?? refused(error, input) ?? fail(failureFromThrown(error, "Building the launch"));
     }
 
     const uploaded = await uploadMetadata(input, signer, deps, on);
@@ -668,7 +779,7 @@ export async function executeLaunch(input: LaunchInput, signer: Signer, session:
     try {
       plan = await build(uploaded.uri);
     } catch (error) {
-      return changed(error) ?? tooLarge(error, tables.length > 0) ?? fail(failureFromThrown(error, "Building the launch"));
+      return changed(error) ?? tooLarge(error, tables.length > 0) ?? refused(error, input) ?? fail(failureFromThrown(error, "Building the launch"));
     }
     const late = planMismatch(session.quote, plan);
     if (late) return stale(late);
@@ -749,8 +860,19 @@ export async function finishLaunch(session: LaunchSession, signer: Signer, on: (
     // Only the "create" transaction of this plan is used, and it carries no platform fee: the fee this launch pays was
     // fixed in the vault when the vault was made. So no fee ceiling is passed. A platform fee raised since then must
     // not stop the coin from being created (the SDK refuses to build anything above a ceiling it is given).
-    // (The SOL pair itself can never be switched off: the program keeps its bit set, so that refusal cannot happen here.)
-    const plan = await buildLaunchTransaction({ connection, programId, lookupTables: session.tables, ...launchParams(progress.input, new PublicKey(signer.address), session.mint.publicKey, progress.uri) });
+    // (The SOL pair can never be switched off: the program keeps its bit set. USDC can be: a half-done USDC launch whose
+    // pair was switched off in between cannot be finished here, and its vault is closed instead, which returns the USDC.)
+    let plan: Awaited<ReturnType<typeof buildLaunchTransaction>>;
+    try {
+      plan = await buildLaunchTransaction({ connection, programId, lookupTables: session.tables, ...launchParams(progress.input, new PublicKey(signer.address), session.mint.publicKey, progress.uri, session) });
+    } catch (error) {
+      // The SDK checks "7 to 730 days from now" on every build, also on this one, though the vault already holds the
+      // deadline and the coin's transaction does not carry it. Pricing again cannot help: the vault is the old one.
+      if (error instanceof Error && /reserveDeadline must be/.test(error.message)) {
+        return fail({ kind: "invalid", reason: "This launch's burn deadline is now less than 7 days away, and this page can no longer build the coin's transaction for it. Nothing was signed. Close the vault to take everything back, then price a new launch.", detail: error.message });
+      }
+      throw error;
+    }
     const index = plan.transactions.findIndex((t) => t.label === "create");
     if (index < 0) return fail({ kind: "invalid", reason: "The launch would now be built as one transaction, which cannot follow a vault that already exists. Close the vault to take everything back, then price a new launch." });
     const sent = await signSendConfirm(connection, built(plan, index), signer, [session.mint], "The coin's transaction", (s) => on(s === "sign" ? "create-sign" : s === "send" ? "create-send" : "create-confirm"));

@@ -60,3 +60,28 @@ Poomp's pitch on home (owner: "on the home screen also, make a summarized narrat
 - Changes, launch panel: name and ticker counted in bytes; a two-transaction launch priced in full before signing; a half-done launch found again after a reload (one butter line in the form, its box in the review); the lock step and the review say an unlocked vault makes smaller buybacks.
 - Changes, coin dialog: a vault with no coin prints no coin facts; pump.fun's fee redirection is said on the coin and rules tabs and marked on the card; two splits, loyalty weighting, a team and a holder part of the dev lock get their own sentences; the burn figure is labelled as the vault's own.
 - One new style rule (`.found` in launch.module.css: spacing only, existing tokens).
+
+## 2026-11-29: the trade tab and the version 2 rule sections of the coin pop-up (short path, entry 0)
+
+- Stays: the one fixed screen, every token, the dialog, the tabs, the type and the voice. No new colour, font, token or component family; `components/ui` is untouched.
+- Changes, coin pop-up: a second tab, `trade`, that buys and sells the coin on pump.fun from the connected wallet (one button, two presses: check with the wallet closed, then sign), with a small `slippage limit` pop-up behind a gear. Buy and sell share one neutral tone: no green, no red, no price, no chart, no advice. When nothing can be signed the tab says why and holds no field and no button.
+- Changes, rules and dev lock tabs: loyalty weighting, the team, burn milestones and dev-lock milestones in the sentences docs/V2_SPEC.md 10.4 allows; "eligible holders" everywhere, with who is left out one tap away.
+- Motion (animate gate): Operate UI, so nothing new moves. The buy / sell control keeps the tabs' own press squish (feedback, existing tokens); reduced motion drops it. The slippage pop-up is the existing dialog.
+- New style rules: the `Trade` block in `components/coin-dialog/dialog.module.css` (segmented control, quote rows, receipt, checkbox), existing tokens only.
+
+## 2026-11-29: the extras step of the launch form (short path, entry 0)
+
+- Stays: the one fixed screen, every token, the step tile and its chips, the dialog, the type and the voice. No new colour, font, token or component family; `components/ui`, `app/globals.css` and `components/FeeSplitter.tsx` are untouched.
+- Changes, launch panel: one new step, `extras`, between the dev buy and the review. Six quiet rows in two columns (pair, after graduation, loyalty, team, burn milestones, dev-lock milestones), each with its state at its right end; a press opens that option's small pop-up (one switch, then its fields; the pair is a two-choice control). Everything starts off, so "next" without opening a row is the launch the form always made. A row that cannot be used stays focusable, is `aria-disabled` and says why.
+- Changes, review: one more group, `extras`, only when something is on, in the sentences docs/V2_SPEC.md 10.4 allows ("eligible holders", readings in the coin's own unit, never a dollar figure); the split row shows two columns only when a second split is on; pump.fun's fee redirection is said under "pump.fun's part". A USDC coin's dev buy has its own line in the price.
+- Motion (animate gate): Operate UI, so nothing new moves. Rows change colour on hover and when on (existing 160ms token); the pop-ups use the dialog's own open and close; reduced motion is the dialog's own fade.
+- New style rules: the "extras" block in `components/panels/launch/launch.module.css` (rows, the two-choice control, list rows, the review's two columns), existing tokens only.
+
+## 2026-11-29: review fixes for the extras step and the trade tab (short path, entry 0)
+
+- Stays: the one fixed screen, every token, the dialog, the tabs, the type and the voice. No new colour, font, token or component family. No impeccable run (its engine download is not approved) and no Lighthouse.
+- Changes, launch panel: every sentence about a dev buy with dev-lock milestones is said of the creator's part only (dates, destination, the list of what the wallet signs); with a team the payout wallet is described by what it does; the review's bar and legend show the share set aside and, with a second split, a second bar; a coin's milestones are one rule said once and one short line each; the form is held while a launch is half done.
+- Changes, extras pop-ups: two columns at every width; a team wallet has a line to itself with its last six characters repeated; a message that names a row sits under that row, takes focus there and is announced; "done" never loses a press.
+- Changes, coin pop-up: the trade tab holds what it prints against the chain's own read, voids a slippage acceptance that no longer covers the trade, keeps its one action on screen on a phone (the links out give it their place on that tab) and puts a refusal above it; the tab row fades where more tabs wait; rules, team and milestones are compact lines; a reserve that is over (deadline passed, or pump.fun redirected the fees) is said in the past tense.
+- Motion (animate gate): Operate UI, so nothing new moves. Reduced motion: the dialog's fade is now 200ms in as well as out.
+- New style rules, existing tokens only: `.lines` / `.line` and the phone rules of the `Trade` block in `components/coin-dialog/dialog.module.css`; `.rowBlock`, `.teamLine`, `.msList`, `.kvWide` and the 24rem rules in `components/panels/launch/launch.module.css`; `.dialogTitleRow` in `components/ui/ui.module.css`. `components/ui` gained two small props (`Field invalid`, `Dialog titleAside`); `components/FeeSplitter.tsx` gained `unit`, `outcome` and `label`.

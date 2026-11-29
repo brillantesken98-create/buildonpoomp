@@ -27,7 +27,7 @@ export const compact = (n: number) => {
 export type RulePart = { key: "burn" | "holders" | "creator" | "reserve"; label: string; does: string; bps: number };
 export const ruleParts = (rules: Rules, unit = "SOL"): RulePart[] => [
   { key: "burn", label: "Buyback and burn", does: "The vault buys the coin on pump.fun and burns what it bought.", bps: rules.buybackBurnBps },
-  { key: "holders", label: "Holder rewards", does: `Paid in ${unit} to holders, pro rata to what they hold.`, bps: rules.holderRewardsBps },
+  { key: "holders", label: "Holder rewards", does: `Paid in ${unit} to eligible holders, pro rata to what they hold.`, bps: rules.holderRewardsBps },
   { key: "creator", label: "Creator payout", does: `Paid in ${unit} to the creator's wallet.`, bps: rules.creatorPayoutBps },
   ...((rules.burnReserveBps ?? 0) > 0 ? [{ key: "reserve" as const, label: "Burn reserve", does: "Set aside in the vault. It goes to buybacks when the coin's milestones release it.", bps: rules.burnReserveBps ?? 0 }] : []),
 ];
@@ -38,7 +38,7 @@ export const ACTION: Record<VaultEventKind, string> = {
   collect: "Fees collected",
   buyback: "Buyback",
   burn: "Burn",
-  holder_epoch: "Paid to holders",
+  holder_epoch: "Holder rewards paid",
   creator_payout: "Paid to creator",
   platform_fee: "Platform fee",
 };

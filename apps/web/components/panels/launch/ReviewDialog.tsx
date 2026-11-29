@@ -12,14 +12,16 @@ import { CheckIcon, LockIcon, PlusIcon } from "@/components/ui/icons";
 import { WalletControl } from "@/components/wallet/WalletControl";
 import {
   BUYBACK_LIMITS, FIELD_LABEL, FIELD_ORDER, NOT_ENABLED_MESSAGE,
-  lockSchedule, megabytes, parseAmount, parseDays, percent, solAmount, solExact, unlockDates,
+  lockSchedule, megabytes, parseAmount, parseDays, percent, solAmount, solExact, toInput, unlockDates,
   type Errors, type FieldKey, type FormValues, type Quote, type Stage,
 } from "@/lib/launch";
+import { EXTRA_LIMITS, PAIR_DECIMALS, PAIR_UNIT, SAY, devHolderBps, extrasOn, holderPart, mergeMilestones, reserveShown, splitsSent, type LaunchFacts } from "@/lib/launch-extras";
 import { isBusy, submitAction, type Status } from "@/lib/launch-status";
+import { unitsExact } from "@/lib/sol";
 import { readingShort, type FirstBlockView } from "@/lib/block0";
 import { short } from "@/lib/platform-shared";
 import { CoinPreview } from "./art";
-import { FIRST_BLOCK, PRETEND_WALLET } from "./copy";
+import { EXTRAS_TEXT, FIRST_BLOCK, PRETEND_WALLET } from "./copy";
 import s from "./launch.module.css";
 
 const STAGE_TEXT: Record<Stage, string> = {
@@ -56,6 +58,10 @@ const TxLink = ({ signature, children }: { signature: string; children: ReactNod
 function QuoteBlock({ quote }: { quote: Quote }) {
   const shortfall = quote.totalLamports - quote.balanceLamports;
   const two = quote.transactions.length > 1;
+  // A USDC coin's dev buy is paid in USDC: it has its own line, and the wallet has to hold it besides the SOL.
+  const tokens = quote.quoteTokens > 0;
+  const tokensShort = quote.quoteTokens - quote.quoteBalance;
+  const amount = (units: number) => unitsExact(units, quote.decimals);
   return (
     <div className={s.result} data-tone={quote.enough ? undefined : "negative"}>
       <p className={s.resultTitle}>{quote.exact ? "What this launch takes from your wallet" : "This wallet cannot pay for this launch"}</p>
@@ -74,6 +80,18 @@ function QuoteBlock({ quote }: { quote: Quote }) {
           <dt>Your wallet holds</dt>
           <dd>{solExact(quote.balanceLamports)} <span className={s.unit}>SOL</span></dd>
         </div>
+        {tokens ? (
+          <>
+            <div className={s.costTotal}>
+              <dt>Dev buy, in {quote.unit}<span className={s.sub}>spent on your own coin, then locked. Not in the SOL total</span></dt>
+              <dd>{amount(quote.quoteTokens)} <span className={s.unit}>{quote.unit}</span></dd>
+            </div>
+            <div>
+              <dt>Your wallet holds</dt>
+              <dd>{amount(quote.quoteBalance)} <span className={s.unit}>{quote.unit}</span></dd>
+            </div>
+          </>
+        ) : null}
       </dl>
       {quote.exact && two ? (
         <>
@@ -91,11 +109,14 @@ function QuoteBlock({ quote }: { quote: Quote }) {
       ) : (
         <p>&quot;At least&quot; because pump.fun&apos;s own account rent can only be priced by simulating the launch, and a wallet has to hold enough to be simulated.</p>
       )}
-      {quote.devBuy ? <p>The dev buy also needs 0.01 SOL spare in the wallet while it runs. The same instruction gives it straight back.</p> : null}
-      {!quote.exact ? (
-        <p className={s.resultTitle}>{shortfall > 0 ? `You are at least ${solExact(shortfall)} SOL short. ` : ""}Nothing was signed. Add SOL to the wallet and price it again for the exact figure.</p>
+      {quote.devBuy && !tokens ? <p>The dev buy also needs 0.01 SOL spare in the wallet while it runs. The same instruction gives it straight back.</p> : null}
+      {tokensShort > 0 ? (
+        <p className={s.resultTitle}>This wallet holds {amount(quote.quoteBalance)} {quote.unit}. The dev buy needs {amount(quote.quoteTokens)}. This coin is priced in {quote.unit}, so its dev buy is paid in {quote.unit}, not SOL.</p>
       ) : null}
-      {!quote.enough && quote.exact ? (
+      {!quote.exact ? (
+        <p className={s.resultTitle}>{shortfall > 0 ? `You are at least ${solExact(shortfall)} SOL short. ` : ""}Nothing was signed. Add {shortfall > 0 || tokensShort <= 0 ? "SOL" : quote.unit} to the wallet and price it again for the exact figure.</p>
+      ) : null}
+      {!quote.enough && quote.exact && tokensShort <= 0 ? (
         <p className={s.resultTitle}>{shortfall > 0 ? `You are ${solExact(shortfall)} SOL short.` : quote.marginLamports > 0 ? `That leaves less than this page asks for on top of the total: the 0.01 SOL the dev buy needs spare, and ${solExact(quote.marginLamports)} SOL for the rent it could not price.` : "That leaves less than the 0.01 SOL the dev buy needs spare."} Nothing was signed. Add SOL to the wallet and price it again.</p>
       ) : null}
       {quote.transactions.length > 0 && quote.enough ? (
@@ -114,7 +135,7 @@ function QuoteBlock({ quote }: { quote: Quote }) {
             <p>The dev buy is quoted at about {quote.devBuy.expectedTokens.toLocaleString("en-US", { maximumFractionDigits: 0 })} tokens before pump.fun&apos;s fee. It fails, and buys nothing, if it would get fewer than {quote.devBuy.minTokens.toLocaleString("en-US", { maximumFractionDigits: 0 })}.</p>
           ) : null}
           {quote.atomic ? null : (
-            <p>Two transactions, because this launch does not fit in one. Your wallet and the coin&apos;s key sign both before either is sent. The coin does not exist until the second one lands, and that one {quote.binding === "dev-buy" ? "creates the coin, makes the dev buy and binds the vault" : "creates the coin and binds the vault"} all at once or not at all, so nobody can buy in between. If the first lands and the second does not, no coin exists: you can send the second one again from this page, or close the vault and take back everything the launch put in it{quote.devBuy ? `, the ${solAmount(quote.devBuy.lamports / 1e9)} SOL included` : ""}.</p>
+            <p>Two transactions, because this launch does not fit in one. Your wallet and the coin&apos;s key sign both before either is sent. The coin does not exist until the second one lands, and that one {quote.binding === "dev-buy" ? "creates the coin, makes the dev buy and binds the vault" : "creates the coin and binds the vault"} all at once or not at all, so nobody can buy in between. If the first lands and the second does not, no coin exists: you can send the second one again from this page, or close the vault and take back everything the launch put in it{quote.devBuy ? `, the ${amount(quote.devBuy.units)} ${quote.unit} included` : ""}.</p>
           )}
           <Receipt rows={[["The coin's address will be", quote.mint]]} />
           <p>The key for that address was made in this browser a moment ago. It signs {quote.transactions.length > 1 ? "both transactions of the launch" : "the launch once"} and is then thrown away.</p>
@@ -126,9 +147,9 @@ function QuoteBlock({ quote }: { quote: Quote }) {
 
 const Blank = ({ children = "Not filled in" }: { children?: ReactNode }) => <span className={s.blank}>{children}</span>;
 
-function Row({ label, sub, children }: { label: string; sub?: ReactNode; children: ReactNode }) {
+function Row({ label, sub, wide, children }: { label: string; sub?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <div className={s.kvRow}>
+    <div className={wide ? `${s.kvRow} ${s.kvWide}` : s.kvRow}>
       <dt>{label}</dt>
       <dd>{children}{sub ? <span className={s.sub}>{sub}</span> : null}</dd>
     </div>
@@ -151,13 +172,13 @@ function Group({ title, note, open, children }: { title: string; note?: string; 
   );
 }
 
-type DevBuyFacts = { sol: number; cliff: number; vest: number; dates: { cliff: string; vested: string } | null; payout: string; elsewhere: boolean };
+type DevBuyFacts = { amount: number; cliff: number; vest: number; dates: { cliff: string; vested: string } | null; payout: string; elsewhere: boolean };
 function devBuyFacts(values: FormValues, today: string, launcher: string | null): DevBuyFacts | null {
   if (!values.devBuyOn) return null;
   const cliff = parseDays(values.cliffDays);
   const vest = parseDays(values.vestDays);
   const payout = values.payoutWallet.trim();
-  return { sol: parseAmount(values.devSol), cliff, vest, dates: unlockDates(today, cliff, vest), payout, elsewhere: Boolean(launcher && payout && payout !== launcher) };
+  return { amount: parseAmount(values.devSol), cliff, vest, dates: unlockDates(today, cliff, vest), payout, elsewhere: Boolean(launcher && payout && payout !== launcher) };
 }
 
 /**
@@ -263,7 +284,7 @@ export function Result({ status, errors, onFix, onRetry, onRefund }: ResultProps
         ) : (
           <>
             <p>{status.reason}</p>
-            <p>The first transaction made the vault, and the second, which creates the coin, did not land. So there is no coin, the vault is bound to nothing, and it is holding what the launch put in it. Only this wallet can move that. Pick one. This box stays here while you edit the form. If you close this page, the launch can no longer be finished, because the coin&apos;s key lives only here: closing the vault is then the way to take everything back. If this browser lets this site store it, a note of the vault&apos;s address is kept here, and this form then shows that button again when you come back with this wallet. The vault&apos;s page has it too, once our keeper has read the vault.</p>
+            <p>The first transaction made the vault, and the second, which creates the coin, did not land. So there is no coin, the vault is bound to nothing, and it is holding what the launch put in it. Only this wallet can move that. Pick one. Sending again sends the launch exactly as it was priced, so the form is held as it was until this is settled. If you close this page, the launch can no longer be finished, because the coin&apos;s key lives only here: closing the vault is then the way to take everything back. If this browser lets this site store it, a note of the vault&apos;s address is kept here, and this form then shows that button again when you come back with this wallet. The vault&apos;s page has it too, once our keeper has read the vault.</p>
             <p className={s.resultActions}>
               <button type="button" className={`link ${s.act}`} onClick={onRetry} aria-disabled={status.working ? true : undefined}>{status.working === "retry" ? "Sending, check your wallet" : "Send the coin's transaction again"}</button>
               <button type="button" className={`link ${s.act}`} onClick={onRefund} aria-disabled={status.working ? true : undefined}>{status.working === "refund" ? "Closing, check your wallet" : "Close the vault and take it all back"}</button>
@@ -305,6 +326,8 @@ type Props = {
   walletId: string; launcher: string | null;
   /** pump.fun's first-block fee rate as last read (asked again when this dialog opens and every few seconds while it is open), or that it was not read. Never a guessed rate. */
   firstBlock: FirstBlockView;
+  /** pump.fun's starting figures, when they have been read: milestones are then also shown as multiples of them. */
+  facts: LaunchFacts | null;
   onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void; onClose: () => void;
   /** Closes the review from its own "done" button. */
   onDone: () => void;
@@ -317,7 +340,7 @@ type Props = {
  * pump.fun's fixed values) sit in groups: folded in the preview, where nothing is signed, and open whenever a
  * wallet can sign.
  */
-export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, onFix, onRetry, onRefund, onClose, onDone }: Props) {
+export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, facts, onFix, onRetry, onRefund, onClose, onDone }: Props) {
   const name = values.name.trim();
   const symbol = values.symbol.trim();
   const wallet = values.payoutWallet.trim();
@@ -332,6 +355,32 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
   const lockNote = values.locked ? "frozen by the lock" : "you can change it after launch";
   const fee = status.kind === "quoted" ? status.quote.platformFeeBps : null;
   const dev = devBuyFacts(values, today, launcher);
+  // The extras, exactly as they parse: what is off is null and is not printed.
+  const x = toInput(values).extras;
+  const unit = PAIR_UNIT[x.pair];
+  const decimals = PAIR_DECIMALS[x.pair];
+  const anyExtras = extrasOn(values).length > 0;
+  const [curve, after] = splitsSent(values);
+  const quoted = status.kind === "quoted" ? status.quote : null;
+  // The vault's one milestone table, both lists merged by reading (decimals 0: the readings stay in whole units here).
+  const table = mergeMilestones(x.burn?.milestones ?? [], x.devMilestones ?? [], 0).map((m) => ({ cap: Number(m.threshold), burnBps: m.burnReserveReleaseBps, devBps: m.devReleaseBps }));
+  // Readings of a new coin and at graduation: from the priced launch when there is one, else as read for the extras step.
+  const readings = quoted?.launchReading && quoted.graduationReading ? { launchCap: BigInt(quoted.launchReading), gradCap: BigInt(quoted.graduationReading), decimals }
+    : facts?.[x.pair] ? { launchCap: facts[x.pair]!.launchCap, gradCap: facts[x.pair]!.gradCap, decimals } : null;
+  // Null for anything that is not a date a calendar holds: this is drawn while the form is still being typed.
+  const day = (ms: number) => (Number.isFinite(ms) && Math.abs(ms) < 8e15 ? new Date(ms).toISOString().slice(0, 10) : null);
+  // The burn deadline is fixed when the launch is priced. Before that, the review shows the day it would be if priced today.
+  const deadline = !x.burn ? null : quoted?.reserveDeadlineTs ? day(quoted.reserveDeadlineTs * 1000) : day(Date.parse(today) + x.burn.deadlineDays * 86_400_000);
+  // What dev-lock milestones take out of the dev buy: that share never unlocks by date and never goes to the payout wallet.
+  const holderBps = dev ? devHolderBps(x) : 0;
+  const creatorBps = EXTRA_LIMITS.bps - holderBps;
+  const allToHolders = holderBps >= EXTRA_LIMITS.bps;
+  // The dev rows as the vault keeps them: lowest reading first, each named by its reading.
+  const devReleases = table.filter((m) => m.devBps > 0).map((m) => ({ cap: m.cap, bps: m.devBps }));
+  // The share set aside comes out of buyback and burn in both splits: the bar and every figure show what the vault will hold.
+  const reserveBps = reserveShown(x, split);
+  const threeOf = (of: typeof split) => `${percent(of.buybackBurnBps - reserveBps)}${reserveBps ? ` + ${percent(reserveBps)} set aside` : ""} / ${percent(of.holderRewardsBps)} / ${percent(of.creatorPayoutBps)}`;
+  const inTeam = Boolean(x.team?.some((t) => t.wallet === wallet));
   // The preview's result takes the list's place. "the list" brings the list back without losing the result.
   const [listAgain, setListAgain] = useState(false);
   const checked = status.kind === "preview" && !listAgain;
@@ -395,28 +444,61 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
               <p className={s.sub}>{values.image ? `Picture: ${values.image.name}, ${megabytes(values.image.size)}` : "No picture"}</p>
             </div>
             <div className={s.bricks}>
-              <SplitBar burnBps={split.buybackBurnBps} holdersBps={split.holderRewardsBps} creatorBps={split.creatorPayoutBps} locked={values.locked} size="l" />
+              {x.gradSplit ? <p className={s.sub}>{EXTRAS_TEXT.gradCurve}</p> : null}
+              <SplitBar burnBps={split.buybackBurnBps - reserveBps} holdersBps={split.holderRewardsBps} creatorBps={split.creatorPayoutBps} reserveBps={reserveBps} locked={values.locked} size="l" />
               <dl className={s.legend}>
-                <div data-part="burn"><dt>Buyback and burn</dt><dd>{percent(split.buybackBurnBps)}</dd></div>
+                <div data-part="burn"><dt>Buyback and burn</dt><dd>{percent(split.buybackBurnBps - reserveBps)}</dd></div>
                 <div data-part="holders"><dt>Holder rewards</dt><dd>{percent(split.holderRewardsBps)}</dd></div>
                 <div data-part="creator"><dt>Creator payout</dt><dd>{percent(split.creatorPayoutBps)}</dd></div>
+                {reserveBps ? <div data-part="reserve"><dt>Set aside for milestones</dt><dd>{percent(reserveBps)}</dd></div> : null}
               </dl>
+              {x.gradSplit ? (
+                <>
+                  <p className={s.sub}>{EXTRAS_TEXT.gradAfter}</p>
+                  <SplitBar burnBps={after.buybackBurnBps - reserveBps} holdersBps={after.holderRewardsBps} creatorBps={after.creatorPayoutBps} reserveBps={reserveBps} size="m" />
+                </>
+              ) : null}
             </div>
             <dl className={s.kv}>
-              <Row label="Split" sub={`one split, the same on the bonding curve and after graduation. ${values.locked ? "nobody can change it, us included" : "you can change it after launch. with the lock off, the vault makes smaller buybacks"}`}>
-                {values.locked ? <Tag tone="green" icon={<LockIcon />}>Locked</Tag> : <Tag tone="butter">Not locked</Tag>}
+              {x.gradSplit ? (
+                // Two splits: the bricks above are the first column, and the second sits beside it in numbers.
+                <Row label="Split" wide sub={`${values.locked ? SAY.splitLocked : SAY.splitOpen}${values.locked ? "" : " With the lock off, the vault makes smaller buybacks."}`}>
+                  {values.locked ? <Tag tone="green" icon={<LockIcon />}>Locked</Tag> : <Tag tone="butter">Not locked</Tag>}
+                  <span className={s.twoSplits}>
+                    <span><span className={s.sub}>{EXTRAS_TEXT.gradCurve}</span>{threeOf(curve)}</span>
+                    <span><span className={s.sub}>{EXTRAS_TEXT.gradAfter}</span>{threeOf(after)}</span>
+                  </span>
+                </Row>
+              ) : (
+                <Row label="Split" sub={`one split, the same on the bonding curve and after graduation. ${values.locked ? "nobody can change it, us included" : "you can change it after launch. with the lock off, the vault makes smaller buybacks"}`}>
+                  {values.locked ? <Tag tone="green" icon={<LockIcon />}>Locked</Tag> : <Tag tone="butter">Not locked</Tag>}
+                </Row>
+              )}
+              <Row
+                label="Payout wallet"
+                sub={[
+                  !enabled && wallet === PRETEND_WALLET ? "a pretend address for this preview. nobody owns it." : null,
+                  // With a team the creator share goes to the team: this wallet is paid from fees only as one of them.
+                  x.team ? (inTeam ? SAY.payoutInTeam : SAY.payoutNoFees) : null,
+                  x.team && dev && !allToHolders ? `${holderBps > 0 ? "The creator's part of the dev buy" : "The dev buy"} unlocks to it.` : null,
+                  x.team && !inTeam && (!dev || allToHolders) ? (dev ? "Nothing unlocks to it either: the dev buy is released only at milestones." : "With no dev buy it receives nothing.") : null,
+                ].filter(Boolean).join(" ") || undefined}
+              >
+                {wallet ? <span className={s.address}>{wallet}</span> : <Blank />}
               </Row>
-              <Row label="Payout wallet" sub={!enabled && wallet === PRETEND_WALLET ? "a pretend address for this preview. nobody owns it" : undefined}>{wallet ? <span className={s.address}>{wallet}</span> : <Blank />}</Row>
               <Row
                 label="Dev buy"
                 sub={dev ? (
                   <>
-                    bought at launch, then locked{dev.dates ? <>. First unlock <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time>, fully unlocked <time dateTime={dev.dates.vested}>{dev.dates.vested}</time></> : null}
-                    {dev.elsewhere ? <strong className={s.warn}> Unlocks to the payout wallet, not the wallet that pays for it.</strong> : null}
+                    bought at launch, then locked
+                    {allToHolders ? <>. Nothing unlocks by date. {holderPart(holderBps)}</>
+                      : dev.dates ? <>. {holderBps > 0 ? `The creator's ${percent(creatorBps)}: first unlock ` : "First unlock "}<time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time>, fully unlocked <time dateTime={dev.dates.vested}>{dev.dates.vested}</time>{holderBps > 0 ? `. ${holderPart(holderBps)}` : null}</>
+                        : holderBps > 0 ? <>. {holderPart(holderBps)}</> : null}
+                    {dev.elsewhere && !allToHolders ? <strong className={s.warn}> {holderBps > 0 ? "The creator's part unlocks" : "Unlocks"} to the payout wallet, not the wallet that pays for it.</strong> : null}
                   </>
                 ) : undefined}
               >
-                {dev ? (Number.isFinite(dev.sol) && dev.sol > 0 ? <>{solAmount(dev.sol)} <span className={s.unit}>SOL</span></> : <Blank />) : "None"}
+                {dev ? (Number.isFinite(dev.amount) && dev.amount > 0 ? <>{solAmount(dev.amount)} <span className={s.unit}>{unit}</span></> : <Blank />) : "None"}
               </Row>
               <Row label="Platform fee" sub={fee !== null ? "of creator fees, taken before the split, read from the chain just now" : undefined}>{fee !== null ? percent(fee) : enabled ? "Read from the chain when you price it" : "Fee to confirm"}</Row>
               {/* One line on a phone, with the note cut to its last word or two, so the review still fits a 360 by 740 screen. */}
@@ -435,29 +517,93 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
             <div className={s.groups}>
               {dev ? (
                 <Group title="dev buy lock" open={enabled}>
-                  {/* The vault releases the locked tokens to the creator payout wallet, whoever paid for them. */}
-                  <Row label="Unlocks to" sub={dev.elsewhere ? <strong className={s.warn}>the payout wallet, not the wallet that pays for it</strong> : "the creator payout wallet"}>
-                    {dev.payout ? <span className={s.address}>{dev.payout}</span> : <Blank />}
-                  </Row>
-                  <Row label="First unlock" sub={dev.dates ? `if the buy lands ${today.slice(0, 10)} (UTC)` : undefined}>
-                    {dev.dates ? <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time> : <Blank />}
-                  </Row>
-                  <Row label="Fully unlocked" sub={dev.dates ? lockSchedule(dev.cliff, dev.vest) : undefined}>
-                    {dev.dates ? <time dateTime={dev.dates.vested}>{dev.dates.vested}</time> : <Blank />}
-                  </Row>
+                  {/* The vault releases what unlocks by date to the creator payout wallet, whoever paid for it. With dev-lock
+                      milestones that is the creator's part only: the rest is released at milestones and has no date. */}
+                  {allToHolders ? (
+                    <Row label="Unlocks by date" sub={`${holderPart(holderBps)} Nothing goes to the creator payout wallet.`}>Nothing</Row>
+                  ) : (
+                    <>
+                      <Row label={holderBps > 0 ? `The creator's ${percent(creatorBps)} unlocks to` : "Unlocks to"} sub={dev.elsewhere ? <strong className={s.warn}>the payout wallet, not the wallet that pays for it</strong> : "the creator payout wallet"}>
+                        {dev.payout ? <span className={s.address}>{dev.payout}</span> : <Blank />}
+                      </Row>
+                      <Row label="First unlock" sub={dev.dates ? `if the buy lands ${today.slice(0, 10)} (UTC)${holderBps > 0 ? ". For the creator's part only" : ""}` : undefined}>
+                        {dev.dates ? <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time> : <Blank />}
+                      </Row>
+                      <Row label="Fully unlocked" sub={dev.dates ? lockSchedule(dev.cliff, dev.vest, holderBps) : undefined}>
+                        {dev.dates ? <time dateTime={dev.dates.vested}>{dev.dates.vested}</time> : <Blank />}
+                      </Row>
+                    </>
+                  )}
+                </Group>
+              ) : null}
+              {anyExtras ? (
+                <Group title="extras" open={enabled}>
+                  <Row label="Pair" sub={<>{SAY.pair(x.pair)}{x.pair === "usdc" ? ` ${SAY.usdcAccount} ${SAY.mayhem}` : null}</>}>{unit}</Row>
+                  {x.gradSplit ? (
+                    <Row label="After graduation" sub={values.locked ? SAY.splitLocked : SAY.splitOpen}>
+                      {threeOf(after)}
+                      <span className={s.sub}>{EXTRAS_TEXT.gradAfter}: buyback and burn, holder rewards, creator payout. {EXTRAS_TEXT.gradCurve}: {threeOf(curve)}.</span>
+                    </Row>
+                  ) : null}
+                  {x.loyalty && x.minEligibleCoins !== null ? (
+                    <Row label="Holder rewards" sub={<>{SAY.loyalty(x.loyalty.boostBps, x.loyalty.lookbackDays, x.minEligibleCoins)} {SAY.loyaltyTrust} {values.locked ? SAY.loyaltyLocked : SAY.loyaltyOpen}</>}>Weighted by time held</Row>
+                  ) : null}
+                  {x.team ? (
+                    <Row label="Team" sub={<>{SAY.teamOf(curve.creatorPayoutBps, after.creatorPayoutBps)}. {values.locked ? SAY.teamLocked : SAY.teamOpen}{SAY.teamDevBuy(holderBps) ? ` ${SAY.teamDevBuy(holderBps)}` : null}{x.pair === "usdc" ? ` ${SAY.teamUsdc}` : null}</>}>
+                      {x.team.map((t) => <span className={s.teamRow} key={t.wallet}><span className={s.address}>{t.wallet}</span> <span>{percent(t.bps)}</span></span>)}
+                    </Row>
+                  ) : null}
+                  {x.burn ? (
+                    <Row label="Burn milestones">
+                      {percent(x.burn.reserveBps)} set aside, out of buyback and burn
+                      <span className={s.sub}>
+                        {SAY.reserve(x.burn.reserveBps)} {deadline ? SAY.reserveDeadline(deadline) : null}{deadline && !quoted ? " That date is fixed when the launch is priced: this is the one it would get today." : null}
+                        {deadline && !values.locked ? ` ${SAY.reserveOpen(x.burn.reserveBps, deadline)}` : null}
+                      </span>
+                    </Row>
+                  ) : null}
+                  {x.devMilestones && dev && x.minEligibleCoins !== null ? (
+                    <Row label="Dev-lock milestones" sub={<>{SAY.devWho} {SAY.devExcluded(x.minEligibleCoins)}{values.locked || x.loyalty ? null : ` ${SAY.minOpen}`} {SAY.devNever} {SAY.devClaim}</>}>
+                      {percent(holderBps)} of the dev tokens
+                      <span className={s.sub}>
+                        {SAY.devLock(Number.isFinite(dev.amount) ? solAmount(dev.amount) : "?", unit, devReleases, dev.vest, dev.cliff)}
+                        {quoted?.devBuy ? ` The buy is quoted at about ${quoted.devBuy.expectedTokens.toLocaleString("en-US", { maximumFractionDigits: 0 })} coins before pump.fun's fee, ${(quoted.devBuy.expectedTokens / 1e7).toLocaleString("en-US", { maximumFractionDigits: 2 })}% of the supply.` : " The locked amount in coins and percent of supply is shown once the launch is priced."}
+                      </span>
+                    </Row>
+                  ) : null}
+                  {table.length > 0 && x.confirmHours !== null ? (
+                    // The rule is said once; each milestone is then one short line: its reading and what it releases.
+                    <Row label="Milestones" sub={<>{SAY.readings}{x.burn ? ` ${SAY.boost}` : null}</>}>
+                      {table.length === 1 ? "1 milestone" : `${table.length} milestones`}
+                      <span className={s.sub}>{SAY.milestoneRule(x.confirmHours)}</span>
+                      <ul className={s.msList}>
+                        {table.map((m) => (
+                          <li key={m.cap}>
+                            <span className={s.msAt}>{SAY.milestoneAt(m.cap, unit)}</span> <span>{SAY.milestoneDoes(m.burnBps, m.devBps)}.</span>
+                            {readings && SAY.multiples(m.cap, readings) ? <span className={s.sub}>{SAY.multiples(m.cap, readings)}</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </Row>
+                  ) : null}
                 </Group>
               ) : null}
               <Group
                 title="buyback limits" open={enabled}
                 note={`This site sets three limits on each buyback the vault makes: how much one may spend, how soon the next may follow, and how far the price may move while it buys.${values.locked ? "" : " With the lock off, the vault makes smaller buybacks, most of all after graduation, so one buyback can spend far less than the first limit. Locking lifts this."}`}
               >
-                <Row label="Most one buyback spends" sub={values.locked ? lockNote : `an upper limit. ${lockNote}`}>{solExact(BUYBACK_LIMITS.maxSpendLamports)} <span className={s.unit}>SOL</span></Row>
+                <Row label="Most one buyback spends" sub={x.pair === "usdc" ? `pump.fun's starting figure for a USDC coin, divided by ${EXTRA_LIMITS.seedMaxSpendDivisor.toLocaleString("en-US")}. ${lockNote}` : values.locked ? lockNote : `an upper limit. ${lockNote}`}>
+                  {x.pair === "sol" ? <>{solExact(BUYBACK_LIMITS.maxSpendLamports)} <span className={s.unit}>SOL</span></>
+                    : quoted?.buybackMaxSpend ? <>{unitsExact(quoted.buybackMaxSpend, decimals)} <span className={s.unit}>USDC</span></>
+                      : <Blank>{enabled ? "Read from pump.fun when you price it" : "Read from pump.fun when launching is on"}</Blank>}
+                </Row>
                 <Row label="Shortest gap between buybacks" sub={lockNote}>{BUYBACK_LIMITS.minIntervalSeconds} <span className={s.unit}>seconds</span></Row>
                 <Row label="Buyback slippage limit" sub={values.locked ? "with the lock on it can be raised, never lowered" : "you can change it after launch"}>{percent(BUYBACK_LIMITS.maxSlippageBps)}</Row>
               </Group>
               <Group title="pump.fun's part" note="pump.fun fixes these for every coin. Launching here does not change them." open={enabled}>
                 <Row label="Supply" sub="6 decimals, both fixed by pump.fun">1,000,000,000</Row>
-                <Row label="pump.fun fees" sub="its creator fee is 0.30% on the bonding curve, paid in SOL">Unchanged</Row>
+                <Row label="pump.fun fees" sub={`its creator fee is 0.30% on the bonding curve, paid in ${unit}`}>Unchanged</Row>
+                <Row label="Creator fees" sub={SAY.detach}>Can be redirected</Row>
               </Group>
             </div>
 

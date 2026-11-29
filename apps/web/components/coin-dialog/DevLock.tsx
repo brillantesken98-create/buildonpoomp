@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import type { Milestone } from "@/lib/coin-extras";
 import type { DevLock as DevLockData } from "@/lib/platform-shared";
-import { addSeconds, count, isoDate, supplyShare } from "./format";
+import { EligibleHelp, milestoneDoes, milestoneRule, oneRule } from "./Extras";
+import { addSeconds, count, isoDate, quoteAmount, supplyShare } from "./format";
 import s from "./dialog.module.css";
 
 type Dates = { start: string; cliff: string; vested: string };
@@ -38,7 +40,7 @@ async function LiveTrack({ dates, cliffShare, holderPart }: { dates: Dates; clif
   const share = `${(elapsed * 100).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
   const text = now >= end
     ? (holderPart
-      ? "The lock period is over. The creator's part has vested. The part set aside for holders is released at milestones, not by time."
+      ? "The lock period is over. The creator's part has vested. The part set aside for eligible holders is released at milestones, not by time."
       : "The lock period is over. Everything has vested.")
     : now >= Date.parse(dates.cliff)
       ? `${share} of the lock period has passed. The cliff is behind it.`
@@ -52,7 +54,26 @@ type Pending = { amount: string; unit: string; bound: boolean };
  * `pending`: a dev buy deposit is sitting in the vault and nothing has been bought with it yet, so "the creator did
  * not lock a dev buy" would be false. `noCoin`: the vault has no coin behind it, so there is no coin to speak of.
  */
-export function DevLock({ lock, symbol, pending = null, noCoin = false }: { lock: DevLockData | null; symbol: string; pending?: Pending | null; noCoin?: boolean }) {
+type Extra = { unit?: string; decimals?: number; milestones?: Milestone[]; minCoins?: number };
+/** What the vault's dev-lock milestones promise before anything is locked: said as not active, never as locked. */
+function NotActive({ milestones, unit, decimals }: { milestones: Milestone[]; unit: string; decimals: number }) {
+  if (milestones.length === 0) return null;
+  return (
+    <>
+      <p className={s.strong}>Dev-lock milestones: not active. Nothing is locked yet.</p>
+      {oneRule(milestones) ? <p className={s.faint}>{milestoneRule(milestones[0])}</p> : null}
+      <ol className={s.lines}>
+        {milestones.map((m, i) => (
+          <li key={i} className={s.line}>
+            <span className={`${s.lineLead} nums`}>{quoteAmount(m.threshold, decimals)} {unit}</span>
+            <span className={s.lineText}>{milestoneDoes(m, false)}.{oneRule(milestones) ? null : ` ${milestoneRule(m)}`}</span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+export function DevLock({ lock, symbol, pending = null, noCoin = false, unit = "SOL", decimals = 9, milestones = [], minCoins = 0 }: { lock: DevLockData | null; symbol: string; pending?: Pending | null; noCoin?: boolean } & Extra) {
   if (!lock && pending) {
     return (
       <div className={s.stack}>
@@ -64,6 +85,7 @@ export function DevLock({ lock, symbol, pending = null, noCoin = false }: { lock
               ? "No coin was created, so nothing was bought and nothing is locked. The wallet that launched can close the vault and take the deposit back."
               : "The vault is not bound to its coin, so nothing was bought and nothing is locked."}
         </p>
+        {noCoin ? null : <NotActive milestones={milestones} unit={unit} decimals={decimals} />}
       </div>
     );
   }
@@ -94,8 +116,8 @@ export function DevLock({ lock, symbol, pending = null, noCoin = false }: { lock
         </div>
         {lock.holderTokens ? (
           <div className={s.kvRow}>
-            <dt>Set aside for holders</dt>
-            <dd>{count(lock.holderTokens)} <span className={s.unit}>{symbol}</span><span className={s.sub}>released to holders at milestones, never to the creator. The cliff and the bar are for the other {count(lock.tokens - lock.holderTokens)}</span></dd>
+            <dt>For eligible holders</dt>
+            <dd>{count(lock.holderTokens)} <span className={s.unit}>{symbol}</span><EligibleHelp minCoins={minCoins} /><span className={s.sub}>{supplyShare(lock.holderTokens)} of supply, released at milestones to eligible holders. It never unlocks to the creator payout wallet by time. The cliff and the bar are for the other {count(lock.tokens - lock.holderTokens)}</span></dd>
           </div>
         ) : null}
         <div className={s.kvRow}>
@@ -103,6 +125,28 @@ export function DevLock({ lock, symbol, pending = null, noCoin = false }: { lock
           <dd><time dateTime={dates.cliff}>{isoDate(dates.cliff)}</time><span className={s.sub}>the mark on the bar</span></dd>
         </div>
       </dl>
+      {lock.holderTokens && milestones.length > 0 ? (
+        <section className={s.stack} aria-label="Dev-lock milestones">
+          {oneRule(milestones) ? <p className={s.faint}>{milestoneRule(milestones[0])}</p> : null}
+          <ol className={s.lines}>
+            {milestones.map((m, i) => (
+              <li key={i} className={s.line} data-milestone={m.status}>
+                <span className={`${s.lineLead} nums`}>{quoteAmount(m.threshold, decimals)} {unit}</span>
+                <span className={s.lineText}>
+                  <span className="nums">{count(Math.floor((lock.tokens * m.devReleaseBps) / 10_000))}</span> {symbol}: {milestoneDoes(m, false)}.{oneRule(milestones) ? null : ` ${milestoneRule(m)}`}
+                  <span className={s.sub}>{m.status === "fired" ? "released" : m.status === "confirmed" ? "confirmed, waiting to be released" : m.status === "armed" ? "window open" : "waiting"}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className={s.faint}>
+            Released tokens go to eligible holders in proportion to their weight. That includes every wallet the creator or early buyers control: whoever holds most of the coin outside the pool receives most of each release.
+            {minCoins > 0 ? ` Wallets holding fewer than ${count(minCoins)} coins, wallets owned by programs, and shares smaller than 0.01% of a release receive nothing.` : " Wallets owned by programs and shares smaller than 0.01% of a release receive nothing."}
+            {" "}Tokens for a milestone that is never confirmed stay locked for ever.
+            {" "}Released tokens must be claimed inside the claim window of their release (at least 3 days). What is not claimed by then is burned.
+          </p>
+        </section>
+      ) : null}
       <Suspense fallback={<Track dates={dates} cliffShare={cliffShare} elapsed={null} text="Checking the clock." />}>
         <LiveTrack dates={dates} cliffShare={cliffShare} holderPart={Boolean(lock.holderTokens)} />
       </Suspense>

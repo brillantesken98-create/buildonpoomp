@@ -48,7 +48,7 @@ export const FEATURES: readonly Feature[] = [
   {
     id: "holders",
     name: "pay holders",
-    plain: "The vault pays holder rewards in SOL, pro rata: each holder's share of the rewards matches their share of the coins held.",
+    plain: "The vault pays holder rewards to eligible holders: pro rata to the coins they hold, or weighted by time held if the creator chose that.",
     goofy: "no lottery. no wheel to spin. i ate the wheel.",
     demoNote: "Example holders.",
   },

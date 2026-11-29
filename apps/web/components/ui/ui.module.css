@@ -167,6 +167,8 @@ textarea.input { min-height: 6.5rem; resize: vertical; line-height: 1.45; }
 .dialogHead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-5) var(--space-5) var(--space-3) var(--panel-pad); }
 .dialogTitle { font-size: var(--step-lead); line-height: 1.05; letter-spacing: -0.02em; padding-top: 0.55rem; }
 .dialogTitle:focus-visible { outline: none; }
+.dialogTitleRow { display: flex; align-items: baseline; gap: var(--space-2); }
+.dialogTitleRow > .dialogTitle { min-width: 0; }
 .dialogLede { margin-top: var(--space-2); color: var(--muted); font-family: var(--font-text); font-weight: 400; font-size: var(--step-small); letter-spacing: 0; line-height: 1.45; }
 .dialogBody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-2) var(--panel-pad) var(--panel-pad); }
 .dialogFoot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); padding: var(--space-3) var(--panel-pad) var(--space-5); }
@@ -176,6 +178,8 @@ textarea.input { min-height: 6.5rem; resize: vertical; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) {
   .dialog { transform: none; transition: opacity var(--t-dialog-out) ease, overlay var(--t-dialog-out) allow-discrete, display var(--t-dialog-out) allow-discrete; }
   @starting-style { .dialog[open] { transform: none; } }
+  /* Reduced motion: a fade of 200ms at most, in as well as out. */
+  .dialog[open], .dialog[open]::backdrop { transition-duration: var(--t-fade); }
 }
 
 /* ---- Disclosure: <details>, with its content easing open where the browser can interpolate to auto. ---- */

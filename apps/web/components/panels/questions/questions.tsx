@@ -41,7 +41,7 @@ export const QUESTIONS: Question[] = [
   },
   {
     id: "lottery", q: "is there a lottery?", verdict: "no.", tone: "blush", pose: "idle",
-    a: <>no draw, no wheel, no lucky wallet, no pooled presale. holder rewards are paid pro rata{"\u00a0"}<HelpDot label="pro rata">Your share of the holder bucket matches your share of the coins held.</HelpDot>. it is boring. boring is the feature.</>,
+    a: <>no draw, no wheel, no lucky wallet, no pooled presale. holder rewards go to eligible holders{"\u00a0"}<HelpDot label="eligible holders">Pro rata to the coins held, or weighted by time held if the creator chose that. Wallets owned by programs, and wallets under a minimum balance if the coin sets one, receive nothing.</HelpDot> by a published rule, never by a draw. it is boring. boring is the feature.</>,
   },
   {
     id: "audit", q: "is it audited?", verdict: "no. not yet.", tone: "butter", pose: "hiding",

@@ -10,12 +10,14 @@ import assert from "node:assert/strict";
 import { createPrivateKey, sign } from "node:crypto";
 import fs from "node:fs";
 import { AddressLookupTableAccount, Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SendTransactionError, Transaction, TransactionMessage, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { SOL_QUOTE, activateInstruction, buildLaunchTransaction, getCoinMetadata, getPlatformState, getVaultState, lookupTableInstructions, updatePlatformInstruction } from "@bop/sdk";
+import { PUMP_PROGRAM_ID, SOL_QUOTE, USDC_QUOTE, activateInstruction, buildLaunchTransaction, getCoinMetadata, getMilestones, getPlatformState, getVaultState, lookupTableInstructions, tokenAccountAmount, tokenAta, updatePlatformInstruction } from "@bop/sdk";
+import { createAssociatedTokenAccountIdempotentInstruction, createMintToInstruction } from "@solana/spl-token";
 import sharp from "sharp";
 import { base58Encode } from "../../lib/base58";
 import { CONFIG } from "../../lib/config";
-import { UNPRICED_BINDING_MARGIN, cancelDevBuy, chain, checkLaunch, checkSent, closeUnboundVault, executeLaunch, finishLaunch, lookupTableProblem, planMismatch, prepareLaunch, retryDevBuy, steps, vaultRecovery, type Deps } from "../../lib/chain/launch";
-import { DEFAULT_SPLIT, type LaunchInput } from "../../lib/launch";
+import { UNPRICED_BINDING_MARGIN, cancelDevBuy, chain, checkLaunch, checkSent, closeUnboundVault, executeLaunch, finishLaunch, lookupTableProblem, planMismatch, prepareLaunch, readLaunchFacts, retryDevBuy, steps, vaultRecovery, type Deps } from "../../lib/chain/launch";
+import { DEFAULT_SPLIT, validate, type LaunchInput } from "../../lib/launch";
+import { NO_EXTRAS, SAY, wholeAtLeast, type LaunchExtras } from "../../lib/launch-extras";
 import type { Signer } from "../../lib/wallet/store";
 
 if (CONFIG.cluster !== "localnet" || !CONFIG.rpcUrl || !CONFIG.programId) throw new Error("load .dev-stack/web.env first: this test only runs on localnet");
@@ -71,7 +73,7 @@ async function picture(): Promise<File> {
   return new File([new Uint8Array(png)], "coin.png", { type: "image/png" });
 }
 const base = async (k: Keypair, over: Partial<LaunchInput> = {}): Promise<LaunchInput> => ({
-  name: `e2e brick ${pictures}`, symbol: "E2E", description: "made by apps/web/test/e2e", image: await picture(), split: DEFAULT_SPLIT, locked: true, payoutWallet: k.publicKey.toBase58(), devBuy: null, ...over,
+  name: `e2e brick ${pictures}`, symbol: "E2E", description: "made by apps/web/test/e2e", image: await picture(), split: DEFAULT_SPLIT, locked: true, payoutWallet: k.publicKey.toBase58(), devBuy: null, extras: NO_EXTRAS, ...over,
 });
 const balance = (k: Keypair) => conn.getBalance(k.publicKey, "confirmed");
 // With the platform's lookup table a launch with a dev buy is one transaction on this stack; without any table it does
@@ -121,6 +123,11 @@ test("one transaction, no dev buy: the priced total is exactly what leaves the w
   assert.deepEqual([q.exact, q.enough, q.atomic, q.transactions.map((t) => t.label), q.binding, q.secondUnpriced, q.balanceLamports], [true, true, true, ["launch"], "activate", false, before]);
   assert.match(q.transactions[0].does.join(" "), /Binds the vault to the coin/, "with no dev buy the list says the launch binds the vault");
   assert.equal(q.lines.reduce((a, l) => a + l.lamports, 0), q.totalLamports, "the lines add up to the total");
+  // a launch with no extras is priced as it always was: a SOL coin, nothing in another token, no deadline, the site's own buyback limit
+  assert.deepEqual([q.unit, q.decimals, q.quoteTokens, q.quoteBalance, q.reserveDeadlineTs, q.buybackMaxSpend, priced.session.reserveDeadlineTs], ["SOL", 9, 0, 0, null, 250_000_000, null]);
+  assert.deepEqual(q.lines.map((l) => l.label), ["Vault rent", "Inbox reserve", "Other account rent", "Network fee"]);
+  assert.deepEqual(q.transactions[0].does, steps("launch", input, k.publicKey.toBase58()));
+  assert.equal(q.transactions[0].does.length, 3, "three lines: the vault, the coin, the binding. No extra adds one");
   const stages: string[] = [];
   const out = await executeLaunch(input, walletOf(k), priced.session, (s) => stages.push(s), { upload });
   assert.ok(out.ok, show(out));
@@ -154,12 +161,12 @@ test("one transaction, no dev buy: the priced total is exactly what leaves the w
 
 test("one transaction with a locked dev buy (the lookup table makes it fit), priced exactly", async () => {
   const k = await funded(5);
-  const input = await base(k, { locked: false, devBuy: { sol: 0.4, cliffDays: 30, vestDays: 180 } });
+  const input = await base(k, { locked: false, devBuy: { amount: 0.4, cliffDays: 30, vestDays: 180 } });
   const before = await balance(k);
   const priced = await prepareLaunch(input, k.publicKey.toBase58());
   assert.ok(priced.ok, show(priced));
   const q = priced.session.quote;
-  assert.deepEqual([q.exact, q.atomic, q.transactions.map((t) => t.label), q.binding, q.devBuy?.lamports], [true, true, ["launch"], "dev-buy", 400_000_000]);
+  assert.deepEqual([q.exact, q.atomic, q.transactions.map((t) => t.label), q.binding, q.devBuy?.units], [true, true, ["launch"], "dev-buy", 400_000_000]);
   const out = await executeLaunch(input, walletOf(k), priced.session, () => {}, { upload });
   assert.ok(out.ok, show(out));
   assert.equal(before - (await balance(k)), q.totalLamports, "priced total equals what was spent");
@@ -196,7 +203,7 @@ test("not enough SOL: priced as a lower bound, marked not enough, and nothing ca
   assert.ok(none.session.quote.totalLamports > 0);
 
   const poor = await funded(0.2);
-  const input = await base(poor, { devBuy: { sol: 1, cliffDays: 0, vestDays: 10 } });
+  const input = await base(poor, { devBuy: { amount: 1, cliffDays: 0, vestDays: 10 } });
   const short = await prepareLaunch(input, poor.publicKey.toBase58());
   assert.ok(short.ok, show(short));
   assert.deepEqual([short.session.quote.exact, short.session.quote.enough], [false, false]);
@@ -246,7 +253,7 @@ const TWO_STAGES = ["message", "upload", "build", "vault-sign", "create-sign", "
 
 test("two transactions with a dev buy: the vault first, then the coin with the dev buy that binds it, both signed before either is sent", async () => {
   const k = await funded(5);
-  const input = await base(k, { devBuy: { sol: 0.3, cliffDays: 1, vestDays: 2 } });
+  const input = await base(k, { devBuy: { amount: 0.3, cliffDays: 1, vestDays: 2 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { lookupTables: await smallTable() });
   assert.ok(priced.ok, show(priced));
   const q = priced.session.quote;
@@ -282,7 +289,7 @@ test("no lookup table: without a dev buy the launch is two transactions and the 
   assert.ok(priced.ok, show(priced));
   const q = priced.session.quote;
   console.log(`      no lookup table, no dev buy: ${q.transactions.map((t) => `${t.label} ${t.bytes} bytes`).join(", ")}`);
-  const tooBig = await prepareLaunch(await base(k, { devBuy: { sol: 0.3, cliffDays: 1, vestDays: 2 } }), k.publicKey.toBase58(), { noLookupTable: true });
+  const tooBig = await prepareLaunch(await base(k, { devBuy: { amount: 0.3, cliffDays: 1, vestDays: 2 } }), k.publicKey.toBase58(), { noLookupTable: true });
   assert.ok(!tooBig.ok && tooBig.kind === "invalid" && /too large to send, even as two transactions\. Nothing was signed\./.test(tooBig.reason), show(tooBig));
   assert.deepEqual([q.binding, q.transactions.map((t) => t.label)], ["activate", ["init-vault", "create"]]);
   // both transactions are priced before any wallet opens: the second one's rent comes from simulating pump.fun's create by itself
@@ -385,7 +392,7 @@ test("two transactions with a dev buy, priced in full: pump.fun's create by itse
   const tables = await midTable();
   if (!tables) return t.skip("no part of the platform's lookup table gives a two-transaction launch whose one-letter stand-in fits one");
   const k = await funded(5);
-  const input = await base(k, { ...LONG, devBuy: { sol: 0.3, cliffDays: 1, vestDays: 2 } });
+  const input = await base(k, { ...LONG, devBuy: { amount: 0.3, cliffDays: 1, vestDays: 2 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { lookupTables: tables });
   assert.ok(priced.ok, show(priced));
   const q = priced.session.quote;
@@ -431,7 +438,7 @@ test("a half-done launch can still be finished after the platform fee was raised
 
 test("two transactions, and the wallet says no to the second: nothing was sent, so no vault and no coin exist and no SOL moved", async () => {
   const k = await funded(5);
-  const input = await base(k, { devBuy: { sol: 0.3, cliffDays: 1, vestDays: 2 } });
+  const input = await base(k, { devBuy: { amount: 0.3, cliffDays: 1, vestDays: 2 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { lookupTables: await smallTable() });
   assert.ok(priced.ok, show(priced));
   const before = await balance(k);
@@ -448,7 +455,7 @@ test("two transactions, and the wallet says no to the second: nothing was sent, 
 
 test("two transactions, the first lands and the network refuses the second: no coin, an unbound vault holding the deposit, and the launch is finished from the same page", async () => {
   const k = await funded(5);
-  const input = await base(k, { devBuy: { sol: 0.3, cliffDays: 1, vestDays: 2 } });
+  const input = await base(k, { devBuy: { amount: 0.3, cliffDays: 1, vestDays: 2 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { lookupTables: await smallTable() });
   assert.ok(priced.ok, show(priced));
   const out = await refusingSend(2, () => executeLaunch(input, walletOf(k), priced.session, () => {}, { upload }));
@@ -485,7 +492,7 @@ test("two transactions, the first lands and the network refuses the second: no c
 
 test("two transactions, the second refused, and the vault is closed: everything the launch put in comes back", async () => {
   const k = await funded(5);
-  const input = await base(k, { devBuy: { sol: 0.25, cliffDays: 0, vestDays: 1 } });
+  const input = await base(k, { devBuy: { amount: 0.25, cliffDays: 0, vestDays: 1 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { lookupTables: await smallTable() });
   assert.ok(priced.ok);
   const start = await balance(k);
@@ -574,7 +581,7 @@ test("a blockhash that has expired: the launch is reported as not landed, and no
 // "The launch did not go through. No coin was created", with money on the chain.
 test("two transactions, and the connection drops as the second is sent: it is 'not known', never 'half done' or 'nothing happened', and asking again gives the whole launch", async () => {
   const k = await funded(5);
-  const input = await base(k, { devBuy: { sol: 0.3, cliffDays: 1, vestDays: 2 } });
+  const input = await base(k, { devBuy: { amount: 0.3, cliffDays: 1, vestDays: 2 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { lookupTables: await smallTable() });
   assert.ok(priced.ok, show(priced));
   const { connection } = await chain();
@@ -610,7 +617,7 @@ test("two transactions, and the connection drops as the second is sent: it is 'n
 test("a payout wallet that is not the launcher: the vault's creator wallet is the payout wallet, and the list of what will be signed says the dev buy unlocks there", async () => {
   const k = await funded(5);
   const payout = Keypair.generate().publicKey.toBase58();
-  const input = await base(k, { locked: false, payoutWallet: payout, devBuy: { sol: 0.2, cliffDays: 0, vestDays: 1 } });
+  const input = await base(k, { locked: false, payoutWallet: payout, devBuy: { amount: 0.2, cliffDays: 0, vestDays: 1 } });
   const priced = await prepareLaunch(input, k.publicKey.toBase58());
   assert.ok(priced.ok, show(priced));
   const said = priced.session.quote.transactions.flatMap((t) => t.does).join(" ");
@@ -643,7 +650,7 @@ test("the launch that is signed is the launch that was priced: a different shape
   assert.equal(before - (await balance(k)), priced.session.quote.totalLamports);
 
   // and with a dev buy: the platform fee and the dev buy's floor are part of what was promised
-  const dev = await prepareLaunch(await base(k, { devBuy: { sol: 0.2, cliffDays: 0, vestDays: 1 } }), k.publicKey.toBase58());
+  const dev = await prepareLaunch(await base(k, { devBuy: { amount: 0.2, cliffDays: 0, vestDays: 1 } }), k.publicKey.toBase58());
   assert.ok(dev.ok && dev.session.quote.devBuy, show(dev));
   const q = dev.session.quote;
   const plan = { atomic: q.atomic, transactions: q.transactions, platformFeeBps: q.platformFeeBps!, devBuy: { minTokensOut: BigInt(q.devBuy!.minTokensBase) } };
@@ -698,4 +705,324 @@ test("a send that got no answer is never reported as 'nothing happened': it is u
   assert.equal((await checkSent({ signature: never, lastValidBlockHeight: height + 500 })).state, "unknown");
   assert.equal((await checkSent({ signature: never, lastValidBlockHeight: height - 1 })).state, "gone");
   assert.equal((await checkSent({ signature: never, lastValidBlockHeight: null })).state, "unknown");
+});
+
+// ---- the extras (lib/launch-extras.ts): one launch per option, one with everything, each read back from the chain ----
+// The dev stack runs the TEST build of the vault program, whose confirmation times are seconds (at most 4,032): a
+// burn-only table with readings held for 1 hour passes both the SDK's production check and that build, and a table
+// that releases dev tokens (6 hours or more in production) is sent with 1 hour and the test build's limits handed to
+// the SDK through Deps. With E2E_VAULT_BUILD=prod (a stack that deployed the production build) nothing is handed in
+// and the hours are the form's own minimum.
+const PROD = process.env.E2E_VAULT_BUILD === "prod";
+const TEST_LIMITS = { intervalSecs: 2, minConfirmSecs: 24, minConfirmSecsDev: 24, maxConfirmSecs: 4032 };
+const DEV_HOURS = PROD ? 6 : 1;
+const more = (d: Deps = {}): Deps => ({ upload, ...(PROD ? {} : { testLimits: TEST_LIMITS }), ...d });
+const extra = (over: Partial<LaunchExtras>): LaunchExtras => ({ ...NO_EXTRAS, ...over });
+const four = (buybackBps: number, holdersBps: number, creatorBps: number, reserveBps = 0) => ({ buybackBps, holdersBps, creatorBps, reserveBps });
+const GRAD = { buybackBurnBps: 3000, holderRewardsBps: 4000, creatorPayoutBps: 3000 };
+/** What the program sets apart for holders at the dev buy: each milestone's share of the lock, rounded down on its own. */
+const holderPart = (locked: bigint, shares: number[]) => shares.reduce((sum, bps) => sum + (locked * BigInt(bps)) / BigInt(10000), BigInt(0));
+const vaultOf = async (mint: string) => { const v = await getVaultState(conn, new PublicKey(mint), { programId }); assert.ok(v, "the vault exists"); return v; };
+/** Readings a milestone may use on this chain, in whole units: the lowest burn reading and the lowest dev-token reading. */
+async function floors(pair: "sol" | "usdc") {
+  const facts = (await readLaunchFacts())[pair];
+  assert.ok(facts, `${pair} can be launched on this stack`);
+  return { low: wholeAtLeast(facts.firstThresholdMin, facts.decimals), dev: wholeAtLeast(facts.devThresholdMin, facts.decimals), one: BigInt(10) ** BigInt(facts.decimals), facts };
+}
+// The local USDC is the snapshot's USDC mint with its mint authority swapped for a local test key (scripts/spike/patch-usdc-mint.ts).
+const usdcAccount = (owner: PublicKey) => tokenAta(USDC_QUOTE.mint, owner, USDC_QUOTE.tokenProgram);
+async function usdcOf(owner: PublicKey): Promise<number> {
+  const a = await conn.getAccountInfo(usdcAccount(owner), "confirmed");
+  return a ? Number(tokenAccountAmount(a.data)) : 0;
+}
+async function giveUsdc(owner: PublicKey, units: number): Promise<boolean> {
+  const keyFile = "../../.keys/spike-payer.json";
+  if (!fs.existsSync(keyFile)) return false;
+  const minter = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8"))));
+  const sig = await conn.requestAirdrop(minter.publicKey, LAMPORTS_PER_SOL);
+  await conn.confirmTransaction({ signature: sig, ...(await conn.getLatestBlockhash()) }, "confirmed");
+  await sendAndConfirmTransaction(conn, new Transaction().add(
+    createAssociatedTokenAccountIdempotentInstruction(minter.publicKey, usdcAccount(owner), owner, USDC_QUOTE.mint, USDC_QUOTE.tokenProgram),
+    createMintToInstruction(USDC_QUOTE.mint, usdcAccount(owner), minter.publicKey, units, [], USDC_QUOTE.tokenProgram),
+  ), [minter], { commitment: "confirmed" });
+  return true;
+}
+/** Prices and launches, and checks that the priced SOL total is exactly what left the wallet. */
+async function launched(k: Keypair, input: LaunchInput, deps: Deps = more()) {
+  const priced = await prepareLaunch(input, k.publicKey.toBase58(), deps);
+  assert.ok(priced.ok, show(priced));
+  const q = priced.session.quote;
+  assert.ok(q.exact && q.enough, show(q));
+  assert.equal(q.lines.reduce((a, l) => a + l.lamports, 0), q.totalLamports, "the lines add up to the total");
+  const before = await balance(k);
+  const out = await executeLaunch(input, walletOf(k), priced.session, () => {}, deps);
+  assert.ok(out.ok, show(out));
+  const spent = before - (await balance(k));
+  console.log(`      ${q.transactions.map((t) => `${t.label} ${t.bytes} bytes`).join(" + ")}: priced ${q.secondUnpriced ? "at least " : ""}${q.totalLamports} lamports, spent ${spent}`);
+  if (q.secondUnpriced) assert.ok(spent > q.totalLamports && spent <= q.totalLamports + q.marginLamports, "the lower bound holds and the margin covers the rest");
+  else assert.equal(spent, q.totalLamports, "priced total equals what was spent");
+  return { out, q, session: priced.session, vault: await vaultOf(out.mint) };
+}
+
+test("extras, a second split: the vault holds one split for the bonding curve and another for after graduation", async () => {
+  const k = await funded(5);
+  const input = await base(k, { locked: false, extras: extra({ gradSplit: GRAD }) });
+  const { vault, q } = await launched(k, input);
+  assert.deepEqual([vault.splits[0], vault.splits[1], vault.splitInForce], [four(6000, 2500, 1500), four(3000, 4000, 3000), four(6000, 2500, 1500)], "both splits as typed; on the curve the first is in force");
+  assert.ok(q.transactions.flatMap((t) => t.does).join(" ").includes(SAY.twoSplits), "the list of what is signed says there are two");
+  // nothing else was switched on by it
+  assert.deepEqual([vault.quote.kind, vault.loyaltyMode, vault.hasMilestones, vault.devHasShares, vault.minEligibleBalance, vault.reserveDeadlineTs, vault.team.length], [0, 0, false, false, BigInt(0), BigInt(0), 1]);
+});
+
+test("extras, loyalty weighting: mode, boost, period and minimum balance are in the vault as typed", async () => {
+  const k = await funded(5);
+  const input = await base(k, { extras: extra({ loyalty: { boostBps: 5000, lookbackDays: 7 }, minEligibleCoins: 25_000 }) });
+  const { vault } = await launched(k, input);
+  assert.deepEqual([vault.loyaltyMode, vault.loyaltyBoostBps, vault.loyaltyLookbackSecs, vault.minEligibleBalance], [1, 5000, BigInt(7 * 86400), BigInt(25_000) * BigInt(1_000_000)]);
+  assert.deepEqual([vault.hasMilestones, vault.devHasShares, vault.team.length, vault.splits[0], vault.splits[1]], [false, false, 1, four(6000, 2500, 1500), four(6000, 2500, 1500)]);
+});
+
+test("extras, a team of three: wallets and shares are in the vault, the payout wallet still owns the dev lock, and a program as a team wallet is refused before any wallet opens", async () => {
+  const k = await funded(5);
+  const [a, b, c] = [k.publicKey, Keypair.generate().publicKey, Keypair.generate().publicKey].map((p) => p.toBase58());
+  const team = [{ wallet: a, bps: 5000 }, { wallet: b, bps: 3333 }, { wallet: c, bps: 1667 }];
+  const { vault } = await launched(k, await base(k, { locked: false, extras: extra({ team }) }));
+  assert.deepEqual(vault.team.map((t) => [t.wallet.toBase58(), t.bps]), team.map((t) => [t.wallet, t.bps]));
+  assert.equal(vault.creatorWallet.toBase58(), a, "the creator payout wallet is unchanged by a team");
+  // only the chain can tell that a wallet is a program
+  const bad = await prepareLaunch(await base(k, { extras: extra({ team: [{ wallet: a, bps: 5000 }, { wallet: PUMP_PROGRAM_ID.toBase58(), bps: 5000 }] }) }), a, more());
+  console.log(`      a program as a team wallet: ${bad.ok ? "priced (the program did not refuse it at the vault's creation)" : bad.reason}`);
+  if (!bad.ok) assert.equal(bad.reason, `${SAY.teamProgram} Nothing was signed.`);
+});
+
+test("extras, burn milestones: the reserve is carved out of buyback in both splits, the deadline is the one fixed at pricing, and the table is on the chain; a reading under pump.fun's floor is refused before any wallet opens", async () => {
+  const k = await funded(5);
+  const { low, one } = await floors("sol");
+  const burn = { reserveBps: 1000, deadlineDays: 90, milestones: [{ cap: low * 3, releaseBps: 6000 }, { cap: low, releaseBps: 4000 }] };
+  const input = await base(k, { locked: false, extras: extra({ burn, confirmHours: 1 }) });
+  const at = Math.floor(Date.now() / 1000);
+  const { vault, q, session, out } = await launched(k, input);
+  assert.deepEqual([vault.splits[0], vault.splits[1]], [four(5000, 2500, 1500, 1000), four(5000, 2500, 1500, 1000)], "10% set aside, taken out of buyback and burn, in both splits");
+  assert.ok(session.reserveDeadlineTs && session.reserveDeadlineTs >= at + 90 * 86400 && session.reserveDeadlineTs <= at + 90 * 86400 + 120, "the deadline was fixed when the launch was priced: 90 days on");
+  assert.deepEqual([vault.reserveDeadlineTs, q.reserveDeadlineTs], [BigInt(session.reserveDeadlineTs), session.reserveDeadlineTs], "and the vault holds exactly that one, though it was built again to be signed");
+  assert.deepEqual([vault.hasMilestones, vault.devHasShares, vault.minEligibleBalance], [true, false, BigInt(0)]);
+  const table = await getMilestones(conn, new PublicKey(out.mint), { programId });
+  assert.ok(table, "the milestones account exists");
+  assert.deepEqual([table.count, table.confirmSecs, table.next], [2, BigInt(3600), 0]);
+  assert.deepEqual(table.items.map((m) => [m.threshold, m.reserveReleaseBps, m.devReleaseBps, m.fired]), [[BigInt(low) * one, 4000, 0, false], [BigInt(low * 3) * one, 6000, 0, false]], "sorted, lowest first, in lamports");
+  assert.ok(q.lines.some((l) => l.label === "Milestone table rent" && l.lamports > 0), "the table's rent is a line of the price");
+  assert.match(q.transactions.flatMap((t) => t.does).join(" "), /Sets 10% of fees aside, released by 2 burn milestones, with a deadline 90 days after this launch was priced\./);
+  // one unit under the floor: the form refuses it once it has the floor, and so does pricing, in the same words
+  const under = await base(k, { extras: extra({ burn: { ...burn, milestones: [{ cap: low - 1, releaseBps: 10000 }] }, confirmHours: 1 }) });
+  assert.match(validate(under, { forLaunch: true, facts: await readLaunchFacts() }).burnMilestones ?? "", new RegExp(`lowest reading allowed is ${low} SOL`));
+  const refused = await prepareLaunch(under, k.publicKey.toBase58(), more());
+  assert.ok(!refused.ok && refused.kind === "invalid" && new RegExp(`lowest reading allowed is ${low} SOL.* Nothing was signed\\.`).test(refused.reason), show(refused));
+});
+
+test("extras, dev-lock milestones: the holder part of the lock, the minimum balance and the table are on the chain, and the dev buy bound the vault", async () => {
+  const k = await funded(5);
+  const { dev, one } = await floors("sol");
+  const devMilestones = [{ cap: dev, releaseBps: 2500 }, { cap: dev * 2, releaseBps: 1500 }];
+  const input = await base(k, { locked: false, devBuy: { amount: 0.3, cliffDays: 30, vestDays: 180 }, extras: extra({ devMilestones, minEligibleCoins: 10_000, confirmHours: DEV_HOURS }) });
+  const { vault, out, q } = await launched(k, input);
+  assert.deepEqual([vault.devHasShares, vault.hasMilestones, vault.devBuyDone, vault.active, vault.minEligibleBalance, vault.loyaltyMode], [true, true, true, true, BigInt(10_000_000_000), 0]);
+  assert.ok(vault.devLockedTokens > BigInt(0));
+  assert.equal(vault.devHolderAllocTokens, holderPart(vault.devLockedTokens, [2500, 1500]), "40% of what the dev buy locked is set apart for holders: 25% and 15%, each rounded down");
+  assert.equal(vault.devCreatorPortionTokens, vault.devLockedTokens - vault.devHolderAllocTokens);
+  const table = await getMilestones(conn, new PublicKey(out.mint), { programId });
+  assert.ok(table);
+  assert.deepEqual(table.items.map((m) => [m.threshold, m.reserveReleaseBps, m.devReleaseBps]), [[BigInt(dev) * one, 0, 2500], [BigInt(dev * 2) * one, 0, 1500]]);
+  assert.equal(table.confirmSecs, BigInt(DEV_HOURS * 3600));
+  assert.equal(await vaultRecovery(out.mint, k.publicKey.toBase58()), null, "nothing is left waiting in the vault");
+  assert.match(q.transactions.flatMap((t) => t.does).join(" "), /Sets 2 dev-lock milestones that release 40% of the locked dev tokens to eligible holders\./);
+  // below one and a half times the graduation reading: refused at pricing
+  const under = await base(k, { devBuy: { amount: 0.3, cliffDays: 30, vestDays: 180 }, extras: extra({ devMilestones: [{ cap: dev - 1, releaseBps: 2500 }], minEligibleCoins: 10_000, confirmHours: DEV_HOURS }) });
+  const refused = await prepareLaunch(under, k.publicKey.toBase58(), more());
+  assert.ok(!refused.ok && /Dev-lock milestones: dev tokens are only released after graduation/.test(refused.reason), show(refused));
+});
+
+test("extras, USDC: the coin is priced in USDC, the dev buy is paid in USDC and priced on its own line, and a wallet without the USDC cannot sign", async (t) => {
+  const k = await funded(5);
+  if (!(await giveUsdc(k.publicKey, 200_000_000))) return t.skip("the local USDC mint authority (.keys/spike-payer.json) is not on this machine");
+  const { facts } = await floors("usdc");
+  const input = await base(k, { locked: false, devBuy: { amount: 50, cliffDays: 0, vestDays: 10 }, extras: extra({ pair: "usdc" }) });
+  const priced = await prepareLaunch(input, k.publicKey.toBase58(), more());
+  assert.ok(priced.ok, show(priced));
+  const q = priced.session.quote;
+  assert.deepEqual([q.unit, q.decimals, q.quoteTokens, q.quoteBalance, q.exact, q.enough, q.devBuy?.units, q.binding], ["USDC", 6, 50_000_000, 200_000_000, true, true, 50_000_000, "dev-buy"]);
+  assert.equal(q.lines.reduce((a, l) => a + l.lamports, 0), q.totalLamports, "the SOL lines add up to the SOL total");
+  assert.ok(!q.lines.some((l) => l.label === "Dev buy"), "the USDC dev buy is not among the SOL lines");
+  assert.ok(q.lines.some((l) => l.label === "Inbox USDC account rent" && l.lamports > 0));
+  assert.equal(q.buybackMaxSpend, Number(facts.seed / BigInt(3000)), "the most one buyback spends is pump.fun's USDC seed divided by 3,000");
+  assert.match(q.transactions.flatMap((x) => x.does).join(" "), /Prices the coin in USDC\. All fees, rewards, team payouts and buybacks of this coin are in USDC\./);
+  assert.match(q.transactions.flatMap((x) => x.does).join(" "), /Buys the coin with (the )?50 USDC/);
+  const [sol0, usdc0] = [await balance(k), await usdcOf(k.publicKey)];
+  const out = await executeLaunch(input, walletOf(k), priced.session, () => {}, more());
+  assert.ok(out.ok, show(out));
+  console.log(`      USDC launch, ${q.transactions.map((x) => `${x.label} ${x.bytes} bytes`).join(" + ")}: priced ${q.secondUnpriced ? "at least " : ""}${q.totalLamports} lamports and ${q.quoteTokens} USDC units, spent ${sol0 - (await balance(k))} and ${usdc0 - (await usdcOf(k.publicKey))}`);
+  if (!q.secondUnpriced) assert.equal(sol0 - (await balance(k)), q.totalLamports, "priced SOL total equals the SOL that was spent");
+  assert.equal(usdc0 - (await usdcOf(k.publicKey)), 50_000_000, "exactly the dev buy left the wallet in USDC");
+  const vault = await vaultOf(out.mint);
+  assert.deepEqual([vault.quote.kind, vault.quote.mint.toBase58(), vault.quoteDecimals, vault.active, vault.devBuyDone, vault.devBuyPendingAmount, vault.seed], [1, USDC_QUOTE.mint.toBase58(), 6, true, true, BigInt(0), facts.seed]);
+  assert.equal(vault.buybackMaxSpend, BigInt(q.buybackMaxSpend!), "the buyback limit the review printed is the vault's");
+  assert.ok(vault.devLockedTokens > BigInt(0));
+  // a wallet with SOL and no USDC: told so before anything is built, and it cannot sign
+  const poor = await funded(5);
+  const short = await prepareLaunch(await base(poor, { devBuy: { amount: 50, cliffDays: 0, vestDays: 10 }, extras: extra({ pair: "usdc" }) }), poor.publicKey.toBase58(), more());
+  assert.ok(short.ok, show(short));
+  assert.deepEqual([short.session.quote.exact, short.session.quote.enough, short.session.quote.quoteBalance, short.session.quote.quoteTokens], [false, false, 0, 50_000_000]);
+  const no = await executeLaunch(await base(poor, { devBuy: { amount: 50, cliffDays: 0, vestDays: 10 }, extras: extra({ pair: "usdc" }) }), walletOf(poor), short.session, () => {}, more());
+  assert.ok(!no.ok && no.kind === "invalid", show(no));
+  assert.equal(await getVaultState(conn, short.session.mint.publicKey, { programId }), null, "no vault was made");
+});
+
+/** Everything at once: a second split, loyalty, a team of three, burn milestones, a dev buy and dev-lock milestones (one reading shared). */
+async function everything(k: Keypair, pair: "sol" | "usdc", over: Partial<LaunchInput> = {}) {
+  const { low, dev } = await floors(pair);
+  const team = [{ wallet: k.publicKey.toBase58(), bps: 5000 }, { wallet: Keypair.generate().publicKey.toBase58(), bps: 3000 }, { wallet: Keypair.generate().publicKey.toBase58(), bps: 2000 }];
+  const extras = extra({
+    pair, gradSplit: GRAD, loyalty: { boostBps: 5000, lookbackDays: 7 }, minEligibleCoins: 25_000, team,
+    burn: { reserveBps: 1000, deadlineDays: 90, milestones: [{ cap: low, releaseBps: 5000 }, { cap: dev, releaseBps: 5000 }] },
+    devMilestones: [{ cap: dev, releaseBps: 2500 }, { cap: dev * 2, releaseBps: 1500 }], confirmHours: DEV_HOURS,
+  });
+  return { input: await base(k, { locked: false, devBuy: { amount: pair === "sol" ? 0.3 : 50, cliffDays: 30, vestDays: 180 }, extras, ...over }), team, low, dev };
+}
+async function checkEverything(mint: string, deadline: number | null, x: Awaited<ReturnType<typeof everything>>, pair: "sol" | "usdc") {
+  const vault = await vaultOf(mint);
+  const one = BigInt(10) ** BigInt(pair === "sol" ? 9 : 6);
+  assert.deepEqual([vault.quote.kind, vault.quoteDecimals, vault.locked, vault.active, vault.devBuyDone], [pair === "sol" ? 0 : 1, pair === "sol" ? 9 : 6, false, true, true], "the pair, and bound by the dev buy");
+  assert.deepEqual([vault.splits[0], vault.splits[1]], [four(5000, 2500, 1500, 1000), four(2000, 4000, 3000, 1000)], "both splits, each with the reserve carved out of buyback");
+  assert.deepEqual([vault.loyaltyMode, vault.loyaltyBoostBps, vault.loyaltyLookbackSecs, vault.minEligibleBalance], [1, 5000, BigInt(7 * 86400), BigInt(25_000_000_000)], "loyalty mode and the minimum balance");
+  assert.deepEqual(vault.team.map((m) => [m.wallet.toBase58(), m.bps]), x.team.map((m) => [m.wallet, m.bps]), "the team's wallets and shares");
+  assert.ok(deadline && vault.reserveDeadlineTs === BigInt(deadline), "the burn deadline fixed at pricing");
+  assert.deepEqual([vault.hasMilestones, vault.devHasShares], [true, true]);
+  assert.equal(vault.devHolderAllocTokens, holderPart(vault.devLockedTokens, [2500, 1500]), "40% of the dev lock is the holders' part");
+  assert.deepEqual([vault.devCliffSecs, vault.devVestingSecs], [BigInt(30 * 86400), BigInt(150 * 86400)]);
+  const table = await getMilestones(conn, new PublicKey(mint), { programId });
+  assert.ok(table);
+  assert.deepEqual(
+    table.items.map((m) => [m.threshold, m.reserveReleaseBps, m.devReleaseBps]),
+    [[BigInt(x.low) * one, 5000, 0], [BigInt(x.dev) * one, 5000, 2500], [BigInt(x.dev * 2) * one, 0, 1500]],
+    "three milestones: the burn row and the dev row with the same reading are one",
+  );
+  assert.equal(table.confirmSecs, BigInt(DEV_HOURS * 3600));
+  return vault;
+}
+
+test("extras, everything on at once (SOL): priced, signed, and every rule read back from the vault; a launch whose rules changed after pricing is refused before the wallet opens", async () => {
+  const k = await funded(5);
+  const x = await everything(k, "sol");
+  const priced = await prepareLaunch(x.input, k.publicKey.toBase58(), more());
+  assert.ok(priced.ok, show(priced));
+  const q = priced.session.quote;
+  console.log(`      everything on: ${q.transactions.map((t) => `${t.label} ${t.bytes} bytes`).join(" + ")}`);
+  assert.ok(q.exact && q.enough && q.rulesDigest, show(q));
+  assert.equal(q.lines.reduce((a, l) => a + l.lamports, 0), q.totalLamports);
+  const said = q.transactions.flatMap((t) => t.does).join(" ");
+  for (const want of [SAY.twoSplits, "Weights holder rewards by time held: up to 50% extra after 7 days, for wallets holding 25,000 coins or more.", "Shares the creator share between 3 team wallets.", "Sets 10% of fees aside, released by 2 burn milestones", "Sets 2 dev-lock milestones that release 40% of the locked dev tokens to eligible holders."]) assert.ok(said.includes(want), want);
+  // the same session with one team share moved: what would be signed is not what was reviewed
+  const moved = { ...x.input, extras: { ...x.input.extras, team: [{ ...x.team[0], bps: 4000 }, { ...x.team[1], bps: 4000 }, x.team[2]] } };
+  const wallet = walletOf(k);
+  const no = await executeLaunch(moved, wallet, priced.session, () => {}, more());
+  assert.ok(!no.ok && no.kind === "invalid" && /changed since it was priced: the vault's rules are not the ones that were reviewed/.test(no.reason), show(no));
+  assert.equal(wallet.asked, 0, "the wallet was never opened");
+  const before = await balance(k);
+  const out = await executeLaunch(x.input, walletOf(k), priced.session, () => {}, more());
+  assert.ok(out.ok, show(out));
+  const spent = before - (await balance(k));
+  console.log(`      priced ${q.secondUnpriced ? "at least " : ""}${q.totalLamports} lamports, spent ${spent}`);
+  if (q.secondUnpriced) assert.ok(spent > q.totalLamports && spent <= q.totalLamports + q.marginLamports);
+  else assert.equal(spent, q.totalLamports, "priced total equals what was spent");
+  const vault = await checkEverything(out.mint, priced.session.reserveDeadlineTs, x, "sol");
+  assert.equal(await vaultRecovery(out.mint, k.publicKey.toBase58()), null);
+  assert.ok(Number(vault.devLockedTokens) / 1e6 >= q.devBuy!.minTokens);
+});
+
+test("extras, everything on at once (USDC): the same rules in a vault that lives in USDC", async (t) => {
+  const k = await funded(5);
+  if (!(await giveUsdc(k.publicKey, 200_000_000))) return t.skip("the local USDC mint authority (.keys/spike-payer.json) is not on this machine");
+  const x = await everything(k, "usdc");
+  const usdc0 = await usdcOf(k.publicKey);
+  const { out, session, q } = await launched(k, x.input);
+  assert.equal(usdc0 - (await usdcOf(k.publicKey)), 50_000_000);
+  assert.equal(q.unit, "USDC");
+  await checkEverything(out.mint, session.reserveDeadlineTs, x, "usdc");
+});
+
+/** A two-transaction launch with everything on: the platform's table if that already makes it two, else the test's small one. */
+async function twoWithEverything(k: Keypair, pair: "sol" | "usdc") {
+  const x = await everything(k, pair);
+  let deps = more();
+  let priced = await prepareLaunch(x.input, k.publicKey.toBase58(), deps);
+  if (priced.ok && priced.session.quote.atomic) {
+    deps = more({ lookupTables: await smallTable() });
+    priced = await prepareLaunch(x.input, k.publicKey.toBase58(), deps);
+  }
+  assert.ok(priced.ok, show(priced));
+  assert.deepEqual(priced.session.quote.transactions.map((t) => t.label), ["init-vault", "create"], "this launch is two transactions");
+  return { x, deps, session: priced.session };
+}
+
+test("extras, half done with everything on: the vault lands with every rule in it, the coin's transaction does not; sent again from the same page, the coin exists with the vault that was priced", async () => {
+  const k = await funded(5);
+  const { x, deps, session } = await twoWithEverything(k, "sol");
+  const out = await refusingSend(2, () => executeLaunch(x.input, walletOf(k), session, () => {}, deps));
+  assert.ok(!out.ok && out.partial && !out.sent, show(out));
+  let vault = await vaultOf(out.partial.mint);
+  assert.deepEqual([vault.active, vault.devBuyDone, vault.devBuyPendingAmount, vault.devHasShares, vault.reserveDeadlineTs], [false, false, BigInt(300_000_000), true, BigInt(session.reserveDeadlineTs!)], "unbound, the deposit waiting, the rules already written");
+  assert.equal(await conn.getAccountInfo(new PublicKey(out.partial.mint)), null, "no coin");
+  assert.deepEqual(await vaultRecovery(out.partial.mint, k.publicKey.toBase58()), { kind: "unbound", amount: 300_000_000, decimals: 9, unit: "SOL", canRefund: true });
+  const finished = await finishLaunch(session, walletOf(k));
+  assert.ok(finished.ok, show(finished));
+  vault = await checkEverything(out.partial.mint, session.reserveDeadlineTs, x, "sol");
+  assert.equal(await vaultRecovery(out.partial.mint, k.publicKey.toBase58()), null, "nothing is waiting any more");
+});
+
+test("extras, half done on USDC, then the page is gone: the chain still shows the vault and its USDC deposit to the launcher, and closing it returns the USDC", async (t) => {
+  const k = await funded(5);
+  if (!(await giveUsdc(k.publicKey, 200_000_000))) return t.skip("the local USDC mint authority (.keys/spike-payer.json) is not on this machine");
+  const { x, deps, session } = await twoWithEverything(k, "usdc");
+  const usdc0 = await usdcOf(k.publicKey);
+  const out = await refusingSend(2, () => executeLaunch(x.input, walletOf(k), session, () => {}, deps));
+  assert.ok(!out.ok && out.partial, show(out));
+  assert.equal(usdc0 - (await usdcOf(k.publicKey)), 50_000_000, "the deposit left the wallet in USDC");
+  // "reload": nothing of the session is used from here on, only the mint's address (what the browser's note keeps) and the wallet
+  const mint = out.partial.mint;
+  assert.deepEqual(await vaultRecovery(mint, k.publicKey.toBase58()), { kind: "unbound", amount: 50_000_000, decimals: 6, unit: "USDC", canRefund: true }, "an unbound USDC vault is read in USDC, with USDC's decimals, before it was ever bound");
+  assert.equal(await vaultRecovery(mint, Keypair.generate().publicKey.toBase58()), null, "a stranger's wallet is offered nothing");
+  const closed = await closeUnboundVault(mint, walletOf(k));
+  assert.ok(closed.ok, show(closed));
+  assert.equal(await usdcOf(k.publicKey), usdc0, "all the USDC is back");
+  assert.equal(await getVaultState(conn, new PublicKey(mint), { programId }), null, "the vault is gone");
+  assert.equal(await getMilestones(conn, new PublicKey(mint), { programId }), null, "and so is its milestone table");
+  assert.equal(await conn.getAccountInfo(new PublicKey(mint)), null, "no coin was ever created");
+});
+
+test("extras, USDC switched off on the platform: the form is told so, a USDC launch is refused before anything is built, and SOL still launches", async (t) => {
+  const keyFile = "../../.keys/bop-admin.json";
+  if (!fs.existsSync(keyFile)) return t.skip("the local platform's admin test key is not at ../../.keys/bop-admin.json");
+  const admin = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8"))));
+  const platform = await getPlatformState(conn, { programId });
+  assert.ok(platform && platform.admin.equals(admin.publicKey), "that key is this local platform's admin");
+  const was = platform.allowedQuoteKinds;
+  const allow = async (kinds: number) => sendAndConfirmTransaction(conn, new Transaction().add(await updatePlatformInstruction({ connection: conn, programId }, { admin: admin.publicKey, allowedQuoteKinds: kinds })), [admin], { commitment: "confirmed" });
+  assert.ok((await readLaunchFacts({ fresh: true })).usdc, "USDC is on to begin with");
+  const k = await funded(5);
+  const input = await base(k, { extras: extra({ pair: "usdc" }) });
+  await allow(was & ~0b10);
+  try {
+    const facts = await readLaunchFacts({ fresh: true });
+    assert.equal(facts.usdc, null, "the extras step is told USDC is off");
+    assert.equal(validate(input, { forLaunch: true, facts }).pair, "USDC is switched off here. Choose SOL.");
+    const before = await balance(k);
+    const priced = await prepareLaunch(input, k.publicKey.toBase58(), more());
+    assert.ok(!priced.ok && priced.kind === "invalid", show(priced));
+    assert.equal(priced.reason, "USDC is switched off here, so this launch was not built. Nothing was signed. Choose SOL as the pair and price it again.");
+    assert.equal(await balance(k), before, "nothing was sent");
+    const sol = await prepareLaunch(await base(k), k.publicKey.toBase58(), more());
+    assert.ok(sol.ok && sol.session.quote.enough, "a SOL launch is still priced");
+  } finally {
+    await allow(was);
+  }
+  assert.ok((await readLaunchFacts({ fresh: true })).usdc, "and USDC is back on for whoever runs next");
 });
