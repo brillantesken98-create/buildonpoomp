@@ -21,6 +21,8 @@ export interface CoinRow {
   active: boolean;
   graduated: boolean;
   unsupportedReason: string | null;
+  /** F3: the slot the coin was created in, once the keeper has read it. */
+  createdSlot: bigint | null;
 }
 export interface CoinFlags {
   curveComplete: boolean;
@@ -28,7 +30,11 @@ export interface CoinFlags {
   graduated: boolean;
   unsupportedReason: string | null;
 }
-export type EventKind = "collect" | "buyback_burn" | "pay_creator" | "pay_platform" | "reward_claim" | "dev_claim" | "graduated" | "milestone" | "reserve_release" | "detached" | "other";
+export type EventKind =
+  | "collect" | "buyback_burn" | "pay_creator" | "pay_platform" | "reward_claim" | "dev_claim" | "graduated" | "milestone" | "reserve_release" | "detached"
+  // version 3
+  | "stalled_release" | "dev_stall_burn" | "dev_release" | "trial" | "held_share"
+  | "other";
 export interface EventRow {
   signature: string;
   eventIndex: number;
@@ -41,6 +47,8 @@ export interface EventRow {
   tokensBought: bigint | null;
   tokensBurned: bigint | null;
   data: Record<string, unknown>;
+  /** F1: the wallet that sent (paid for) the transaction. Null when it could not be read: the site then prints nothing. */
+  feePayer?: string | null;
 }
 export interface EpochRow {
   mint: string;
@@ -62,6 +70,8 @@ export interface EpochRow {
   weighting: number;
   minLeafAmount: bigint | null;
   milestoneIdx: number | null;
+  /** S5: the stall release that emptied this coin's accruals before the round was cut (the newest, when there were several). */
+  resetSignature?: string | null;
 }
 export type NewEpoch = Omit<EpochRow, "status" | "postSignature" | "claimStart" | "expiresAt" | "createdAt">;
 export interface ClaimRow {
@@ -105,6 +115,54 @@ export interface SampleRow {
   wallets: number;
   root: string;
 }
+
+/** F2: the platform account and the program's upgrade key, as one `discover` pass read them. */
+export interface PlatformRow {
+  programId: string;
+  admin: string;
+  pendingAdmin: string | null;
+  guardian: string;
+  rewardsAuthority: string;
+  pendingRewardsAuthority: string | null;
+  /** Unix seconds; null when no change is pending. */
+  rewardsAuthorityEffectiveAt: number | null;
+  treasury: string;
+  platformFeeBps: number;
+  minClaimWindowSecs: bigint;
+  allowedQuoteKinds: number;
+  /** Null with `upgradeAuthorityKnown` means the program can no longer be upgraded. */
+  upgradeAuthority: string | null;
+  /** False when the program's upgrade record could not be read: the stored value is then kept. */
+  upgradeAuthorityKnown: boolean;
+  programLastDeployedSlot: bigint | null;
+  /** address -> wallet | program_account | program | missing */
+  keyKinds: Record<string, string>;
+  readSlot: number;
+}
+/** The addresses whose change is written to `platform_key_changes`, by role. */
+export const PLATFORM_KEY_ROLES = ["admin", "pending_admin", "guardian", "rewards_authority", "pending_rewards_authority", "treasury", "upgrade_authority"] as const;
+export type PlatformKeyRole = (typeof PLATFORM_KEY_ROLES)[number];
+/** The seven addresses of a row, by role. */
+export function platformKeys(p: Pick<PlatformRow, "admin" | "pendingAdmin" | "guardian" | "rewardsAuthority" | "pendingRewardsAuthority" | "treasury" | "upgradeAuthority">): Record<PlatformKeyRole, string | null> {
+  return { admin: p.admin, pending_admin: p.pendingAdmin, guardian: p.guardian, rewards_authority: p.rewardsAuthority, pending_rewards_authority: p.pendingRewardsAuthority, treasury: p.treasury, upgrade_authority: p.upgradeAuthority };
+}
+/** Which roles changed between the stored row and a new reading. An upgrade key that could not be read is not a change. */
+export function platformKeyChanges(old: Record<PlatformKeyRole, string | null>, now: Record<PlatformKeyRole, string | null>, upgradeKnown: boolean): { role: PlatformKeyRole; oldAddress: string | null; newAddress: string | null }[] {
+  return PLATFORM_KEY_ROLES.filter((r) => (r !== "upgrade_authority" || upgradeKnown) && old[r] !== now[r]).map((r) => ({ role: r, oldAddress: old[r], newAddress: now[r] }));
+}
+
+/** F7: one team slot held for a claim link, as its HeldShare account reads. Only the account's address is kept, never the claim key or the link. */
+export interface HeldShareRow {
+  idx: number;
+  address: string;
+  status: "open" | "claimed" | "expired";
+  /** Unix seconds. */
+  deadline: number;
+  wallet: string | null;
+  claimedAt: number | null;
+}
+
+export type HeartbeatPhase = "start" | "ok" | "error";
 
 export interface Repo extends UpstreamRepo {
   readonly writable: boolean;
@@ -152,6 +210,21 @@ export interface Repo extends UpstreamRepo {
   saveUpstream(rows: readonly UpstreamReading[]): Promise<void>;
   /** `ack-upstream`: copies every `last_*` value into its `acked_*` column. Returns the rows afterwards. */
   ackUpstream(): Promise<StoredUpstreamRow[]>;
+  // ---- version 3 ----
+  /** F1: one row per task, overwritten: when it last started, last finished well, last failed, and the fee wallet it ran with. */
+  heartbeat(task: string, keeper: string, phase: HeartbeatPhase, error?: string | null): Promise<void>;
+  /** F2: writes the platform row; every address that differs from the stored row also gets one history row. Returns how many history rows were added. */
+  savePlatformState(p: PlatformRow): Promise<number>;
+  /** F7: what the HeldShare accounts of a coin say. A status never moves backwards, and what an event wrote (signatures, the moved amount) is kept. */
+  upsertHeldShares(mint: string, rows: readonly HeldShareRow[]): Promise<void>;
+  /** F3: written once per coin; a slot already stored is never replaced. */
+  setCreatedSlot(mint: string, slot: bigint, source: "curve" | "create_tx"): Promise<void>;
+  /** S5: stall releases indexed for this coin that no fee round carries yet, oldest first. */
+  pendingResets(mint: string): Promise<string[]>;
+  /** Every published epoch file of a coin, oldest first, so a mirror can copy them without scanning the chain. */
+  listEpochFiles(mint: string): Promise<{ asset: EpochAsset; epochId: bigint; commitment: string }[]>;
+  /** F3: the coin's published window file, when the `early` task has written one. */
+  getEarlyFile(mint: string): Promise<{ commitment: string; body: string } | null>;
   recordRun(r: RunRecord): Promise<void>;
   close(): Promise<void>;
 }
@@ -274,6 +347,17 @@ export class PgRepo implements Repo {
       ["dev_dist_reserved_tokens", s(v.devDistReservedTokens)],
       ["dev_dist_claimed_tokens", s(v.devDistClaimedTokens)],
       ["dev_dist_burned_tokens", s(v.devDistBurnedTokens)],
+      // ---- version 3: a version 2 vault reads every one of these as "off" ----
+      ["rewards_stall_secs", v.rewardsStallSecs],
+      ["rewards_due_since", tsOrNull(v.rewardsDueSince)],
+      ["stall_anchor", tsOrNull(v.stallAnchorTs)],
+      ["sniper_window_slots", v.sniperWindowSlots],
+      ["trial_secs", v.trialSecs],
+      ["trial_state", v.trialState],
+      ["trial_end", tsOrNull(v.trialEndTs)],
+      ["trial_escrow_lamports", s(v.trialEscrowAmount)],
+      ["dev_vest_start", v.devVestStart],
+      ["held_expired", v.heldExpired],
     ];
     const names = cols.map((c) => c[0]);
     const fixed = new Set(["mint", "vault", "inbox", "created_at"]);
@@ -327,8 +411,8 @@ export class PgRepo implements Repo {
   }
 
   async listCoins(): Promise<CoinRow[]> {
-    const r = await this.pool.query("SELECT mint, name, last_indexed_signature, active, graduated, unsupported_reason FROM coins ORDER BY created_at");
-    return r.rows.map((x) => ({ mint: x.mint, name: x.name, lastIndexedSignature: x.last_indexed_signature, active: x.active, graduated: x.graduated, unsupportedReason: x.unsupported_reason }));
+    const r = await this.pool.query("SELECT mint, name, last_indexed_signature, active, graduated, unsupported_reason, created_slot::text AS created_slot FROM coins ORDER BY created_at");
+    return r.rows.map((x) => ({ mint: x.mint, name: x.name, lastIndexedSignature: x.last_indexed_signature, active: x.active, graduated: x.graduated, unsupportedReason: x.unsupported_reason, createdSlot: x.created_slot === null || x.created_slot === undefined ? null : BigInt(x.created_slot) }));
   }
 
   async indexBatch(mint: string, events: EventRow[], cursor: { signature: string; slot: number }): Promise<number> {
@@ -336,9 +420,9 @@ export class PgRepo implements Repo {
       let inserted = 0;
       for (const e of events) {
         const r = await c.query(
-          `INSERT INTO vault_events (mint, signature, event_index, event_name, kind, slot, block_time, lamports, tokens_bought, tokens_burned, data)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (signature, event_index) DO NOTHING`,
-          [mint, e.signature, e.eventIndex, e.eventName, e.kind, e.slot, ts(e.blockTime), sn(e.lamports), sn(e.tokensBought), sn(e.tokensBurned), JSON.stringify(e.data)],
+          `INSERT INTO vault_events (mint, signature, event_index, event_name, kind, slot, block_time, lamports, tokens_bought, tokens_burned, data, fee_payer)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (signature, event_index) DO NOTHING`,
+          [mint, e.signature, e.eventIndex, e.eventName, e.kind, e.slot, ts(e.blockTime), sn(e.lamports), sn(e.tokensBought), sn(e.tokensBurned), JSON.stringify(e.data), e.feePayer ?? null],
         );
         if ((r.rowCount ?? 0) === 0) continue; // seen before: its effects were applied then
         inserted++;
@@ -360,6 +444,26 @@ export class PgRepo implements Repo {
           await c.query("UPDATE team_members SET total_paid = total_paid + $4, updated_at = now() WHERE mint = $1 AND idx = $2 AND wallet = $3", [mint, d.index, d.wallet, d.amount]);
         } else if (e.eventName === "MilestoneFired") {
           await c.query("UPDATE milestones SET fire_signature = $3, reserve_released = $4, dev_tokens_released = $5, updated_at = now() WHERE mint = $1 AND idx = $2", [mint, d.index, e.signature, d.reserveReleased, d.devTokensReleased]);
+        } else if (e.eventName === "StalledRewardsReleased") {
+          // S5: the whole holder bucket went to buy and burn, so nothing any
+          // wallet was still owed from earlier rounds exists any more. Zeroed
+          // HERE, in the transaction that stores the event, so no round can be
+          // planned from accruals that outlived the money. A round that was
+          // staged and not confirmed yet is zeroed too. The event row is the
+          // record of the signature: `pendingResets` reads it back.
+          await c.query("UPDATE reward_accruals SET lamports = 0, staged_lamports = CASE WHEN staged_epoch_id IS NULL THEN NULL ELSE 0 END, updated_at = now() WHERE mint = $1", [mint]);
+          await c.query("DELETE FROM reward_accruals WHERE mint = $1 AND lamports = 0 AND staged_epoch_id IS NULL", [mint]);
+        } else if (e.eventName === "HeldShareRegistered") {
+          // the claim key is not stored anywhere: only the account that holds the share
+          await c.query(
+            `INSERT INTO held_shares (mint, idx, address, status, deadline, register_signature) VALUES ($1,$2,$3,'open',to_timestamp($4),$5)
+             ON CONFLICT (mint, idx) DO UPDATE SET register_signature = COALESCE(held_shares.register_signature, EXCLUDED.register_signature), updated_at = now()`,
+            [mint, d.slot, d.heldShare, d.deadlineTs, e.signature],
+          );
+        } else if (e.eventName === "HeldShareClaimed") {
+          await c.query("UPDATE held_shares SET status = 'claimed', wallet = $3, claimed_at = COALESCE($4, claimed_at, now()), claim_signature = $5, updated_at = now() WHERE mint = $1 AND idx = $2", [mint, d.slot, d.wallet, ts(e.blockTime), e.signature]);
+        } else if (e.eventName === "HeldShareExpired") {
+          await c.query("UPDATE held_shares SET status = 'expired', expired_at = COALESCE($3, expired_at, now()), moved_amount = $4, expire_signature = $5, updated_at = now() WHERE mint = $1 AND idx = $2", [mint, d.slot, ts(e.blockTime), d.moved, e.signature]);
         }
       }
       await c.query("UPDATE coins SET last_indexed_signature = $2, last_indexed_slot = $3, updated_at = now() WHERE mint = $1", [mint, cursor.signature, cursor.slot]);
@@ -407,9 +511,9 @@ export class PgRepo implements Repo {
       // a previous attempt for this id that never landed makes room for this one
       await c.query("DELETE FROM reward_epochs WHERE mint = $1 AND asset = $2 AND epoch_id = $3 AND status = 'abandoned'", [e.mint, e.asset, id]);
       await c.query(
-        `INSERT INTO reward_epochs (mint, asset, epoch_id, epoch_address, merkle_root, total_lamports, num_leaves, claim_window_secs, snapshot_slot, status, commitment, weighting, min_leaf_amount, milestone_idx)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12,$13)`,
-        [e.mint, e.asset, id, e.epochAddress, e.merkleRoot, s(e.totalAmount), e.numLeaves, e.claimWindowSecs, e.snapshotSlot, e.commitment, e.weighting, sn(e.minLeafAmount), e.milestoneIdx],
+        `INSERT INTO reward_epochs (mint, asset, epoch_id, epoch_address, merkle_root, total_lamports, num_leaves, claim_window_secs, snapshot_slot, status, commitment, weighting, min_leaf_amount, milestone_idx, reset_signature)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12,$13,$14)`,
+        [e.mint, e.asset, id, e.epochAddress, e.merkleRoot, s(e.totalAmount), e.numLeaves, e.claimWindowSecs, e.snapshotSlot, e.commitment, e.weighting, sn(e.minLeafAmount), e.milestoneIdx, e.resetSignature ?? null],
       );
       for (let i = 0; i < claims.length; i += 2000) {
         const chunk = claims.slice(i, i + 2000).map((x) => ({ leaf_index: x.leafIndex, holder: x.holder, amount: s(x.amount), proof: x.proof, weight: sn(x.weight), avg: sn(x.avgBalance), floor: sn(x.floorBalance) }));
@@ -626,6 +730,92 @@ export class PgRepo implements Repo {
     return this.listUpstream();
   }
 
+  async heartbeat(task: string, keeper: string, phase: HeartbeatPhase, error: string | null = null): Promise<void> {
+    // one statement whatever the phase: a column this phase does not speak about keeps its value
+    await this.pool.query(
+      `INSERT INTO keeper_heartbeat (task, keeper, last_started_at, last_ok_at, last_error_at, last_error)
+       VALUES ($1, $2, CASE WHEN $3::text = 'start' THEN now() END, CASE WHEN $3::text = 'ok' THEN now() END, CASE WHEN $3::text = 'error' THEN now() END, CASE WHEN $3::text = 'error' THEN $4::text END)
+       ON CONFLICT (task) DO UPDATE SET keeper = EXCLUDED.keeper,
+         last_started_at = COALESCE(EXCLUDED.last_started_at, keeper_heartbeat.last_started_at),
+         last_ok_at      = COALESCE(EXCLUDED.last_ok_at, keeper_heartbeat.last_ok_at),
+         last_error_at   = COALESCE(EXCLUDED.last_error_at, keeper_heartbeat.last_error_at),
+         last_error      = COALESCE(EXCLUDED.last_error, keeper_heartbeat.last_error)`,
+      [task, keeper, phase, error === null ? null : error.slice(0, 500)],
+    );
+  }
+
+  async savePlatformState(p: PlatformRow): Promise<number> {
+    return this.tx(async (c) => {
+      const old = (await c.query("SELECT admin, pending_admin, guardian, rewards_authority, pending_rewards_authority, treasury, upgrade_authority, upgrade_authority_known, program_last_deployed_slot::text AS program_last_deployed_slot FROM platform_state WHERE program_id = $1 FOR UPDATE", [p.programId])).rows[0];
+      // an upgrade record that could not be read this pass says nothing: keep what was stored
+      const upgrade = p.upgradeAuthorityKnown || !old ? { authority: p.upgradeAuthority, known: p.upgradeAuthorityKnown, slot: sn(p.programLastDeployedSlot) } : { authority: old.upgrade_authority as string | null, known: !!old.upgrade_authority_known, slot: old.program_last_deployed_slot as string | null };
+      let changes = 0;
+      if (old) {
+        const before = platformKeys({ admin: old.admin, pendingAdmin: old.pending_admin, guardian: old.guardian, rewardsAuthority: old.rewards_authority, pendingRewardsAuthority: old.pending_rewards_authority, treasury: old.treasury, upgradeAuthority: old.upgrade_authority });
+        // a first reading of the upgrade key (nothing known before) is not a change either
+        for (const ch of platformKeyChanges(before, platformKeys(p), p.upgradeAuthorityKnown && !!old.upgrade_authority_known)) {
+          await c.query("INSERT INTO platform_key_changes (program_id, role, old_address, new_address, seen_slot) VALUES ($1,$2,$3,$4,$5)", [p.programId, ch.role, ch.oldAddress, ch.newAddress, p.readSlot]);
+          changes++;
+        }
+      }
+      await c.query(
+        `INSERT INTO platform_state (program_id, admin, pending_admin, guardian, rewards_authority, pending_rewards_authority, rewards_authority_effective_at, treasury, platform_fee_bps, min_claim_window_secs,
+           allowed_quote_kinds, upgrade_authority, upgrade_authority_known, program_last_deployed_slot, key_kinds, read_slot)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         ON CONFLICT (program_id) DO UPDATE SET admin = EXCLUDED.admin, pending_admin = EXCLUDED.pending_admin, guardian = EXCLUDED.guardian, rewards_authority = EXCLUDED.rewards_authority,
+           pending_rewards_authority = EXCLUDED.pending_rewards_authority, rewards_authority_effective_at = EXCLUDED.rewards_authority_effective_at, treasury = EXCLUDED.treasury,
+           platform_fee_bps = EXCLUDED.platform_fee_bps, min_claim_window_secs = EXCLUDED.min_claim_window_secs, allowed_quote_kinds = EXCLUDED.allowed_quote_kinds,
+           upgrade_authority = EXCLUDED.upgrade_authority, upgrade_authority_known = EXCLUDED.upgrade_authority_known, program_last_deployed_slot = EXCLUDED.program_last_deployed_slot,
+           key_kinds = EXCLUDED.key_kinds, read_slot = EXCLUDED.read_slot, updated_at = now()`,
+        [p.programId, p.admin, p.pendingAdmin, p.guardian, p.rewardsAuthority, p.pendingRewardsAuthority, ts(p.rewardsAuthorityEffectiveAt), p.treasury, p.platformFeeBps, s(p.minClaimWindowSecs),
+          p.allowedQuoteKinds, upgrade.authority, upgrade.known, upgrade.slot, JSON.stringify(p.keyKinds), p.readSlot],
+      );
+      return changes;
+    });
+  }
+
+  async upsertHeldShares(mint: string, rows: readonly HeldShareRow[]): Promise<void> {
+    for (const r of rows) {
+      // 'open' never overwrites 'claimed' or 'expired': an event may have been indexed before this read
+      await this.pool.query(
+        `INSERT INTO held_shares (mint, idx, address, status, deadline, wallet, claimed_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (mint, idx) DO UPDATE SET address = EXCLUDED.address, deadline = EXCLUDED.deadline,
+           status = CASE WHEN EXCLUDED.status = 'open' THEN held_shares.status ELSE EXCLUDED.status END,
+           wallet = COALESCE(EXCLUDED.wallet, held_shares.wallet), claimed_at = COALESCE(held_shares.claimed_at, EXCLUDED.claimed_at), updated_at = now()
+         WHERE held_shares.address IS DISTINCT FROM EXCLUDED.address OR held_shares.deadline IS DISTINCT FROM EXCLUDED.deadline
+            OR (EXCLUDED.status <> 'open' AND held_shares.status IS DISTINCT FROM EXCLUDED.status) OR (EXCLUDED.wallet IS NOT NULL AND held_shares.wallet IS DISTINCT FROM EXCLUDED.wallet)`,
+        [mint, r.idx, r.address, r.status, ts(r.deadline), r.wallet, ts(r.claimedAt)],
+      );
+    }
+  }
+
+  async setCreatedSlot(mint: string, slot: bigint, source: "curve" | "create_tx"): Promise<void> {
+    await this.pool.query("UPDATE coins SET created_slot = $2, created_slot_source = $3, updated_at = now() WHERE mint = $1 AND created_slot IS NULL", [mint, s(slot), source]);
+  }
+
+  async pendingResets(mint: string): Promise<string[]> {
+    // every release newer than the newest one a fee round (pending, posted, expired or cancelled) already names
+    const r = await this.pool.query(
+      `SELECT e.signature FROM vault_events e
+       WHERE e.mint = $1 AND e.event_name = 'StalledRewardsReleased'
+         AND e.slot > COALESCE((SELECT max(x.slot) FROM vault_events x JOIN reward_epochs r ON r.mint = x.mint AND r.reset_signature = x.signature
+                                WHERE x.mint = $1 AND x.event_name = 'StalledRewardsReleased' AND r.asset = 0 AND r.status <> 'abandoned'), -1)
+       ORDER BY e.slot, e.event_index`,
+      [mint],
+    );
+    return r.rows.map((x) => x.signature as string);
+  }
+
+  async listEpochFiles(mint: string): Promise<{ asset: EpochAsset; epochId: bigint; commitment: string }[]> {
+    const r = await this.pool.query("SELECT asset, epoch_id::text AS epoch_id, commitment FROM epoch_files WHERE mint = $1 ORDER BY asset, epoch_id", [mint]);
+    return r.rows.map((x) => ({ asset: x.asset as EpochAsset, epochId: BigInt(x.epoch_id), commitment: x.commitment }));
+  }
+
+  async getEarlyFile(mint: string): Promise<{ commitment: string; body: string } | null> {
+    const r = await this.pool.query("SELECT commitment, body FROM early_files WHERE mint = $1", [mint]);
+    return r.rows[0] ? { commitment: r.rows[0].commitment, body: r.rows[0].body } : null;
+  }
+
   async recordRun(r: RunRecord): Promise<void> {
     await this.pool.query("INSERT INTO keeper_runs (task, mint, status, signature, detail, error, started_at) VALUES ($1,$2,$3,$4,$5,$6,$7)", [r.task, r.mint ?? null, r.status, r.signature ?? null, JSON.stringify(jsonSafe(r.detail ?? {})), r.error ?? null, r.startedAt]);
   }
@@ -668,6 +858,13 @@ export class DryRepo implements Repo {
   listUpstream = async () => (this.inner ? this.inner.listUpstream() : []);
   saveUpstream = async () => {};
   ackUpstream = async () => (this.inner ? this.inner.listUpstream() : []);
+  heartbeat = async () => {};
+  savePlatformState = async () => 0;
+  upsertHeldShares = async () => {};
+  setCreatedSlot = async () => {};
+  pendingResets = async (mint: string) => (this.inner ? this.inner.pendingResets(mint) : []);
+  listEpochFiles = async (mint: string) => (this.inner ? this.inner.listEpochFiles(mint) : []);
+  getEarlyFile = async (mint: string) => (this.inner ? this.inner.getEarlyFile(mint) : null);
   recordRun = async () => {};
   close = async () => {
     await this.inner?.close();

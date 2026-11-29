@@ -1,12 +1,21 @@
 // Holder rewards off chain: how one epoch is cut (fee epochs and dev-token
 // epochs), F2's loyalty weights, the sampling schedule, and the published
 // files from which anyone can recompute an epoch's merkle root.
-// Pure: no network, no database. Used by the keeper and by verifiers.
+// Pure: no database, and no network except one optional read in
+// `verifyEpochFile` (a `resets` marker is confirmed on the caller's own
+// connection). Used by the keeper and by verifiers.
+//
+// The epoch-file types live in `epoch-file.ts` (one settled shape for the
+// planner, the verifier and the keeper). `early.ts` and this file import each
+// other; neither uses the other while loading.
 import { hmac } from "@noble/hashes/hmac";
 import { sha256 } from "@noble/hashes/sha256";
 import { keccak_256 } from "@noble/hashes/sha3";
-import { PublicKey } from "@solana/web3.js";
-import { DEV_MIN_LEAF_DIVISOR, MAX_DEV_LEAVES, MAX_EPOCH_BUCKET_BPS, MAX_REWARD_LEAVES, SAMPLES_PER_PERIOD } from "./constants.js";
+import { type Connection, PublicKey } from "@solana/web3.js";
+import { DEV_MIN_LEAF_DIVISOR, MAX_DEV_LEAVES, MAX_EPOCH_BUCKET_BPS, MAX_REWARD_LEAVES, MAX_SNIPER_WINDOW_SLOTS, SAMPLES_PER_PERIOD } from "./constants.js";
+import { computeEarlyWeights, type CountedBuys } from "./early.js";
+import { epochFileVersion, type EpochFile, type EpochFileEarly, type EpochFileSample } from "./epoch-file.js";
+import { parseVaultEvents } from "./events.js";
 import { buildRewardTree, fromHex, nodeHash, toHex } from "./merkle.js";
 
 const enc = new TextEncoder();
@@ -291,76 +300,80 @@ export function canonicalJson(value: unknown): string {
 }
 export const epochFileCommitment = (text: string): Uint8Array => keccak_256(enc.encode(text));
 
-export interface EpochFileSample {
-  /** "p<period>-<i>" for a scheduled sample, "cut-<epoch id>" for the single snapshot of a one-snapshot epoch. */
-  id: string;
-  slot: string;
-  /** Slot the schedule asked for; equal to `slot` for a cut snapshot. */
-  targetSlot: string;
-  late: boolean;
-  wallets: number;
-  /** Hex sample root (see `sampleFileRoot`). */
-  root: string;
-  /** Where the keeper serves the 40-byte-record file. */
-  path: string;
-}
-export interface EpochFilePeriod {
-  index: string;
-  status: "revealed" | "abandoned" | "open";
-  /** Hex; null unless revealed. */
-  seed: string | null;
-  commitment: string;
-  startSlot: string;
-  periodSlots: string;
-}
-export interface EpochFile {
-  version: 1;
-  programId: string;
-  mint: string;
-  vault: string;
-  /** The epoch account's address (part of every leaf hash). */
-  epoch: string;
-  epochId: string;
-  /** 0 fee epoch (quote token), 1 dev-token epoch (the coin). */
-  asset: 0 | 1;
-  quoteMint: string;
-  loyaltyMode: number;
-  loyaltyBoostBps: number;
-  loyaltyLookbackSecs: string;
-  minEligibleBalance: string;
-  /** Fee epoch: the holder bucket when the epoch was cut. Dev epoch: the tranche handed out. */
-  bucket: string;
-  minLeaf: string;
-  /** Dev epochs: the fired milestone and the slot its confirmation window opened at (samples after it never count). */
-  milestoneIndex: number | null;
-  windowStartSlot: string | null;
-  periods: EpochFilePeriod[];
-  excludedOwners: string[];
-  excludedTokenAccounts: string[];
-  samples: EpochFileSample[];
-  /** Sample ids averaged for `avg`. */
-  window: string[];
-  /** Sample ids `floor` is the minimum over (always contains the window). */
-  lookback: string[];
-  /** Fee epochs: what each wallet was owed from earlier epochs before this cut. */
-  accrualsBefore: Record<string, string>;
-  /** One line per wallet with a non-zero weight. */
-  weights: { wallet: string; avg: string; floor: string; weight: string }[];
-  leaves: { index: number; holder: string; amount: string }[];
-  merkleRoot: string;
-}
-
 export interface VerifyEpochFileOptions {
   /** Returns the bytes of a sample file (fetch `sample.path` from the keeper, or read your own copy). */
   fetchSample: (sample: EpochFileSample) => Promise<Uint8Array>;
-  /** The epoch account's `commitment` and `merkleRoot`, to tie the file to the chain. */
-  onChain?: { commitment: Uint8Array; merkleRoot: Uint8Array };
+  /**
+   * The epoch account's `commitment` and `merkleRoot`, to tie the file to the
+   * chain. `sniperWindowSlots` is the vault's own field: with it a file that
+   * leaves the early rule out of a coin that has one (or brings one to a coin
+   * that has none, or names another window) is refused.
+   */
+  onChain?: { commitment: Uint8Array; merkleRoot: Uint8Array; sniperWindowSlots?: number };
+  /**
+   * Needed for a file that carries a `resets` marker: the marker is accepted
+   * only when this connection confirms that its signature holds a
+   * `StalledRewardsReleased` event for the file's mint. Without a connection
+   * such a file is refused, never taken on trust.
+   */
+  connection?: Pick<Connection, "getTransaction">;
+  /** The program the caller trusts. A file naming another one is refused (a `resets` marker is looked up under the file's program). */
+  programId?: PublicKey;
+  /**
+   * Each wallet's own buys and sells after the coin's window, up to the
+   * file's `early.lastSlot` (your own read of the trades, or
+   * `fetchCountedBuys` per wallet). With it every `countable` is recomputed
+   * exactly and a wallet left out or let in wrongly is found. Without it the
+   * file is checked against itself: `countable` can then only be shown to be
+   * no more than the sampled average.
+   */
+  countedBuys?: ReadonlyMap<string, CountedBuys>;
 }
+
+const isCount = (v: unknown): v is string => typeof v === "string" && /^(0|[1-9]\d{0,38})$/.test(v);
+
+/** Problems with a version 2 file's `early` block, checked against the file's own samples. */
+function earlyBlockProblems(e: EpochFileEarly, newestSampleSlot: bigint | null): string[] {
+  const out: string[] = [];
+  if (!Number.isInteger(e.windowSlots) || e.windowSlots < 1 || e.windowSlots > MAX_SNIPER_WINDOW_SLOTS) out.push(`the early window is not 1 to ${MAX_SNIPER_WINDOW_SLOTS} slots`);
+  if (e.createdSlotSource !== "curve" && e.createdSlotSource !== "create-transaction") out.push("the early rule names no source for the creation slot");
+  if (!isCount(e.createdSlot) || !isCount(e.lastSlot) || !isCount(e.tradesThroughSlot)) return [...out, "the early rule's slots are not numbers"];
+  if (BigInt(e.createdSlot) <= 0n) out.push("the early rule has no creation slot");
+  if (BigInt(e.tradesThroughSlot) < BigInt(e.lastSlot)) out.push("the trade history stops before the round's last slot: buys after it were not counted");
+  if (newestSampleSlot !== null && BigInt(e.lastSlot) < newestSampleSlot) out.push("the early rule stops before the round's newest sample");
+  return out;
+}
+
+/** True when `signature` succeeded and carries a `StalledRewardsReleased` of `programId` for `mint`. */
+async function stallReleaseConfirmed(connection: Pick<Connection, "getTransaction">, programId: PublicKey, mint: string, signature: string): Promise<boolean> {
+  let tx;
+  try {
+    tx = await connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+  } catch {
+    return false;
+  }
+  if (!tx || !tx.meta || tx.meta.err) return false;
+  // Anchor's parser follows the invoke stack in the logs, so only data the program itself logged decodes: a line
+  // another program printed in the same transaction is not an event of ours.
+  return parseVaultEvents(programId, tx.meta.logMessages ?? []).some((e) => e.name === "StalledRewardsReleased" && e.data.mint instanceof PublicKey && e.data.mint.toBase58() === mint);
+}
+
 /**
  * Recomputes an epoch from its published file: sample roots, seeds against
  * their commitments, scheduled slots, weights, shares, leaves and the merkle
  * root. Returns every mismatch found; an empty list means the file is
  * consistent with itself (and with the chain when `onChain` is given).
+ *
+ * Version 1 files verify as they always did. Version 2 adds two things:
+ *  - `early`: the coin has the early rule. Every weight line carries
+ *    `countable`, the part of the sampled average that counts, and the weight
+ *    is taken from it: weight = countable x 10000 + min(floor as sampled,
+ *    countable) x boost. Pass `countedBuys` to recompute `countable` itself.
+ *  - `resets`: a stall release emptied the bucket since the last round, so
+ *    the round starts from no accruals. Accepted only when `connection`
+ *    confirms the release on chain.
+ * A version this build does not know is refused, not guessed at.
+ *
  * It cannot check that a sample's balances are what the chain held at that
  * slot: that needs an archive node.
  */
@@ -372,11 +385,30 @@ export async function verifyEpochFile(text: string, opts: VerifyEpochFileOptions
   } catch {
     return { ok: false, problems: ["the file is not JSON"] };
   }
+  const version = epochFileVersion(f);
+  if (version === null) return { ok: false, problems: ["the file is a version this build does not know"] };
   if (canonicalJson(f) !== text) problems.push("the file is not in canonical form");
   if (opts.onChain) {
     if (toHex(opts.onChain.commitment) !== toHex(epochFileCommitment(text))) problems.push("the on-chain commitment is not the hash of this file");
     if (toHex(opts.onChain.merkleRoot) !== f.merkleRoot) problems.push("the on-chain merkle root is not the file's root");
   }
+  if (opts.programId && opts.programId.toBase58() !== f.programId) problems.push("the file is for another program");
+  const early = version === 2 && f.early ? f.early : null;
+  const resets = version === 2 && f.resets ? f.resets : [];
+  if (version === 1 && (f.early !== undefined || f.resets !== undefined || f.weights.some((w) => w.countable !== undefined))) problems.push("a version 1 file carries version 2 fields");
+  if (opts.onChain?.sniperWindowSlots !== undefined) {
+    const want = opts.onChain.sniperWindowSlots;
+    if (want > 0 && !early) problems.push("the coin has an early rule and the file does not apply it");
+    else if (want === 0 && early) problems.push("the file applies an early rule the coin does not have");
+    else if (early && early.windowSlots !== want) problems.push("the file's early window is not the vault's");
+  }
+  if (!Array.isArray(resets)) return { ok: false, problems: [...problems, "the reset marker is not a list"] };
+  for (const r of resets) {
+    if (!r || r.kind !== "stall_release" || typeof r.signature !== "string" || r.signature.length === 0) problems.push("the file carries a reset marker of a kind this build does not know");
+    else if (!opts.connection) problems.push(`reset ${r.signature}: no connection was given, so the stall release cannot be confirmed`);
+    else if (!(await stallReleaseConfirmed(opts.connection, new PublicKey(f.programId), f.mint, r.signature))) problems.push(`reset ${r.signature}: the chain holds no stall release of this coin under that signature`);
+  }
+  if (resets.length > 0 && f.asset === 0 && Object.keys(f.accrualsBefore).length > 0) problems.push("a round that follows a stall release starts from no accruals");
   const vault = new PublicKey(f.vault);
   for (const p of f.periods) {
     if (p.status !== "revealed") continue;
@@ -408,14 +440,52 @@ export async function verifyEpochFile(text: string, opts: VerifyEpochFileOptions
   const lookback = pick(f.lookback);
   if (window.length !== f.window.length || lookback.length !== f.lookback.length || window.length === 0) return { ok: false, problems: [...problems, "the window or the lookback names a sample the file does not list"] };
   if (f.window.some((id) => !f.lookback.includes(id))) problems.push("the lookback does not contain the window");
-  const weights = computeLoyaltyWeights(window, lookback, f.loyaltyMode === 1 ? f.loyaltyBoostBps : 0);
+  const boost = f.loyaltyMode === 1 ? f.loyaltyBoostBps : 0;
+  const sampled = computeLoyaltyWeights(window, lookback, boost);
   const listed = new Map(f.weights.map((w) => [w.wallet, w]));
-  if (listed.size !== weights.size) problems.push(`${weights.size} wallets have a weight, the file lists ${listed.size}`);
-  for (const [w, x] of weights) {
-    const l = listed.get(w);
-    if (!l || l.avg !== x.avg.toString() || l.floor !== x.floor.toString() || l.weight !== x.weight.toString()) problems.push(`weight of ${w} differs`);
+  if (listed.size !== f.weights.length) problems.push("a wallet has more than one weight line");
+  let plain: Map<string, bigint>;
+  if (!early) {
+    if (listed.size !== sampled.size) problems.push(`${sampled.size} wallets have a weight, the file lists ${listed.size}`);
+    for (const [w, x] of sampled) {
+      const l = listed.get(w);
+      if (!l || l.avg !== x.avg.toString() || l.floor !== x.floor.toString() || l.weight !== x.weight.toString()) problems.push(`weight of ${w} differs`);
+      else if (version === 2 && l.countable !== undefined && l.countable !== l.avg) problems.push(`weight of ${w}: a countable part on a coin with no early rule`);
+    }
+    plain = new Map([...sampled].map(([w, x]) => [w, x.weight]));
+  } else {
+    const usedIds = new Set([...f.window, ...f.lookback]);
+    const newest = f.samples.filter((s) => usedIds.has(s.id)).reduce<bigint | null>((n, s) => (n === null || BigInt(s.slot) > n ? BigInt(s.slot) : n), null);
+    problems.push(...earlyBlockProblems(early, newest));
+    plain = new Map();
+    // what the file says, checked against the samples: the average as sampled, then the weight from the countable part
+    for (const [w, l] of listed) {
+      const x = sampled.get(w);
+      if (!x) {
+        problems.push(`weight of ${w} differs: the wallet is in no sample of the window`);
+        continue;
+      }
+      if (!isCount(l.countable) || BigInt(l.countable) === 0n) {
+        problems.push(`weight of ${w}: no countable part on a coin with the early rule`);
+        continue;
+      }
+      const countable = BigInt(l.countable);
+      const floor = x.floor < countable ? x.floor : countable;
+      const weight = countable * 10_000n + floor * BigInt(boost);
+      if (countable > x.avg) problems.push(`weight of ${w}: more coins count than the wallet held`);
+      if (l.avg !== x.avg.toString() || l.floor !== floor.toString() || l.weight !== weight.toString()) problems.push(`weight of ${w} differs`);
+      plain.set(w, weight);
+    }
+    if (opts.countedBuys) {
+      const exact = computeEarlyWeights(window, lookback, boost, opts.countedBuys);
+      for (const [w, x] of exact) {
+        const l = listed.get(w);
+        if (!l) problems.push(`${w} bought after the window and has no weight line`);
+        else if (l.countable !== x.countable.toString()) problems.push(`weight of ${w}: ${x.countable} coins count by its trades, the file says ${l.countable}`);
+      }
+      for (const w of listed.keys()) if (!exact.has(w)) problems.push(`weight of ${w}: by its trades none of its coins count`);
+    }
   }
-  const plain = new Map([...weights].map(([w, x]) => [w, x.weight]));
   let leaves: PlannedLeaf[];
   if (f.asset === 1) leaves = planDevShares(BigInt(f.bucket), plain).leaves;
   else leaves = planEpoch({ bucket: BigInt(f.bucket), balances: plain, accruals: new Map(Object.entries(f.accrualsBefore).map(([w, a]) => [w, BigInt(a)])), minLeaf: BigInt(f.minLeaf) }).leaves;

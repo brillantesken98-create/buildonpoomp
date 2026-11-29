@@ -11,6 +11,7 @@ import { Tag } from "@/components/ui/Tag";
 import { CheckIcon, LockIcon, PlusIcon } from "@/components/ui/icons";
 import { HelpDot } from "@/components/ui/HelpDot";
 import { WalletControl } from "@/components/wallet/WalletControl";
+import { CLAIM_BOX, EARLY, GRAD, HELD, HOLD, STALL } from "@/lib/copy/form";
 import { LINKS } from "@/lib/copy/links";
 import { launchLink } from "@/lib/launch-link";
 import {
@@ -18,13 +19,14 @@ import {
   lockSchedule, megabytes, parseAmount, parseDays, percent, solAmount, solExact, toInput, unlockDates,
   type Errors, type FieldKey, type FormValues, type Quote, type Stage,
 } from "@/lib/launch";
-import { EXTRA_LIMITS, PAIR_DECIMALS, PAIR_UNIT, SAY, devHolderBps, extrasOn, holderPart, mergeMilestones, reserveShown, splitsSent, type LaunchFacts } from "@/lib/launch-extras";
+import { EXTRA_LIMITS, PAIR_DECIMALS, PAIR_UNIT, SAY, devHolderBps, extrasOn, heldRows, holderPart, mergeMilestones, moreOn, reserveShown, splitsSent, type LaunchFacts } from "@/lib/launch-extras";
 import { isBusy, submitAction, type Status } from "@/lib/launch-status";
 import { unitsExact } from "@/lib/sol";
 import { readingShort, type FirstBlockView } from "@/lib/block0";
 import { short } from "@/lib/platform-shared";
 import { CoinPreview } from "./art";
 import { EXTRAS_TEXT, FIRST_BLOCK, PRETEND_WALLET } from "./copy";
+import { FinePrintGroup } from "./FinePrintGroup";
 import s from "./launch.module.css";
 
 const STAGE_TEXT: Record<Stage, string> = {
@@ -141,6 +143,7 @@ function QuoteBlock({ quote }: { quote: Quote }) {
             <p>Two transactions, because this launch does not fit in one. Your wallet and the coin&apos;s key sign both before either is sent. The coin does not exist until the second one lands, and that one {quote.binding === "dev-buy" ? "creates the coin, makes the dev buy and binds the vault" : "creates the coin and binds the vault"} all at once or not at all, so nobody can buy in between. If the first lands and the second does not, no coin exists: you can send the second one again from this page, or close the vault and take back everything the launch put in it{quote.devBuy ? `, the ${amount(quote.devBuy.units)} ${quote.unit} included` : ""}.</p>
           )}
           <Receipt rows={[["The coin's address will be", quote.mint]]} />
+          {quote.held.length ? <p>{CLAIM_BOX.pending(quote.held.length)}</p> : null}
           <p>The key for that address was made in this browser a moment ago. It signs {quote.transactions.length > 1 ? "both transactions of the launch" : "the launch once"} and is then thrown away.</p>
         </>
       ) : null}
@@ -208,7 +211,9 @@ function devBuyFacts(values: FormValues, today: string, launcher: string | null)
   const cliff = parseDays(values.cliffDays);
   const vest = parseDays(values.vestDays);
   const payout = values.payoutWallet.trim();
-  return { amount: parseAmount(values.devSol), cliff, vest, dates: unlockDates(today, cliff, vest), payout, elsewhere: Boolean(launcher && payout && payout !== launcher) };
+  // With the clock starting at graduation there is no date to print: both day counts run from a day nobody knows yet.
+  const fromGrad = toInput(values).extras.vestFromGraduation;
+  return { amount: parseAmount(values.devSol), cliff, vest, dates: fromGrad ? null : unlockDates(today, cliff, vest), payout, elsewhere: Boolean(launcher && payout && payout !== launcher) };
 }
 
 /**
@@ -237,10 +242,12 @@ type ResultProps = {
   status: Status; errors: Errors; onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void;
   /** The form as it was launched: after a confirmed launch the box offers a link to the same rules. */
   values?: FormValues;
+  /** How many claim links this launch had. They are shown once, in their own box, and the receipt says they are gone. */
+  heldShown?: number;
 };
 
 /** What the launch button's last press came to. Never a success the network did not confirm. */
-export function Result({ status, errors, onFix, onRetry, onRefund, values }: ResultProps) {
+export function Result({ status, errors, onFix, onRetry, onRefund, values, heldShown = 0 }: ResultProps) {
   if (status.kind === "invalid") {
     const failing = FIELD_ORDER.filter((key) => errors[key]);
     if (failing.length === 0) return <p className={s.result} data-tone="positive">All fixed. Press the button again.</p>;
@@ -306,10 +313,14 @@ export function Result({ status, errors, onFix, onRetry, onRefund, values }: Res
           ...(done ? [[done.what === "retry" ? "Signature" : "Closing signature", done.signature] as [string, string]] : []),
         ]} />
         {done ? (
-          <p>{done.what === "retry" ? "The network confirmed it. The coin page fills in once our keeper has read the vault." : "The network confirmed it. What the launch put in the vault is back in your wallet. The network fees are not."}</p>
+          <>
+            <p>{done.what === "retry" ? "The network confirmed it. The coin page fills in once our keeper has read the vault." : "The network confirmed it. What the launch put in the vault is back in your wallet. The network fees are not."}</p>
+            {done.what === "retry" && heldShown > 0 ? <p>{CLAIM_BOX.shown(heldShown)}</p> : null}
+          </>
         ) : status.restored ? (
           <>
             <p>{status.reason}</p>
+            <p>{CLAIM_BOX.lost}</p>
             <p>The coin&apos;s key lived only in the page that started that launch, and that page is gone, so the launch cannot be finished. Only this wallet can move what the vault holds. Closing the vault returns everything the launch put in it. The network fees already paid do not come back.</p>
             <p className={s.resultActions}>
               <button type="button" className={`link ${s.act}`} onClick={onRefund} aria-disabled={status.working ? true : undefined}>{status.working === "refund" ? "Closing, check your wallet" : "Close the vault and take it all back"}</button>
@@ -342,6 +353,7 @@ export function Result({ status, errors, onFix, onRetry, onRefund, values }: Res
         <p className={s.resultTitle}>Launched. The coin and its vault exist now, on {CLUSTER_NAME}.</p>
         <Receipt rows={[["Mint", status.mint], ["Signature", status.signature], ...(status.vaultSignature ? [["Vault signature", status.vaultSignature] as [string, string]] : [])]} />
         <p>The network confirmed it. The coin page fills in once our keeper has read the vault, usually inside a minute.</p>
+        {heldShown > 0 ? <p>{CLAIM_BOX.shown(heldShown)}</p> : null}
         <p className={s.resultActions}>
           <Link className={`link ${s.act}`} href={`/coins/${status.mint}`}>Open the coin page</Link>
           {PUMP_SITE_HAS_COIN ? <a className={`link ${s.act}`} href={pumpCoinUrl(status.mint)} target="_blank" rel="noopener noreferrer">See it on pump.fun<span className="sr-only"> (opens in a new tab)</span></a> : null}
@@ -366,6 +378,8 @@ type Props = {
   facts: LaunchFacts | null;
   /** True when a launch link filled in the form: the review says so in its first row. */
   fromLink?: boolean;
+  /** How many claim links the confirmed launch had (they are shown once, outside this dialog). */
+  heldShown?: number;
   onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void; onClose: () => void;
   /** Closes the review from its own "done" button. */
   onDone: () => void;
@@ -378,7 +392,7 @@ type Props = {
  * pump.fun's fixed values) sit in groups: folded in the preview, where nothing is signed, and open whenever a
  * wallet can sign.
  */
-export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, facts, fromLink = false, onFix, onRetry, onRefund, onClose, onDone }: Props) {
+export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, facts, fromLink = false, heldShown = 0, onFix, onRetry, onRefund, onClose, onDone }: Props) {
   const name = values.name.trim();
   const symbol = values.symbol.trim();
   const wallet = values.payoutWallet.trim();
@@ -397,7 +411,10 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
   const x = toInput(values).extras;
   const unit = PAIR_UNIT[x.pair];
   const decimals = PAIR_DECIMALS[x.pair];
-  const anyExtras = extrasOn(values).length > 0;
+  const anyExtras = extrasOn(values).length + moreOn(values).length > 0;
+  // F6: the lock clock from graduation. F7: the team shares held for a claim link, and the day their link stops working.
+  const fromGrad = Boolean(dev) && x.vestFromGraduation;
+  const held = heldRows(x);
   const [curve, after] = splitsSent(values);
   const quoted = status.kind === "quoted" ? status.quote : null;
   // The vault's one milestone table, both lists merged by reading (decimals 0: the readings stay in whole units here).
@@ -418,7 +435,9 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
   // The share set aside comes out of buyback and burn in both splits: the bar and every figure show what the vault will hold.
   const reserveBps = reserveShown(x, split);
   const threeOf = (of: typeof split) => `${percent(of.buybackBurnBps - reserveBps)}${reserveBps ? ` + ${percent(reserveBps)} set aside` : ""} / ${percent(of.holderRewardsBps)} / ${percent(of.creatorPayoutBps)}`;
-  const inTeam = Boolean(x.team?.some((t) => t.wallet === wallet));
+  const inTeam = Boolean(x.team?.some((t) => !t.held && t.wallet === wallet));
+  // A held share's deadline is fixed when the launch is priced. Before that, the review shows the day it would be if priced today.
+  const claimBy = x.claimDays === null ? null : quoted?.held[0] ? day(quoted.held[0].deadlineTs * 1000) : day(Date.parse(today) + x.claimDays * 86_400_000);
   // The preview's result takes the list's place. "the list" brings the list back without losing the result.
   const [listAgain, setListAgain] = useState(false);
   const checked = status.kind === "preview" && !listAgain;
@@ -501,7 +520,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
               {fromLink ? <Row label={LINKS.reviewLabel}>{LINKS.reviewValue}</Row> : null}
               {x.gradSplit ? (
                 // Two splits: the bricks above are the first column, and the second sits beside it in numbers.
-                <Row label="Split" wide sub={`${values.locked ? SAY.splitLocked : SAY.splitOpen}${values.locked ? "" : " With the lock off, the vault makes smaller buybacks."}`}>
+                <Row label="Split" wide sub={`${values.locked ? SAY.splitLocked : SAY.splitOpen}${values.locked ? (x.trial ? ` ${HOLD.lockedExcept}` : "") : " With the lock off, the vault makes smaller buybacks."}`}>
                   {values.locked ? <Tag tone="green" icon={<LockIcon />}>Locked</Tag> : <Tag tone="butter">Not locked</Tag>}
                   <span className={s.twoSplits}>
                     <span><span className={s.sub}>{EXTRAS_TEXT.gradCurve}</span>{threeOf(curve)}</span>
@@ -509,7 +528,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                   </span>
                 </Row>
               ) : (
-                <Row label="Split" sub={`one split, the same on the bonding curve and after graduation. ${values.locked ? "nobody can change it, us included" : "you can change it after launch. with the lock off, the vault makes smaller buybacks"}`}>
+                <Row label="Split" sub={`one split, the same on the bonding curve and after graduation. ${values.locked ? "nobody can change it, us included" : "you can change it after launch. with the lock off, the vault makes smaller buybacks"}${values.locked && x.trial ? `. ${HOLD.lockedExcept}` : ""}`}>
                   {values.locked ? <Tag tone="green" icon={<LockIcon />}>Locked</Tag> : <Tag tone="butter">Not locked</Tag>}
                 </Row>
               )}
@@ -533,6 +552,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                     {allToHolders ? <>. Nothing unlocks by date. {holderPart(holderBps)}</>
                       : dev.dates ? <>. {holderBps > 0 ? `The creator's ${percent(creatorBps)}: first unlock ` : "First unlock "}<time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time>, fully unlocked <time dateTime={dev.dates.vested}>{dev.dates.vested}</time>{holderBps > 0 ? `. ${holderPart(holderBps)}` : null}</>
                         : holderBps > 0 ? <>. {holderPart(holderBps)}</> : null}
+                    {fromGrad && !allToHolders ? <>. {GRAD.dates}</> : null}
                     {dev.elsewhere && !allToHolders ? <strong className={s.warn}> {holderBps > 0 ? "The creator's part unlocks" : "Unlocks"} to the payout wallet, not the wallet that pays for it.</strong> : null}
                   </>
                 ) : undefined}
@@ -567,12 +587,19 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                       <Row label={holderBps > 0 ? `The creator's ${percent(creatorBps)} unlocks to` : "Unlocks to"} sub={dev.elsewhere ? <strong className={s.warn}>the payout wallet, not the wallet that pays for it</strong> : "the creator payout wallet"}>
                         {dev.payout ? <span className={s.address}>{dev.payout}</span> : <Blank />}
                       </Row>
-                      <Row label="First unlock" sub={dev.dates ? `if the buy lands ${today.slice(0, 10)} (UTC)${holderBps > 0 ? ". For the creator's part only" : ""}` : undefined}>
-                        {dev.dates ? <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time> : <Blank />}
-                      </Row>
-                      <Row label="Fully unlocked" sub={dev.dates ? lockSchedule(dev.cliff, dev.vest, holderBps) : undefined}>
-                        {dev.dates ? <time dateTime={dev.dates.vested}>{dev.dates.vested}</time> : <Blank />}
-                      </Row>
+                      {fromGrad ? (
+                        // No dates: both day counts run from the day the coin graduates. No deadline, and nothing is burned.
+                        <Row label={GRAD.rowLabel} sub={Number.isInteger(dev.cliff) && Number.isInteger(dev.vest) && dev.cliff <= dev.vest ? `${lockSchedule(dev.cliff, dev.vest, holderBps, true)} ${GRAD.scope}` : undefined}>{GRAD.rowValue}</Row>
+                      ) : (
+                        <>
+                          <Row label="First unlock" sub={dev.dates ? `if the buy lands ${today.slice(0, 10)} (UTC)${holderBps > 0 ? ". For the creator's part only" : ""}` : undefined}>
+                            {dev.dates ? <time dateTime={dev.dates.cliff}>{dev.dates.cliff}</time> : <Blank />}
+                          </Row>
+                          <Row label="Fully unlocked" sub={dev.dates ? lockSchedule(dev.cliff, dev.vest, holderBps) : undefined}>
+                            {dev.dates ? <time dateTime={dev.dates.vested}>{dev.dates.vested}</time> : <Blank />}
+                          </Row>
+                        </>
+                      )}
                     </>
                   )}
                 </Group>
@@ -590,9 +617,23 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                     <Row label="Holder rewards" sub={<>{SAY.loyalty(x.loyalty.boostBps, x.loyalty.lookbackDays, x.minEligibleCoins)} {SAY.loyaltyTrust} {values.locked ? SAY.loyaltyLocked : SAY.loyaltyOpen}</>}>Weighted by time held</Row>
                   ) : null}
                   {x.team ? (
-                    <Row label="Team" sub={<>{SAY.teamOf(curve.creatorPayoutBps, after.creatorPayoutBps)}. {values.locked ? SAY.teamLocked : SAY.teamOpen}{SAY.teamDevBuy(holderBps) ? ` ${SAY.teamDevBuy(holderBps)}` : null}{x.pair === "usdc" ? ` ${SAY.teamUsdc}` : null}</>}>
-                      {x.team.map((t) => <span className={s.teamRow} key={t.wallet}><span className={s.address}>{t.wallet}</span> <span>{percent(t.bps)}</span></span>)}
+                    <Row label="Team" sub={<>{SAY.teamOf(curve.creatorPayoutBps, after.creatorPayoutBps)}. {values.locked ? SAY.teamLocked : SAY.teamOpen}{values.locked && held.length ? ` ${HELD.lockedExcept}` : null}{SAY.teamDevBuy(holderBps) ? ` ${SAY.teamDevBuy(holderBps)}` : null}{x.pair === "usdc" ? ` ${SAY.teamUsdc}` : null}</>}>
+                      {x.team.map((t, i) => <span className={s.teamRow} key={i}>{t.held ? <span>{HELD.listed}</span> : <span className={s.address}>{t.wallet}</span>} <span>{percent(t.bps)}</span></span>)}
                     </Row>
+                  ) : null}
+                  {held.length && claimBy ? (
+                    <Row label={HELD.rowLabel} sub={<>{SAY.identityLinkLocked} {HELD.once}{quoted ? null : " That date is fixed when the launch is priced: this is the one it would get today."}</>}>
+                      {held.map((h) => <span className={s.teamRow} key={h.slot}>{HELD.rowValue(h.bps, claimBy)}</span>)}
+                    </Row>
+                  ) : null}
+                  {x.trial ? (
+                    <Row label={HOLD.rowLabel} sub={<>{SAY.trial(x.trial.days)} {HOLD.starts}{x.team ? ` ${HOLD.team}` : null}</>}>{HOLD.rowValue(x.trial.days)}</Row>
+                  ) : null}
+                  {x.early ? (
+                    <Row label={EARLY.rowLabel} sub={<>{SAY.early(x.early.windowSlots)} {SAY.earlyTrust} {EARLY.fixed}</>}>{EARLY.rowValue(x.early.windowSlots)}</Row>
+                  ) : null}
+                  {x.stallDays !== null ? (
+                    <Row label={STALL.rowLabel} sub={<>{SAY.stall(x.stallDays)} {STALL.floor}{x.devMilestones ? ` ${STALL.devBurn(x.stallDays)}` : null} {STALL.operator} {values.locked ? STALL.locked : STALL.open}</>}>{STALL.rowValue(x.stallDays)}</Row>
                   ) : null}
                   {x.burn ? (
                     <Row label="Burn milestones">
@@ -607,7 +648,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                     <Row label="Dev-lock milestones" sub={<>{SAY.devWho} {SAY.devExcluded(x.minEligibleCoins)}{values.locked || x.loyalty ? null : ` ${SAY.minOpen}`} {SAY.devNever} {SAY.devClaim}</>}>
                       {percent(holderBps)} of the dev tokens
                       <span className={s.sub}>
-                        {SAY.devLock(Number.isFinite(dev.amount) ? solAmount(dev.amount) : "?", unit, devReleases, dev.vest, dev.cliff)}
+                        {SAY.devLock(Number.isFinite(dev.amount) ? solAmount(dev.amount) : "?", unit, devReleases, dev.vest, dev.cliff, fromGrad)}
                         {quoted?.devBuy ? ` The buy is quoted at about ${quoted.devBuy.expectedTokens.toLocaleString("en-US", { maximumFractionDigits: 0 })} coins before pump.fun's fee, ${(quoted.devBuy.expectedTokens / 1e7).toLocaleString("en-US", { maximumFractionDigits: 2 })}% of the supply.` : " The locked amount in coins and percent of supply is shown once the launch is priced."}
                       </span>
                     </Row>
@@ -646,6 +687,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                 <Row label="pump.fun fees" sub={`its creator fee is 0.30% on the bonding curve, paid in ${unit}`}>Unchanged</Row>
                 <Row label="Creator fees" sub={SAY.detach}>Can be redirected</Row>
               </Group>
+              <FinePrintGroup values={values} open={enabled} />
             </div>
 
             {enabled ? (
@@ -661,7 +703,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
         <div ref={result} role="status" aria-live="polite" className={s.resultSlot}>
           {status.kind === "preview"
             ? (checked ? <Checked values={values} picture={picture} facts={status.facts} /> : <p className={s.result} data-tone="positive">Checked: every rule passes. Nothing was signed.</p>)
-            : <Result status={status} errors={errors} onFix={onFix} onRetry={onRetry} onRefund={onRefund} values={values} />}
+            : <Result status={status} errors={errors} onFix={onFix} onRetry={onRetry} onRefund={onRefund} values={values} heldShown={heldShown} />}
         </div>
       </div>
     </Dialog>

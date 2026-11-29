@@ -430,9 +430,59 @@ Nothing, unless it touches one of these. Every addition is optional and every de
 | `EpochFile.version` is `1 \| 2`, and the epoch-file types come from `epoch-file.ts` | one settled shape for the planner, the verifier and the keeper. Version 1 files are unchanged. |
 | `VaultState` gains ten fields | all 0 on a version 2 vault; `accountedAmount` now counts `trialEscrowAmount`. |
 
-### Still empty
+## Cranks anyone can send (F1)
 
-`crank.ts` (F1's planner), `disclosure.ts` (F2's panel) and `early.ts` (F3's figures) are exported from the entry and hold nothing yet. They are created here so the module paths are settled before the packages that fill them in.
+`crank.ts` reads a coin's vault and says what it needs done now. It never signs or sends, and it never returns an action that needs a signer other than the wallet named as `cranker`.
+
+| Export | Purpose |
+|---|---|
+| `planCranks(connection, PlanCranksOptions)` | `CrankAction[]`: what the vault needs done now, for any wallet, in send order. `onSkip(kind, reason)` reports a part of the plan that could not be worked out; the rest carries on. |
+| `CRANK_KINDS`, `CrankKind` | the 23 kinds, in send order |
+| `CrankThresholds`, `DEFAULT_CRANK_THRESHOLDS` | the smallest collect and payout worth a transaction, the buyback slippage, claims per plan and the divisor for token quotes (the keeper's own defaults) |
+| `CrankTimelocks`, `DEFAULT_CRANK_TIMELOCKS` | the production waits. On a test build of the program pass that build's own, or `settle_trial`, re-arming and the fallback latch are offered far later than the build allows. |
+| `buildCrankTransaction(connection, { payer, action, priorityFeeMicroLamports?, recentBlockhash? })` | an unsigned v0 transaction for one action |
+| `simulateCrank(connection, tx, payer, programId?)` | `{ ok, payerDelta, events, error }`: what the send would cost the sender, before a wallet opens. Event names are decoded only when `programId` is given. The sender pays one-off account rents on a coin's first collect, first buyback and migrate; this is where that figure comes from. |
+| `EpochFileSource`, `httpEpochFiles(baseUrl)` | where published round files come from: `GET <base>/epoch-files/<mint>/<asset>/<epoch id>.json`. A mirror that wraps the file as `{ ..., body }` is unwrapped. |
+| `claimsFromEpochFile(text, epoch)` | `EpochClaim[]` with proofs, only from the file the epoch account commits to and only if its leaves give the on-chain root |
+| `decideCollectCranks(CollectRulesInput)` | `CollectDecision[]` from `CollectSimulation` results: the collect, latch and fallback rules as one pure function, so a keeper applies the same rule. `latch_graduation` is never offered while a simulated `collect` succeeds or the curve has a parked fee. |
+| `collectAmmFallbackInstructions(ctx, { mint, cranker, quote })` | pump.fun's documented single-creator route as one transaction: the PumpSwap sweep, `collect_coin_creator_fee` into the inbox's quote account, then `unwrapQuoteInstruction` or `syncInstruction`. Offered only when `collect_amm` fails simulation inside PumpSwap and the pool still names the inbox. |
+
+## What a coin's rules say (F2)
+
+`disclosure.ts` turns a vault, the platform account and the program's upgrade key into codes and values. It holds no sentences: the caller owns the wording.
+
+| Export | Purpose |
+|---|---|
+| `buildDisclosure(DisclosureInput)` | `Disclosure` (`{ state, locked, facts, keys, ... }`), pure. `DisclosureVault`, `DisclosurePlatform` and `DisclosureHeldShare` are the fields it reads, so database rows will do. `preview` says whether the money is test money; `trialCommitWindowSecs` is for a test build. |
+| `getDisclosure(connection, GetDisclosureOptions)` | the same from the chain alone; null when the mint has no vault of this program |
+| `Fact`, `FactCode`, `FactValue`, `FactGroup`, `FACT_CODES`, `FACT_GROUPS` | one fact is `{ group, code, values }`; the lists let a caller prove it has a sentence per code |
+| `PERMANENT_CODES` | the codes that say "locked for good". They are emitted only on a locked, bound vault with no hold pending and no held share open. |
+| `OFFCHAIN_CODES`, `KEEPER_SILENT_SECS` | the codes that rest on our operator and not on the program, and how long the keeper may be quiet before the panel says so |
+| `KeyRow`, `KeyRole`, `KeyKind`, `KEY_ROLES`, `classifyKeys(connection, keys)` | who holds which key and what kind of account is behind it |
+| `PlatformRole`, `PLATFORM_ROLES`, `ROLE_INSTRUCTIONS`, `RoleInstruction`, `RoleClause`, `roleClauses(role)` | every instruction a platform key can sign, mapped to a clause; a test walks the IDL against it |
+| `LAUNCHER_INSTRUCTIONS` | the instructions only the coin's launcher can sign |
+| `decodeProgramData(data)`, `getProgramUpgradeAuthority(connection, programId)` | the program's upgrade key and last deploy slot; `undefined` when it cannot be read, which is never shown as immutable |
+| `diffDisclosure(a, b)` | `DisclosureDifference[]` between two reads, for a "the chain says otherwise" line |
+
+## The first slots of a coin (F3)
+
+`early.ts` reads who bought in a coin's first slots and applies the early rule: coins bought inside the window, and coins that reach a wallet by transfer, do not count toward holder rewards. There is no list of wallets and no following of coins. Verifying a window needs a node that still serves the coin's first transactions.
+
+| Export | Purpose |
+|---|---|
+| `createdSlotOf(connection, mint, { source? })` | `CreatedSlot` `{ slot, source }` with `CreatedSlotSource` `"curve" \| "create-transaction"`: the curve's field when it is above 0, else the slot of the oldest successful transaction the mint itself signed. `EarlyConnection` is the part of a connection it needs. |
+| `earlyWindowLastSlot(createdSlot, slots)`, `earlyExemptOwners(programId, mint, quoteMint?)` | the window's last slot, and the owners that are never listed (the curve, the pool, our own accounts) |
+| `tokenDeltas(tx, mint)`, `collectEarlyBuyers(txs, CollectEarlyOptions)` | per owner balance change of one transaction, and the `EarlyBuyer` rows of a window from its transactions |
+| `fetchEarlyBuyers(connection, FetchEarlyOptions)` | pages the curve's and the pool's signatures back to the creation slot. Throws past `EARLY_MAX_SIGNATURES` and never returns part of a window. |
+| `buildEarlyFile(BuildEarlyFileInput)`, `EarlyFile` | `{ file, body, commitment }`: the published window file, with per-buyer fills by slot offset |
+| `verifyEarlyFile(text, VerifyEarlyFileOptions)` | `{ ok, problems }`: self-consistency, and with a connection the window is read again and compared wallet by wallet |
+| `earlyBuyersFromFile(file)`, `earlyTokensWithin(buyer, slots)`, `earlyCoinsOf(file, wallet)` | buyers back out of a file, a buyer's coins inside a shorter window, and one wallet's coins inside the coin's own window |
+| `countableBalance(balance, boughtAfter, soldAfter)` | `min(balance, max(0, bought - sold))` with `CountedBuys` `{ bought, sold }` taken after the window |
+| `applyEarlyRule(samples, counted)`, `computeEarlyWeights(window, lookback, boostBps, counted)` | the rule over a round's samples and the `EarlyWeight` per wallet `{ avg, countable, floor, weight }`; one function for the keeper and the verifier |
+| `fetchCountedBuys(connection, mint, wallet, lastSlot, { throughSlot? })` | `CountedBuysRead`: one wallet's own check from the chain |
+| `holderBreakdown(rows, HolderBreakdownInput)` | `HolderBreakdown`: the figures behind a coin's holders section |
+
+`verifyEpochFile` reads versions 1 and 2. On a version 2 file it recomputes weights from `countable`. Optional inputs: `countedBuys` (recomputes every `countable` and finds a wallet let in or left out), `onChain.sniperWindowSlots` (a round that ignores or changes the coin's window is refused), and `connection` with `programId` (a `resets` marker is accepted only when that transaction holds a `StalledRewardsReleased` event of this program for this mint).
 
 ## pump.fun compatibility (P0)
 

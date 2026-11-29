@@ -3,7 +3,19 @@ import fs from "node:fs";
 import bs58 from "bs58";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { createHash } from "node:crypto";
-import { INBOX_RESERVE_LAMPORTS, LATCH_FALLBACK_SECS, MAX_SAMPLE_PERIOD_SLOTS, MILESTONE_REARM_COOLDOWN_SECS, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, REWARDS_CLAIM_DELAY_SECS, SAMPLES_PER_PERIOD } from "@bop/sdk";
+import {
+  INBOX_RESERVE_LAMPORTS,
+  LATCH_FALLBACK_SECS,
+  MAX_SAMPLE_PERIOD_SLOTS,
+  MILESTONE_REARM_COOLDOWN_SECS,
+  PUMP_AMM_PROGRAM_ID,
+  PUMP_FEE_PROGRAM_ID,
+  PUMP_PROGRAM_ID,
+  REWARDS_CLAIM_DELAY_SECS,
+  REWARDS_STALL_FLOOR_LAMPORTS,
+  REWARDS_STALL_FLOOR_SEED_DIVISOR,
+  SAMPLES_PER_PERIOD,
+} from "@bop/sdk";
 import type { Level } from "./log.js";
 
 export interface Config {
@@ -19,7 +31,7 @@ export interface Config {
   dryRun: boolean;
   port: number;
   logLevel: Level;
-  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number; trades: number; sampling: number; milestones: number; upstream: number };
+  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number; trades: number; sampling: number; milestones: number; upstream: number; early: number; holders: number; stall: number };
   /** Up to this many extra seconds, chosen at random, are added to a coin's pause between two buybacks. */
   buybackJitterSecs: number;
   /** Tolerance below the fee-adjusted spot quote; clamped to each vault's own maximum. */
@@ -36,7 +48,11 @@ export interface Config {
   priorityFeeMicroLamports: number;
   /** Extra token owners never paid holder rewards. */
   extraExcludedOwners: string[];
-  /** Below this the keeper logs a warning and skips buybacks (they need 0.01 SOL to lend). */
+  /**
+   * Below this the keeper logs a warning at start, for its fee wallet and for
+   * the rewards key when that is another wallet (the rewards key pays the rent
+   * of every reward round it posts, so a dry one posts nothing).
+   */
   minKeeperBalanceLamports: bigint;
   // ---- version 2 ----
   /** Token-quote coins: the collect and payout thresholds are the coin's seed divided by this (SOL coins use the *_LAMPORTS settings). */
@@ -70,6 +86,14 @@ export interface Config {
    */
   upstreamSampleMint: PublicKey | null;
 }
+
+/**
+ * F1: a token-quote coin's smallest fee round is five collect thresholds,
+ * that is 5 x seed / TOKEN_QUOTE_THRESHOLD_DIVISOR. The program's stall floor
+ * is seed / REWARDS_STALL_FLOOR_SEED_DIVISOR. So the divisor may not go below
+ * this, or the keeper would wait for more than the floor.
+ */
+export const MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR = REWARDS_STALL_FLOOR_SEED_DIVISOR * 5n;
 
 /** What `ack-upstream` needs: the database, nothing else. No key, no RPC. */
 export interface DbConfig {
@@ -169,6 +193,20 @@ export function loadConfig(env: Env = process.env): Config {
   const observeMin = int(env, "OBSERVE_MIN_DELAY_SECS", 40, 0, 3600);
   const observeMax = int(env, "OBSERVE_MAX_DELAY_SECS", 80, 0, 3600);
   if (observeMax < observeMin) throw new Error("OBSERVE_MAX_DELAY_SECS must not be below OBSERVE_MIN_DELAY_SECS");
+  // F1, the stall rule: a creator may switch on "rewards not posted for N days
+  // go to buy and burn", and its clock runs once the holder bucket reaches the
+  // program's floor. A keeper that waits for MORE than the floor before it
+  // posts a round would let that clock run while it sits on its hands, and
+  // anyone could then take the holders' money to the burn. So these two
+  // settings may never put the keeper's own threshold above the floor.
+  const minRewardsEpochLamports = big(env, "MIN_REWARDS_EPOCH_LAMPORTS", 50_000_000n, INBOX_RESERVE_LAMPORTS);
+  if (minRewardsEpochLamports > REWARDS_STALL_FLOOR_LAMPORTS) {
+    throw new Error(`MIN_REWARDS_EPOCH_LAMPORTS must not be above ${REWARDS_STALL_FLOOR_LAMPORTS} (the program's stall floor for SOL coins): a keeper that waits for more could be raced by the stall release`);
+  }
+  const tokenQuoteThresholdDivisor = big(env, "TOKEN_QUOTE_THRESHOLD_DIVISOR", 3_000n, 1n);
+  if (tokenQuoteThresholdDivisor < MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR) {
+    throw new Error(`TOKEN_QUOTE_THRESHOLD_DIVISOR must be at least ${MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR}: below it the keeper's smallest fee round on a token-quote coin is above the program's stall floor (seed / ${REWARDS_STALL_FLOOR_SEED_DIVISOR})`);
+  }
   const extra = (env.EXCLUDED_HOLDERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   for (const e of extra) {
     try {
@@ -199,13 +237,16 @@ export function loadConfig(env: Env = process.env): Config {
       sampling: int(env, "SAMPLING_INTERVAL_SECS", 20, 1),
       milestones: int(env, "MILESTONES_INTERVAL_SECS", 15, 1),
       upstream: int(env, "UPSTREAM_INTERVAL_SECS", 3600, 1),
+      early: int(env, "EARLY_INTERVAL_SECS", 30, 1),
+      holders: int(env, "HOLDERS_INTERVAL_SECS", 120, 1),
+      stall: int(env, "STALL_INTERVAL_SECS", 3600, 1),
     },
     buybackJitterSecs: int(env, "BUYBACK_JITTER_SECS", 45, 0, 86_400),
     buybackSlippageBps: int(env, "BUYBACK_SLIPPAGE_BPS", 100, 1, 1000),
     minCollectLamports: big(env, "MIN_COLLECT_LAMPORTS", 5_000_000n, 1n),
     // a payout below the rent-exempt minimum cannot land on an empty wallet
     minPayoutLamports: big(env, "MIN_PAYOUT_LAMPORTS", 10_000_000n, INBOX_RESERVE_LAMPORTS),
-    minRewardsEpochLamports: big(env, "MIN_REWARDS_EPOCH_LAMPORTS", 50_000_000n, INBOX_RESERVE_LAMPORTS),
+    minRewardsEpochLamports,
     rewardsClaimWindowSecs: int(env, "REWARDS_CLAIM_WINDOW_SECS", 7 * 24 * 60 * 60, 1, 365 * 24 * 60 * 60),
     rewardsClaimDelaySecs: int(env, "REWARDS_CLAIM_DELAY_SECS", REWARDS_CLAIM_DELAY_SECS, 1),
     crankClaims: bool(env, "CRANK_CLAIMS", true),
@@ -214,7 +255,7 @@ export function loadConfig(env: Env = process.env): Config {
     priorityFeeMicroLamports: int(env, "PRIORITY_FEE_MICROLAMPORTS", 0, 0),
     extraExcludedOwners: extra,
     minKeeperBalanceLamports: big(env, "MIN_KEEPER_BALANCE_LAMPORTS", 50_000_000n, 0n),
-    tokenQuoteThresholdDivisor: big(env, "TOKEN_QUOTE_THRESHOLD_DIVISOR", 3_000n, 1n),
+    tokenQuoteThresholdDivisor,
     latchFallbackSecs: int(env, "LATCH_FALLBACK_SECS", LATCH_FALLBACK_SECS, 1),
     samplePeriodSlots: int(env, "SAMPLE_PERIOD_SLOTS", 54_000, SAMPLES_PER_PERIOD, MAX_SAMPLE_PERIOD_SLOTS),
     sampleLateSlots: int(env, "SAMPLE_LATE_SLOTS", 150, 1),

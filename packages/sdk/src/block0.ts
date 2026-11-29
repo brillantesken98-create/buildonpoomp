@@ -171,10 +171,19 @@ function buySide(lamports: bigint, protocolBps: bigint, creatorBps: bigint, lpBp
  * 10000) (pump SDK's `fee`), and net gives up the lamport(s) by which rounding
  * would overshoot the spend. The first-block rate is added to the protocol
  * rate; the creator fee rate is unchanged (its lamports shrink a little because
- * net shrinks). This reproduces a measured 0.5 SOL dev buy at 500 bps
- * (scripts/spike/results/06-block0-tax-500bps.json). Not confirmed from pump's
- * source: whether the program rounds exactly this way on every amount, and
- * sells (fee on the quote paid out) are not modelled here.
+ * net shrinks).
+ *
+ * MEASURED against the program itself (tests/p0-quotes.test.ts, test E4: local
+ * validator, mainnet snapshot of 2026-11-28, rate set to 500 bps). A 0.5 SOL
+ * exempt buy, and a 1 SOL and a 100 USDC taxed buy in a coin's creation slot,
+ * gave exactly this net, protocol fee and creator fee. The event's
+ * `block0_fee` is ceil(net x (protocol + block0) / 10000) minus
+ * ceil(net x protocol / 10000): the taxed fee less the plain fee ON THE SAME
+ * NET. That is not `extraLamports`, which compares the two sides' own nets.
+ * A sale is charged the same rates, rounded up the same way, on the quote the
+ * curve pays out; it is not modelled here (`quoteSell` covers it, and the
+ * same test found its figure exact). pump.fun's source is closed, so other
+ * amounts rest on this measured rule, not on a proof.
  */
 export function block0BuyFees(p: Block0BuyParams): Block0BuyFees {
   if (p.lamports < 0n) throw new Error("lamports must not be negative");
@@ -233,7 +242,9 @@ const bnLike = (like: BN, value: bigint): BN => new (like.constructor as new (v:
  * Feeding these to pump.fun's own quote functions makes them price a trade in
  * a coin's creation slot exactly as the program charges it, instead of
  * re-implementing their rounding here. Checked against a measured 500 bps
- * buy (`scripts/spike/results/06-block0-tax-500bps.json`) in test/block0.test.ts.
+ * buy (`scripts/spike/results/06-block0-tax-500bps.json`) in test/block0.test.ts,
+ * and against the program itself in tests/p0-quotes.test.ts (test E4): coins
+ * bought and quote received matched to the base unit, on SOL and on USDC.
  *
  * An all-zero `exoticFlatFees` means "unset" to pump.fun, and the flat
  * schedule is used instead, so that one is left at zero.

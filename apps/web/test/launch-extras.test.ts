@@ -1,5 +1,10 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { ALL as FORM_COPY, CLAIM_BOX, EARLY, GRAD, HELD, HOLD, STALL } from "../lib/copy/form";
+import { MORE_IDS, gradVestError, heldDeadlineAt, heldRows, moreBlocked, moreIsOn, moreOn, moreState } from "../lib/launch-extras";
+import { fromLaunchQuery, toLaunchQuery } from "../lib/launch-link";
+import { PRESET_IDS, PRESET_QUERY, presetOf, presetValues } from "../lib/presets";
 import { Keypair } from "@solana/web3.js";
 import { BUYBACK_LIMITS, DEFAULT_SPLIT, EMPTY_VALUES, FIELD_LABEL, FIELD_ORDER, devBuyUnlockLine, initialValues, lockSchedule, toInput, validate, validateValues, validatedFacts, type FormValues, type LaunchInput } from "../lib/launch";
 import { EXTRAS, EXTRAS_TEXT, HELP, PAYOUT_WITH_TEAM, STEP } from "../components/panels/launch/copy";
@@ -34,6 +39,8 @@ const values = (over: Partial<FormValues> = {}): FormValues => ({ ...EMPTY_VALUE
 const input = (over: Partial<FormValues> = {}): LaunchInput => toInput(values(over));
 const with_ = (extras: Partial<LaunchExtras>): LaunchExtras => ({ ...NO_EXTRAS, ...extras });
 const check = (extras: Partial<LaunchExtras>, facts?: LaunchFacts | null) => validateExtras(with_(extras), { split: DEFAULT_SPLIT }, facts);
+/** A mapped team as the SDK's own check takes it: a held row carries no wallet there. */
+const sdkTeam = (team: NonNullable<SdkParams["team"]>) => team.map((t) => ("held" in t ? { held: true, bps: t.bps } : t));
 test("the limits this file mirrors are the SDK's", () => {
   assert.deepEqual(
     [EXTRA_LIMITS.bps, EXTRA_LIMITS.maxTeam, EXTRA_LIMITS.maxMilestones, EXTRA_LIMITS.maxDevReleaseBps, EXTRA_LIMITS.minLookbackSecs, EXTRA_LIMITS.maxLookbackSecs, EXTRA_LIMITS.minEligibleFloor, EXTRA_LIMITS.minEligibleCeil],
@@ -141,7 +148,7 @@ test("a team: 1 to 8 distinct ordinary wallets whose shares add up to exactly 10
   // the mapping, and the SDK's own check of what is sent
   const p = toSdkParams(input({ teamOn: true, team: [{ wallet: ` ${WALLET} `, pct: "50" }, { wallet: W2, pct: "33.33" }, { wallet: W3, pct: "16.67" }] }), LAUNCHER, MINT, "u", CTX);
   assert.deepEqual(p.team, [{ wallet: WALLET, bps: 5000 }, { wallet: W2, bps: 3333 }, { wallet: W3, bps: 1667 }]);
-  assert.deepEqual(sdk.validateTeam(p.team!), []);
+  assert.deepEqual(sdk.validateTeam(sdkTeam(p.team!)), []);
   assert.equal(p.creatorPayoutWallet, WALLET, "the payout wallet is unchanged: it still receives the vested dev tokens");
   assert.ok(!("team" in toSdkParams(input(), LAUNCHER, MINT, "u", CTX)), "off: no team is sent, so the SDK sends the payout wallet alone");
 });
@@ -336,7 +343,7 @@ test("everything on at once passes the form and every check the SDK makes before
     assert.deepEqual([items[1].reserveReleaseBps, items[1].devReleaseBps], [5000, 2500]);
     const kind = pair === "sol" ? 0 : 1;
     assert.deepEqual(sdk.validateRules({ splits, quoteKind: kind, buybackMaxSpend: p.buyback.maxSpend ?? facts.seed / sdk.SEED_MAX_SPEND_DIVISOR, buybackMinIntervalSecs: p.buyback.minIntervalSeconds, buybackMaxSlippageBps: p.buyback.maxSlippageBps }), []);
-    assert.deepEqual(sdk.validateTeam(p.team!), []);
+    assert.deepEqual(sdk.validateTeam(sdkTeam(p.team!)), []);
     assert.deepEqual(sdk.validateLoyalty({ loyaltyMode: 1, loyaltyBoostBps: p.loyalty!.boostBps, loyaltyLookbackSecs: p.loyalty!.lookbackSeconds, minEligibleBalance: p.minEligibleBalance!, devHasShares: true }), []);
     assert.deepEqual(sdk.validateMilestones({ items, confirmSecs: p.milestones!.confirmSeconds, quoteKind: kind, hasDevBuy: Boolean(p.devBuy), splits }), []);
     assert.deepEqual(sdk.validateDevLock(p.devBuy!.cliffSeconds, p.devBuy!.vestSeconds), []);
@@ -370,7 +377,7 @@ test("no combination the program refuses can leave the form: a launch that passe
     const hasReserve = pair.some((s) => s.reserveBps > 0);
     const problems = [
       ...sdk.validateRules({ splits: pair, quoteKind: 0, buybackMaxSpend: p.buyback.maxSpend!, buybackMinIntervalSecs: 60, buybackMaxSlippageBps: 300 }),
-      ...sdk.validateTeam(p.team ?? [{ wallet: p.creatorPayoutWallet, bps: 10000 }]),
+      ...sdk.validateTeam(sdkTeam(p.team ?? [{ wallet: p.creatorPayoutWallet, bps: 10000 }])),
       ...sdk.validateLoyalty({ loyaltyMode: p.loyalty ? 1 : 0, loyaltyBoostBps: p.loyalty?.boostBps ?? 0, loyaltyLookbackSecs: p.loyalty?.lookbackSeconds ?? 0, minEligibleBalance: p.minEligibleBalance ?? (p.loyalty || devHasShares ? sdk.MIN_ELIGIBLE_BALANCE_FLOOR : 0n), devHasShares }),
       ...sdk.validateMilestones({ items, confirmSecs: p.milestones?.confirmSeconds ?? 0, quoteKind: 0, hasDevBuy: Boolean(p.devBuy), splits: pair }),
       // the SDK's two deadline refusals: a reserve without a deadline, and a deadline without a reserve
@@ -519,4 +526,266 @@ test("the split is drawn as the vault will hold it: a share set aside comes out 
   assert.equal(on("70"), 0, "more than buyback and burn has: refused by the rules, and never drawn as a negative brick");
   assert.equal(on("40", { gradOn: true, gradSplit: { buybackBurnBps: 3000, holderRewardsBps: 5500, creatorPayoutBps: 1500 } }), 0, "more than the second split has");
   assert.equal(on("30", { gradOn: true, gradSplit: { buybackBurnBps: 3000, holderRewardsBps: 5500, creatorPayoutBps: 1500 } }), 3000);
+});
+
+// ---- version 3: the early window, the stall rule, the fee share hold, the lock clock, held team shares, presets ----
+const DAY = 86_400;
+const linkTeam = [{ to: "link" as const, wallet: "", pct: "40" }, { wallet: WALLET, pct: "60" }];
+const HELD_CTX = (x: LaunchExtras, now: number, keys: string[]): MapContext => ({ ...CTX, reserveDeadlineTs: reserveDeadlineAt(x, now), held: heldRows(x).length ? { deadlineTs: heldDeadlineAt(x, now)!, claimKeys: keys } : null });
+
+test("v3: the limits this file mirrors are the SDK's, and what the form sends sits inside them", () => {
+  assert.deepEqual(
+    [EXTRA_LIMITS.minTrialSecs, EXTRA_LIMITS.maxTrialSecs, EXTRA_LIMITS.trialCommitSecs, EXTRA_LIMITS.minGradVestSecs, EXTRA_LIMITS.minHeldSecs, EXTRA_LIMITS.maxHeldSecs, EXTRA_LIMITS.maxSniperSlots, EXTRA_LIMITS.minStallSecs, EXTRA_LIMITS.maxStallSecs],
+    [sdk.MIN_TRIAL_SECS, sdk.MAX_TRIAL_SECS, sdk.TRIAL_COMMIT_WINDOW_SECS, sdk.MIN_GRAD_VEST_SECS, sdk.MIN_HELD_DEADLINE_SECS, sdk.MAX_HELD_DEADLINE_SECS, sdk.MAX_SNIPER_WINDOW_SLOTS, sdk.MIN_REWARDS_STALL_SECS, sdk.MAX_REWARDS_STALL_SECS],
+  );
+  assert.deepEqual([FORM_LIMITS.trialDays.min, FORM_LIMITS.trialDays.max, FORM_LIMITS.commitDays, FORM_LIMITS.gradVestDays.min], [3, 90, 14, 7]);
+  // the claim deadline keeps a day of room inside the program's 30 to 730: it is fixed at pricing and lands later
+  assert.deepEqual([FORM_LIMITS.claimDays.min, FORM_LIMITS.claimDays.max], [31, 729]);
+  assert.deepEqual([...FORM_LIMITS.earlySlots], [1, 10, 50, 150]);
+  for (const slots of FORM_LIMITS.earlySlots) assert.deepEqual(sdk.validateEarlyRule({ windowSlots: slots }), []);
+  assert.equal(FORM_LIMITS.stallDays, 30);
+  assert.deepEqual(sdk.validateRewardsStall(FORM_LIMITS.stallDays * DAY), []);
+  assert.ok(FORM_LIMITS.maxHeld <= sdk.MAX_TEAM);
+  // the sentence names the collect window in days: the same figure the program holds
+  assert.ok(SAY.trial(14).includes(`within ${sdk.TRIAL_COMMIT_WINDOW_SECS / DAY} days after that`));
+});
+
+test("v3: every new rule is off by default, the stall rule included, and an untouched form sends none of their keys", () => {
+  assert.deepEqual([EMPTY_VALUES.earlyOn, EMPTY_VALUES.stallOn, EMPTY_VALUES.trialOn, EMPTY_VALUES.vestFrom, EMPTY_VALUES.team.some((t) => t.to === "link")], [false, false, false, "buy", false]);
+  assert.deepEqual(moreOn(values()), []);
+  const p = toSdkParams(input({ devBuyOn: true, devSol: "0.4" }), LAUNCHER, MINT, "u", CTX);
+  assert.deepEqual(Object.keys(p).filter((k) => ["earlyRule", "trial", "team"].includes(k)), []);
+  assert.deepEqual(Object.keys(p.rules).sort(), ["bonding", "graduated", "locked"], "no stall period is sent");
+  assert.ok(!("vestStart" in p.devBuy!), "the lock clock starts at the buy, as it always did");
+  // figures typed into a rule that was then left off change nothing and are not checked
+  const dormant = input({ trialDays: "999", earlySlots: "7", claimDays: "1", team: linkTeam });
+  assert.deepEqual(dormant.extras, NO_EXTRAS);
+  assert.deepEqual(validate(dormant, { forLaunch: true }), {});
+});
+
+test("v3: each rule maps onto the SDK's launch builder, in the SDK's units", () => {
+  const p = (over: Partial<FormValues>) => toSdkParams(input(over), LAUNCHER, MINT, "u", CTX);
+  assert.deepEqual(p({ earlyOn: true, earlySlots: "50" }).earlyRule, { windowSlots: 50 });
+  assert.equal(p({ stallOn: true }).rules.rewardsStallSeconds, 30 * DAY);
+  assert.deepEqual(p({ trialOn: true, trialDays: "14" }).trial, { seconds: 14 * DAY });
+  const clock = p({ devBuyOn: true, devSol: "0.4", cliffDays: "30", vestDays: "180", vestFrom: "graduation" }).devBuy!;
+  assert.deepEqual([clock.vestStart, clock.cliffSeconds, clock.vestSeconds], ["graduation", 30 * DAY, 150 * DAY]);
+  // a held share: the row's place in the team is kept, it names no wallet, and it carries the key and deadline fixed at pricing
+  const held = input({ teamOn: true, team: [{ wallet: WALLET, pct: "50" }, { to: "link", wallet: "ignored", pct: "30" }, { to: "link", wallet: "", pct: "20" }], claimDays: "90" });
+  assert.deepEqual(held.extras.team, [{ wallet: WALLET, bps: 5000 }, { wallet: "", bps: 3000, held: true }, { wallet: "", bps: 2000, held: true }]);
+  assert.deepEqual(heldRows(held.extras), [{ slot: 1, bps: 3000 }, { slot: 2, bps: 2000 }]);
+  const now = 1_800_000_000_000;
+  assert.equal(heldDeadlineAt(held.extras, now), 1_800_000_000 + 90 * DAY);
+  const team = toSdkParams(held, LAUNCHER, MINT, "u", HELD_CTX(held.extras, now, [W2, W3])).team!;
+  assert.deepEqual(team, [{ wallet: WALLET, bps: 5000 }, { held: { claimKey: W2, deadline: 1_800_000_000 + 90 * DAY }, bps: 3000 }, { held: { claimKey: W3, deadline: 1_800_000_000 + 90 * DAY }, bps: 2000 }]);
+  // without its keys, with too few, or without a deadline it is never built
+  assert.throws(() => toSdkParams(held, LAUNCHER, MINT, "u", CTX), /claim keys/);
+  assert.throws(() => toSdkParams(held, LAUNCHER, MINT, "u", HELD_CTX(held.extras, now, [W2])), /claim keys/);
+  assert.equal(heldDeadlineAt(NO_EXTRAS, now), null);
+});
+
+test("v3: a rule that cannot be used with the rest of the form is not sent, and says why", () => {
+  const noCreator = { buybackBurnBps: 5000, holderRewardsBps: 5000, creatorPayoutBps: 0 };
+  const noHolders = { buybackBurnBps: 8500, holderRewardsBps: 0, creatorPayoutBps: 1500 };
+  const dev = { devBuyOn: true, devSol: "0.5", devMsOn: true, devMilestones: [{ cap: "700", releasePct: "25" }] };
+  // the hold: needs a creator share, and is refused with dev-lock milestones (only the creator could bind such a vault)
+  assert.equal(moreBlocked("hold", values({ split: noCreator })), HOLD.noShare);
+  assert.equal(moreBlocked("hold", values(dev)), HOLD.noDevShares);
+  assert.equal(input({ ...dev, trialOn: true }).extras.trial, null);
+  assert.equal(toSdkParams(input({ ...dev, trialOn: true }), LAUNCHER, MINT, "u", CTX).trial, undefined);
+  assert.equal(moreBlocked("hold", values({ split: noCreator, gradOn: true, gradSplit: DEFAULT_SPLIT })), null, "a creator share in either split is enough, as in the program");
+  // the lock clock: needs a dev buy
+  assert.equal(moreBlocked("clock", values({ vestFrom: "graduation" })), GRAD.needsBuy);
+  assert.equal(input({ vestFrom: "graduation" }).extras.vestFromGraduation, false);
+  // the early window and the stall rule: need a holder share
+  assert.equal(moreBlocked("early", values({ split: noHolders })), EARLY.needsHolders);
+  assert.equal(moreBlocked("early", values({ split: noHolders, ...dev })), null, "dev tokens released to holders are affected too");
+  assert.equal(moreBlocked("stall", values({ split: noHolders })), EARLY.needsHolders);
+  assert.equal(toSdkParams(input({ split: noHolders, stallOn: true, earlyOn: true }), LAUNCHER, MINT, "u", CTX).rules.rewardsStallSeconds, undefined);
+  for (const id of MORE_IDS) assert.equal(moreIsOn(id, values()), false);
+  assert.deepEqual(moreOn(values({ trialOn: true, earlyOn: true, stallOn: true, devBuyOn: true, devSol: "1", vestFrom: "graduation" })), ["hold", "clock", "early", "stall"]);
+  assert.deepEqual([moreState("hold", values({ trialOn: true })), moreState("early", values({ earlyOn: true, earlySlots: "1" })), moreState("stall", values()), moreState("clock", values())], ["hold 14 days", "early: creation slot", null, GRAD.needsBuy]);
+  assert.equal(rowState("loyalty", values({ stallOn: true })), "pro rata, stall rule");
+  assert.equal(rowState("team", values({ teamOn: true, team: linkTeam })), "1 wallet, 1 claim link");
+});
+
+test("v3: every limit at its edge", () => {
+  const one = (over: Partial<FormValues>) => validateValues(values(over), { forLaunch: true });
+  for (const [days, ok] of [["2", false], ["3", true], ["90", true], ["91", false], ["x", false], ["14.5", false]] as const) assert.equal("trialDays" in one({ trialOn: true, trialDays: days }), !ok, `hold ${days}`);
+  for (const [slots, ok] of [["1", true], ["10", true], ["50", true], ["150", true], ["7", false], ["0", false], ["151", false], ["", false]] as const) assert.equal("earlySlots" in one({ earlyOn: true, earlySlots: slots }), !ok, `window ${slots}`);
+  for (const [days, ok] of [["30", false], ["31", true], ["729", true], ["730", false], ["", false]] as const) assert.equal("claimDays" in one({ teamOn: true, team: linkTeam, claimDays: days }), !ok, `claim ${days}`);
+  assert.equal("claimDays" in one({ teamOn: true, team: [{ wallet: WALLET, pct: "100" }], claimDays: "1" }), false, "no held row, no deadline to check");
+  // held rows: at most two, shares still add up to 100%, and no address is asked of them
+  const links = (n: number) => [...Array.from({ length: n }, () => ({ to: "link" as const, wallet: "", pct: "10" })), { wallet: WALLET, pct: String(100 - 10 * n) }];
+  assert.equal(one({ teamOn: true, team: links(2) }).team, undefined);
+  assert.equal(one({ teamOn: true, team: links(3) }).team, HELD.tooMany(2));
+  assert.equal(one({ teamOn: true, team: [{ to: "link", wallet: "", pct: "100" }] }).team, undefined, "a team that is one held share");
+  assert.match(one({ teamOn: true, team: [{ to: "link", wallet: "", pct: "50" }, { to: "link", wallet: "", pct: "40" }] }).team ?? "", /add up to 90%/);
+  // the lock clock from graduation: the vesting (the cliff is inside it) is 7 days or more
+  const clock = (cliff: string, vest: string) => one({ devBuyOn: true, devSol: "0.5", cliffDays: cliff, vestDays: vest, vestFrom: "graduation" }).vestDays;
+  assert.equal(clock("0", "6"), GRAD.tooShort(7));
+  assert.equal(clock("6", "6"), GRAD.tooShort(7));
+  assert.equal(clock("0", "7"), undefined);
+  assert.equal(clock("7", "7"), undefined);
+  assert.equal(one({ devBuyOn: true, devSol: "0.5", cliffDays: "0", vestDays: "1" }).vestDays, undefined, "from the buy there is no floor");
+  assert.equal(gradVestError({ vestFromGraduation: false }, 1), undefined);
+});
+
+test("v3: no combination the program refuses can leave the form, whatever is switched on", () => {
+  const splits = [DEFAULT_SPLIT, { buybackBurnBps: 0, holderRewardsBps: 0, creatorPayoutBps: 10000 }, { buybackBurnBps: 10000, holderRewardsBps: 0, creatorPayoutBps: 0 }, { buybackBurnBps: 500, holderRewardsBps: 9500, creatorPayoutBps: 0 }];
+  let passed = 0;
+  let sentHold = 0;
+  let sentHeld = 0;
+  const now = Date.now();
+  for (let mask = 0; mask < 256; mask++) for (const split of splits) for (const days of [["3", "31", "7"], ["90", "729", "3650"]] as const) {
+    const on = (bit: number) => (mask & (1 << bit)) !== 0;
+    const v = values({
+      split, trialOn: on(0), trialDays: days[0], vestFrom: on(1) ? "graduation" : "buy", earlyOn: on(2), earlySlots: on(7) ? "150" : "1", stallOn: on(3),
+      teamOn: on(4), team: on(5) ? [{ to: "link", wallet: "", pct: "30" }, { wallet: WALLET, pct: "40" }, { to: "link", wallet: "", pct: "30" }] : [{ wallet: WALLET, pct: "60" }, { wallet: W2, pct: "40" }], claimDays: days[1],
+      devBuyOn: on(6), devSol: "0.5", cliffDays: "0", vestDays: days[2], devMsOn: on(7), devMilestones: [{ cap: "700", releasePct: "25" }], confirmHours: "6",
+    });
+    assert.deepEqual(validateValues(v, { forLaunch: true, facts: FACTS }), {}, JSON.stringify({ mask, split }));
+    passed++;
+    const parsed = toInput(v);
+    const keys = heldRows(parsed.extras).map(() => Keypair.generate().publicKey);
+    const p = toSdkParams(parsed, LAUNCHER, MINT, "u", HELD_CTX(parsed.extras, now, keys.map((k) => k.toBase58())));
+    const pair = [toSplit(p.rules.bonding), toSplit(p.rules.graduated)] as [ReturnType<typeof toSplit>, ReturnType<typeof toSplit>];
+    const devHasShares = (p.milestones?.items ?? []).some((m) => m.devReleaseBps > 0);
+    // the launch is signed some time after it was priced: an hour later the deadline must still be inside the program's range
+    const heldProblems = (p.team ?? []).flatMap((t, slot) => ("held" in t ? [0, 3600].flatMap((later) => sdk.validateHeldShare({ slot, claimKey: keys[0], deadline: t.held.deadline }, Math.floor(now / 1000) + later)) : []));
+    const problems = [
+      ...sdk.validateRules({ splits: pair, quoteKind: 0, buybackMaxSpend: p.buyback.maxSpend!, buybackMinIntervalSecs: 60, buybackMaxSlippageBps: 300, rewardsStallSecs: p.rules.rewardsStallSeconds ?? 0 }),
+      ...sdk.validateTeam(sdkTeam(p.team ?? [{ wallet: p.creatorPayoutWallet, bps: 10000 }])),
+      ...heldProblems,
+      ...sdk.validateEarlyRule({ windowSlots: p.earlyRule?.windowSlots ?? 0 }),
+      ...sdk.validateTrial({ seconds: p.trial?.seconds ?? 0, quoteKind: 0, splits: pair, devHasShares }),
+      ...(p.devBuy ? sdk.validateDevLock(p.devBuy.cliffSeconds, p.devBuy.vestSeconds, { vestStart: p.devBuy.vestStart === "graduation" ? sdk.DEV_VEST_START.graduation : sdk.DEV_VEST_START.buy, hasDevBuy: true }) : []),
+      // the clock from graduation is only ever sent with a dev buy
+      ...(parsed.extras.vestFromGraduation && !p.devBuy ? ["a graduation clock without a dev buy"] : []),
+    ];
+    assert.deepEqual(problems, [], JSON.stringify({ mask, split, days }));
+    if (p.trial) sentHold++;
+    if ((p.team ?? []).some((t) => "held" in t)) sentHeld++;
+  }
+  assert.ok(passed === 256 * 4 * 2 && sentHold > 100 && sentHeld > 100, `${passed} passed, ${sentHold} with a hold, ${sentHeld} with a held share`);
+});
+
+test("v3: the digest covers the stall period, the early window, the lock clock, the hold and every held slot", () => {
+  const key = (s: string) => ({ toBase58: () => s });
+  type Plan = Parameters<typeof rulesDigest>[0];
+  const rules: Plan["rules"] = {
+    creatorWallet: key(WALLET), splits: [{ buybackBps: 6000, holdersBps: 2500, creatorBps: 1500, reserveBps: 0 }, { buybackBps: 6000, holdersBps: 2500, creatorBps: 1500, reserveBps: 0 }],
+    team: [{ wallet: key(WALLET), bps: 6000 }, { held: { claimKey: key(W2), deadline: 1_900_000_000 }, bps: 4000 }],
+    buybackMaxSpend: 250_000_000n, buybackMinIntervalSecs: 60, buybackMaxSlippageBps: 300,
+    loyaltyMode: 0, loyaltyBoostBps: 0, loyaltyLookbackSecs: 0, minEligibleBalance: 0n, reserveDeadlineTs: 0, rewardsStallSecs: 0, lock: false,
+  };
+  const extras: NonNullable<Plan["extras"]> = { sniperWindowSlots: 0, devVestStart: 0, trialSecs: 0, heldSlots: [{ slot: 1, claimKey: key(W2), deadline: 1_900_000_000 }] };
+  const plan: Plan = { quote: { kind: 0 }, rules, milestoneTable: [], milestoneConfirmSeconds: 0, extras };
+  const base = rulesDigest(plan);
+  const changed: Plan[] = [
+    { ...plan, rules: { ...rules, rewardsStallSecs: 30 * DAY } },
+    { ...plan, extras: { ...extras, sniperWindowSlots: 10 } },
+    { ...plan, extras: { ...extras, devVestStart: 1 } },
+    { ...plan, extras: { ...extras, trialSecs: 14 * DAY } },
+    { ...plan, extras: { ...extras, heldSlots: [{ slot: 0, claimKey: key(W2), deadline: 1_900_000_000 }] } },
+    { ...plan, extras: { ...extras, heldSlots: [{ slot: 1, claimKey: key(W3), deadline: 1_900_000_000 }] } },
+    { ...plan, extras: { ...extras, heldSlots: [{ slot: 1, claimKey: key(W2), deadline: 1_900_000_001 }] } },
+    { ...plan, extras: { ...extras, heldSlots: [] } },
+    { ...plan, rules: { ...rules, team: [{ wallet: key(WALLET), bps: 6000 }, { held: { claimKey: key(W3), deadline: 1_900_000_000 }, bps: 4000 }] } },
+    { ...plan, rules: { ...rules, team: [{ wallet: key(WALLET), bps: 6000 }, { wallet: key(W2), bps: 4000 }] } },
+  ];
+  for (const [i, other] of changed.entries()) assert.notEqual(rulesDigest(other), base, `change ${i}`);
+  // a plan that carries none of the version 3 fields reads as all of them off
+  const off: Plan = { ...plan, rules: { ...rules, team: [{ wallet: key(WALLET), bps: 10000 }] }, extras: { ...extras, heldSlots: [] } };
+  const olderRules = { ...off.rules };
+  delete olderRules.rewardsStallSecs;
+  assert.equal(rulesDigest({ quote: off.quote, rules: olderRules, milestoneTable: [], milestoneConfirmSeconds: 0 }), rulesDigest(off));
+});
+
+test("v3: presets parse as launch links, set the split and nothing else, and leave every extra off", () => {
+  assert.deepEqual([...PRESET_IDS], ["usual", "burn", "holders"]);
+  const want = { usual: [6000, 2500, 1500], burn: [8000, 1000, 1000], holders: [4000, 4500, 1500] };
+  for (const id of PRESET_IDS) {
+    const read = fromLaunchQuery(Object.fromEntries(new URLSearchParams(PRESET_QUERY[id])));
+    assert.equal(read.problem, null);
+    assert.deepEqual(read.touched, ["split"], id);
+    assert.deepEqual(Object.keys(read.values), ["split"], `${id} sets nothing but the split`);
+    const split = presetValues(id).split!;
+    assert.deepEqual([split.buybackBurnBps, split.holderRewardsBps, split.creatorPayoutBps], want[id]);
+    assert.equal(presetOf(split), id);
+    // a form that starts from a preset has every extra and every version 3 rule off, and launches exactly the old launch
+    const v = values(presetValues(id));
+    assert.deepEqual([extrasOn(v), moreOn(v)], [[], []]);
+    assert.deepEqual(toInput(v).extras, NO_EXTRAS);
+    assert.deepEqual(validateValues(v, { forLaunch: true }), {});
+    assert.ok(!/wallet|ref|team|trial|early|stall/.test(PRESET_QUERY[id]));
+  }
+  assert.deepEqual(presetValues("usual").split, DEFAULT_SPLIT, "the usual is the form's own default");
+  assert.equal(presetOf({ buybackBurnBps: 5000, holderRewardsBps: 2500, creatorPayoutBps: 2500 }), null);
+});
+
+test("v3: claim keys are random, one per held row, and never reach storage, a link or the address bar", () => {
+  // the SDK makes them: fresh random bytes each time, nothing derived from a wallet or the coin
+  const keys = Array.from({ length: 8 }, () => sdk.newClaimKey());
+  assert.equal(new Set(keys.map((k) => k.publicKey.toBase58())).size, 8);
+  const link = sdk.claimLink("https://site.test/", MINT, 1, keys[0]);
+  assert.ok(link.startsWith(`https://site.test/coins/${MINT}#claim-1-`), "the secret sits after the #, which no server is sent");
+  assert.deepEqual(sdk.parseClaimFragment(link)?.slot, 1);
+  // the launch code: one new key per held row, made by the SDK, with no wallet prompt
+  const chain = readFileSync("lib/chain/launch.ts", "utf8");
+  const make = chain.slice(chain.indexOf("export function makeHeld"), chain.indexOf("\n}", chain.indexOf("export function makeHeld")));
+  assert.ok(make.length > 100 && make.length < 1500, "makeHeld was found");
+  assert.match(make, /rows\.map\(\(\{ slot \}\) => \{ const key = newClaimKey\(\);/);
+  assert.ok(!/signMessage|localStorage|sessionStorage|rememberHalfLaunch/.test(make));
+  assert.equal(chain.match(/newClaimKey\(\)/g)?.length, 1, "keys are made in one place");
+  assert.equal(chain.match(/makeHeld\(/g)?.length, 2, "and that place is called once, when the launch is priced");
+  // nothing that holds or shows a link writes it anywhere
+  const WRITES = /localStorage|sessionStorage|indexedDB|document\.cookie|history\.(push|replace)State|location\.(href|hash|assign|replace)|fetch\(|sendBeacon|console\./;
+  for (const file of ["components/panels/launch/ClaimLinks.tsx", "lib/copy/form.ts", "lib/presets.ts"]) assert.ok(!WRITES.test(readFileSync(file, "utf8")), file);
+  const flow = readFileSync("components/panels/launch/LaunchFlow.tsx", "utf8");
+  assert.ok(!/localStorage|sessionStorage|document\.cookie/.test(flow));
+  // the note this browser keeps about a half-done launch has no room for one
+  const memory = readFileSync("lib/launch-memory.ts", "utf8");
+  assert.ok(!/claim|held|secret/i.test(memory.replace("No key and no secret.", "")), "lib/launch-memory.ts keeps no claim key");
+  for (const line of chain.split("\n").filter((l) => /rememberHalfLaunch\(/.test(l))) assert.ok(!/held|link|claim/i.test(line), line);
+  // a launch link carries the shares only: no key, and nothing says which rows are held
+  const v = values({ teamOn: true, team: linkTeam, claimDays: "90", trialOn: true, earlyOn: true, stallOn: true });
+  const query = toLaunchQuery(v, { withText: true });
+  assert.equal(new URLSearchParams(query).get("team"), "40.60");
+  assert.ok(!/claim|link|held|key/.test(query), query);
+  const back = fromLaunchQuery(Object.fromEntries(new URLSearchParams(query)));
+  assert.ok(back.values.team!.every((t) => t.to === undefined && t.wallet === ""), "every row arrives as a wallet row with a blank wallet");
+  // the quote the review shows names slots, shares and deadlines only
+  assert.match(chain, /held: \{ slot: number; bps: number; deadlineTs: number \}\[\];/);
+});
+
+test("v3: the sentences say what the plan says, in the house voice", () => {
+  assert.equal(SAY.trial(14), "The creator's fee share is held until the creator collects it, 14 days at the earliest. If the creator walks away or does not collect within 14 days after that, it goes to buy and burn and the rules lock. Collecting is one signature and promises nothing after it. The hold does not stop any wallet, the creator's included, from getting holder rewards.");
+  assert.equal(SAY.identityLinkLocked, "If nobody claims in time it goes to buyback and burn, not to a team wallet. The creator keeps this link too and could claim it with any wallet. Nobody checks who claims.");
+  assert.equal(SAY.early(10), "Coins bought in the first 10 slots never count for holder rewards. Only coins a wallet bought itself after that count. Coins moved between wallets do not count on this coin. Sells come off counted coins first.");
+  assert.equal(SAY.earlyOff, "No wallet is left out for buying early.");
+  assert.equal(SAY.earlyTrust, "Our keeper works this out from the coin's trades and publishes the working. The program cannot check it.");
+  assert.equal(SAY.gradNever, "If the coin never graduates, these tokens stay locked for good.");
+  assert.equal(HELD.once, "You get one link per held share after launch. It is shown once. If you lose it, the share burns at the deadline.");
+  assert.equal(CLAIM_BOX.save, "Save this now. It cannot be shown again.");
+  assert.equal(HOLD.switch.toLowerCase(), "hold my fee share first");
+  assert.deepEqual([EARLY.note, EARLY.hint, HELD.toWallet, HELD.toLink], ["first in line gets no snack", "A slot is well under a second.", "a wallet", "a claim link"]);
+  assert.match(SAY.stall(30), /posts no real round for 30 days, anyone can send the waiting amount to buy and burn\. It covers a keeper that has stopped, not one that posts bad rounds\.$/);
+  // what the review rules out: the dropped lines, a list, the guardian, a delay, a deadline for graduation, a second destination
+  for (const line of [...FORM_COPY, SAY.trial(3), SAY.early(1), SAY.stall(30)]) {
+    assert.ok(!/[‒-―−]|\s-\s|--/.test(line), line);
+    assert.ok(!/sniper|brrr|0\.4 second|guardian|24 hour|other sites|trial|eligible holders earn|never goes back|commit\b|independent key/i.test(line), line);
+    assert.ok(!/all holders/i.test(line), line);
+  }
+  // a hold or a held share never sits beside a bare "permanent" or "nobody can change it"
+  assert.match(HOLD.lockedExcept, /^One thing can still move/);
+  assert.match(HELD.lockedExcept, /set once, when it is claimed, or goes to buyback and burn after its deadline/);
+  // the dev lock from graduation: no date, no deadline, no burn
+  assert.equal(lockSchedule(30, 180, 0, true), "Nothing unlocks before the coin graduates to PumpSwap. Then nothing unlocks for the first 30 days after graduation. Then the tokens unlock evenly from day 30 to day 180 after graduation. If the coin never graduates, these tokens stay locked for good.");
+  assert.ok(!/burn/i.test(lockSchedule(0, 7, 2500, true)));
+  assert.match(creatorPart(7500, 30, 180, true), /^The creator's 75% stays locked until the coin graduates to PumpSwap/);
+  assert.equal(lockSchedule(30, 180), "Nothing unlocks for the first 30 days after the buy. Then the tokens unlock evenly from day 30 to day 180.", "from the buy nothing changed");
+  // one checked fact per rule that is on
+  const facts = extrasFacts(input({ earlyOn: true, stallOn: true, trialOn: true, teamOn: true, team: linkTeam, devBuyOn: true, devSol: "1", vestFrom: "graduation" }));
+  for (const want of [EARLY.fact(10), STALL.fact(30), HOLD.fact(14), HELD.fact(1, 90), GRAD.fact(180)]) assert.ok(facts.includes(want), want);
 });

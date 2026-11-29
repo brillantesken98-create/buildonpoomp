@@ -1,0 +1,16 @@
+/* The holders figures on a coin's vault tab. Only existing tokens (app/globals.css); the rows are the dialog's own
+   .kv rows, re-laid here because their values are sentences, not short figures. Nothing in this file moves. */
+.holders { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.title { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; letter-spacing: -0.02em; }
+.rows .row { grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); }
+.rows .row dd { font-weight: 400; overflow-wrap: anywhere; }
+.how { border-radius: var(--radius-inner); }
+.how p { max-width: 60ch; }
+.files { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin: 0; }
+.lookup { display: grid; gap: var(--space-1); max-width: 60ch; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); color: var(--tile-ink); }
+.lookup p { margin: 0; }
+
+/* A phone: the label sits above its sentence, so neither is squeezed into a narrow column. */
+@media (max-width: 40em) {
+  .rows .row { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+}

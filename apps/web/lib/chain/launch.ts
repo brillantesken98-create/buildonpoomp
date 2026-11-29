@@ -9,16 +9,17 @@ import {
 } from "@solana/web3.js";
 import {
   BOP_VAULT_IDL_JSON, FIXED_SUPPLY, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, QUOTE_USDC, SOL_QUOTE, USDC_QUOTE,
-  bondingCurvePda, buildLaunchTransaction, buildUnsignedTransaction, cancelDevBuyInstruction, claimRewardInstruction, closeUnboundVaultInstruction,
+  bondingCurvePda, buildLaunchTransaction, buildUnsignedTransaction, cancelDevBuyInstruction, claimLink, claimRewardInstruction, closeUnboundVaultInstruction,
   curveMarketCap, devBuyInstruction, estimateLaunchCost, fetchPumpFees, fromHex, getCoinMarket, getLaunchLookupAddresses, getPlatformState, getVaultState, gradCapOf,
-  isCustomQuote, isQuoteKindAllowed, isSolQuote, milestoneFloors, minOutFloor, resolveLaunchQuote, tokenAccountAmount, tokenAta, totalFeeBps,
+  isCustomQuote, isQuoteKindAllowed, isSolQuote, milestoneFloors, minOutFloor, newClaimKey, resolveLaunchQuote, tokenAccountAmount, tokenAta, totalFeeBps,
   type ResolvedLaunchQuote, type VaultState,
 } from "@bop/sdk";
 import { base58Encode } from "@/lib/base58";
 import { CONFIG, clusterMismatch } from "@/lib/config";
 import { IMAGE_EXT, META, contentBytes, toHex, uploadMessage } from "@/lib/metadata-rules";
 import { BUYBACK_LIMITS, devBuyUnlockLine, type LaunchInput } from "@/lib/launch";
-import { PAIR_DECIMALS, PAIR_UNIT, SAY, devHolderBps, reserveDeadlineAt, rulesDigest, toSdkParams, wholeAtLeast, type LaunchFacts, type PairFacts, type TestLimits } from "@/lib/launch-extras";
+import { EARLY, GRAD, HELD, HOLD, STALL } from "@/lib/copy/form";
+import { PAIR_DECIMALS, PAIR_UNIT, SAY, devHolderBps, heldDeadlineAt, heldRows, reserveDeadlineAt, rulesDigest, toSdkParams, wholeAtLeast, type LaunchExtras, type LaunchFacts, type PairFacts, type TestLimits } from "@/lib/launch-extras";
 import { forgetHalfLaunch, rememberHalfLaunch } from "@/lib/launch-memory";
 import { quoteSymbol } from "@/lib/platform-shared";
 import type { Signer } from "@/lib/wallet/store";
@@ -80,7 +81,31 @@ export type Quote = {
   graduationReading: number | null;
   /** Unix seconds: the burn reserve's deadline, fixed when this launch was priced. Null when nothing is set aside. */
   reserveDeadlineTs: number | null;
+  /**
+   * The team shares this launch holds for a claim link: each one's place in the team, its share of the creator share
+   * and its deadline (unix seconds, fixed when the launch was priced). Never a key and never a link: those stay in
+   * the session, in memory. Empty when no share is held.
+   */
+  held: { slot: number; bps: number; deadlineTs: number }[];
 };
+/**
+ * What a launch with held shares fixes when it is priced: one deadline, and one claim key per held row. `claimKey` is
+ * the key's public half, which the vault stores. `link` carries the secret half after its "#": it is the only copy,
+ * it lives in this page's memory and nowhere else (no storage, no address bar, no server), and the page shows it once,
+ * after the network has confirmed the launch.
+ */
+export type HeldFixed = { deadlineTs: number; keys: { slot: number; claimKey: string; link: string }[] };
+/**
+ * One fresh random claim key per held row (the SDK's `newClaimKey`: `crypto.getRandomValues`, nothing derived from a
+ * wallet, a signature or the coin), made just before the launch is priced. No wallet is asked for anything. Null
+ * when the launch holds no share.
+ */
+export function makeHeld(extras: Pick<LaunchExtras, "team" | "claimDays">, mint: string, site: string, nowMs: number): HeldFixed | null {
+  const rows = heldRows(extras);
+  const deadlineTs = heldDeadlineAt(extras, nowMs);
+  if (rows.length === 0 || deadlineTs === null) return null;
+  return { deadlineTs, keys: rows.map(({ slot }) => { const key = newClaimKey(); return { slot, claimKey: key.publicKey.toBase58(), link: claimLink(site, mint, slot, key) }; }) };
+}
 /**
  * A priced launch. `tables` is the lookup table that was read and checked when it was priced; the launch is built
  * with the same one. `progress` is written once the launch is under way: what was launched and the metadata address
@@ -93,6 +118,8 @@ export type LaunchSession = {
   reserveDeadlineTs: number | null;
   /** Only ever set by the end-to-end test, for a test build of the vault program. */
   testLimits?: TestLimits;
+  /** The claim keys of this launch's held shares and their deadline, fixed when it was priced. Null when it holds none. Memory only. */
+  held: HeldFixed | null;
   progress?: { input: LaunchInput; uri: string; vaultSignature: string | null };
 };
 export type Pending = NonNullable<Failure["sent"]>;
@@ -220,16 +247,20 @@ export function lookupTableProblem(state: { addresses: PublicKey[]; deactivation
 
 const wholeTokens = (base: bigint) => Number(base) / 1e6;
 
-type Fixed = Pick<LaunchSession, "reserveDeadlineTs" | "testLimits">;
+type Fixed = Pick<LaunchSession, "reserveDeadlineTs" | "testLimits" | "held">;
 /**
  * The one mapping from the form to the SDK's launch builder (lib/launch-extras.ts toSdkParams, which has the tests),
  * with its addresses turned into keys. Pricing, the stand-in that measures a dev buy's rent, the launch that is
  * signed and the finishing of a half-done launch all build from this, with the same fixed deadline.
  */
 function launchParams(input: LaunchInput, launcher: PublicKey, mint: PublicKey, uri: string, fixed: Fixed) {
-  const p = toSdkParams(input, launcher.toBase58(), mint.toBase58(), uri, { buyback: BUYBACK_LIMITS, devBuySlippageBps: DEV_BUY_SLIPPAGE_BPS, reserveDeadlineTs: fixed.reserveDeadlineTs, testLimits: fixed.testLimits });
+  const p = toSdkParams(input, launcher.toBase58(), mint.toBase58(), uri, {
+    buyback: BUYBACK_LIMITS, devBuySlippageBps: DEV_BUY_SLIPPAGE_BPS, reserveDeadlineTs: fixed.reserveDeadlineTs, testLimits: fixed.testLimits,
+    held: fixed.held ? { deadlineTs: fixed.held.deadlineTs, claimKeys: fixed.held.keys.map((k) => k.claimKey) } : null,
+  });
   const { team, ...rest } = p;
-  return { ...rest, launcher, mint, creatorPayoutWallet: new PublicKey(p.creatorPayoutWallet), ...(team ? { team: team.map((t) => ({ wallet: new PublicKey(t.wallet), bps: t.bps })) } : {}) };
+  const member = (t: NonNullable<typeof team>[number]) => ("held" in t ? { held: { claimKey: new PublicKey(t.held.claimKey), deadline: t.held.deadline }, bps: t.bps } : { wallet: new PublicKey(t.wallet), bps: t.bps });
+  return { ...rest, launcher, mint, creatorPayoutWallet: new PublicKey(p.creatorPayoutWallet), ...(team ? { team: team.map(member) } : {}) };
 }
 
 const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
@@ -244,6 +275,9 @@ export function steps(label: TxLabel, input: LaunchInput, launcher: string): str
   const x = input.extras;
   const unit = PAIR_UNIT[x.pair];
   const how = input.locked ? ", locked forever" : ", changeable by you";
+  // A held share is registered before the vault is made, in the same transaction: the program takes no other order.
+  const held = heldRows(x);
+  const register = held.length ? [HELD.step(held.length)] : [];
   // With a team the creator share goes to the team's wallets; the payout wallet is paid from fees only if it is one of them.
   const vault = x.team
     ? `Creates the coin's vault with your fee split${how}, and ${input.payoutWallet} as the payout wallet. ${x.team.some((t) => t.wallet === input.payoutWallet) ? SAY.payoutInTeam : `${SAY.payoutNoFees}${dev ? "" : " With no dev buy it receives nothing."}`} ${x.gradSplit ? SAY.twoSplits : SAY.oneSplit}`
@@ -251,7 +285,11 @@ export function steps(label: TxLabel, input: LaunchInput, launcher: string): str
   const extras = [
     x.pair === "usdc" ? `Prices the coin in USDC. ${SAY.pair("usdc")}` : null,
     x.loyalty && x.minEligibleCoins !== null ? `Weights holder rewards by time held: up to ${x.loyalty.boostBps / 100}% extra after ${plural(x.loyalty.lookbackDays, "day")}, for wallets holding ${x.minEligibleCoins.toLocaleString("en-US")} coins or more.` : null,
-    x.team ? `Shares the creator share between ${plural(x.team.length, "team wallet")}.` : null,
+    x.team ? (held.length ? `Shares the creator share between ${plural(x.team.length, "team share")}.` : `Shares the creator share between ${plural(x.team.length, "team wallet")}.`) : null,
+    x.early ? EARLY.step(x.early.windowSlots) : null,
+    x.stallDays !== null ? STALL.step(x.stallDays) : null,
+    x.trial ? HOLD.step(x.trial.days) : null,
+    x.vestFromGraduation && dev ? GRAD.step : null,
     x.burn ? `Sets ${x.burn.reserveBps / 100}% of fees aside, released by ${plural(x.burn.milestones.length, "burn milestone")}, with a deadline ${plural(x.burn.deadlineDays, "day")} after this launch was priced.` : null,
     x.devMilestones ? `Sets ${plural(x.devMilestones.length, "dev-lock milestone")} that release ${x.devMilestones.reduce((a, m) => a + m.releaseBps, 0) / 100}% of the locked dev tokens to eligible holders.` : null,
   ].filter((line): line is string => line !== null);
@@ -259,16 +297,17 @@ export function steps(label: TxLabel, input: LaunchInput, launcher: string): str
   const bind = dev
     ? [`Buys the coin with ${label === "create" ? `the ${dev.amount} ${unit} deposit` : `${dev.amount} ${unit}`} in the same transaction, locks what it bought, and binds the vault to the coin.`, devBuyUnlockLine(input.payoutWallet, launcher, devHolderBps(x))]
     : ["Binds the vault to the coin, so the split is in force from the first trade."];
-  if (label === "init-vault") return [vault, ...extras, ...(dev ? [`Deposits ${dev.amount} ${unit} in the vault for the dev buy in the next transaction.`] : [])];
+  if (label === "init-vault") return [...register, vault, ...extras, ...(dev ? [`Deposits ${dev.amount} ${unit} in the vault for the dev buy in the next transaction.`] : [])];
   if (label === "create") return [coin, ...bind];
-  return [vault, ...extras, coin, ...bind];
+  return [...register, vault, ...extras, coin, ...bind];
 }
 
 /**
  * Why the transaction about to be signed is not the one that was priced and described, or null when it is.
  * Compared on everything the review promised: one transaction or two, the platform fee, the dev buy's floor, and
- * the vault's rules (the pair, both splits, the team, loyalty weighting, the minimum balance, the burn deadline and
- * the milestone table) as one digest.
+ * the vault's rules (the pair, both splits, the team with every held share's claim key and deadline, loyalty
+ * weighting, the minimum balance, the burn deadline, the milestone table, the stall period, the early window, where
+ * the lock clock starts and the fee share hold) as one digest.
  */
 export function planMismatch(quote: Quote, plan: { atomic: boolean; transactions: { label: TxLabel }[]; platformFeeBps: number; devBuy: { minTokensOut: bigint } | null } & Partial<Parameters<typeof rulesDigest>[0]>): string | null {
   if (plan.atomic !== quote.atomic || plan.transactions.length !== quote.transactions.length) {
@@ -278,7 +317,7 @@ export function planMismatch(quote: Quote, plan: { atomic: boolean; transactions
   if (plan.platformFeeBps !== quote.platformFeeBps) return `the platform fee was ${(quote.platformFeeBps ?? 0) / 100}% when it was priced and is ${plan.platformFeeBps / 100}% now`;
   if ((plan.devBuy?.minTokensOut.toString() ?? null) !== (quote.devBuy?.minTokensBase ?? null)) return "the dev buy's quote moved since it was priced";
   if (plan.quote && plan.rules && plan.milestoneTable && plan.milestoneConfirmSeconds !== undefined) {
-    const now = rulesDigest({ quote: plan.quote, rules: plan.rules, milestoneTable: plan.milestoneTable, milestoneConfirmSeconds: plan.milestoneConfirmSeconds });
+    const now = rulesDigest({ quote: plan.quote, rules: plan.rules, milestoneTable: plan.milestoneTable, milestoneConfirmSeconds: plan.milestoneConfirmSeconds, extras: plan.extras });
     if (now !== quote.rulesDigest) return "the vault's rules are not the ones that were reviewed";
   }
   return null;
@@ -312,6 +351,9 @@ function refused(error: unknown, input: LaunchInput): ({ ok: false } & Failure) 
   if (first) return fail({ kind: "invalid", reason: `Burn milestones: the lowest reading allowed is ${wholeAtLeast(BigInt(first[1]), decimals).toLocaleString("en-US")} ${unit}, about 2.15 times the launch reading. Nothing was signed.`, detail: error.message });
   const dev = /releases dev tokens, so it must be at least (\d+)/.exec(error.message);
   if (dev) return fail({ kind: "invalid", reason: `Dev-lock milestones: dev tokens are only released after graduation. The lowest reading allowed is ${wholeAtLeast(BigInt(dev[1]), decimals).toLocaleString("en-US")} ${unit}. Nothing was signed.`, detail: error.message });
+  // A hold has to start in the launch transaction, so the SDK builds such a launch as one transaction or not at all.
+  if (/must fit in one transaction/.test(error.message)) return fail({ kind: "invalid", reason: HOLD.tooLarge, detail: error.message });
+  if (/needs its claim keys/.test(error.message) || /the claim deadline must be/.test(error.message)) return fail({ kind: "invalid", reason: HELD.needsKeys, detail: error.message });
   if (/reserveDeadline must be/.test(error.message)) return fail({ kind: "invalid", reason: "The burn deadline has to be 7 to 730 days away when the launch is built, and this one no longer is. Nothing was signed. Price the launch again: that fixes a new deadline.", detail: error.message });
   // pump.fun counts a name, a ticker and the metadata link in bytes. The form counts the same way first (lib/launch.ts),
   // so this is reached only by a caller that skipped the form; it still gets the real reason, not a pointer at the extras.
@@ -413,27 +455,32 @@ export async function prepareLaunch(input: LaunchInput, launcherAddress: string,
     // The dev buy is paid in what the coin is priced in: lamports for a SOL coin, millionths of a USDC for a USDC coin.
     const devUnits = input.devBuy ? BigInt(Math.round(input.devBuy.amount * 10 ** decimals)) : BigInt(0);
     // A burn reserve's deadline is fixed here, once. Every later build of this launch uses the same one.
-    const fixed: Fixed = { reserveDeadlineTs: reserveDeadlineAt(x, Date.now()), testLimits: deps.testLimits };
+    // So are the claim keys of its held shares and their deadline. The keys are random and stay in this session.
+    const priceAt = Date.now();
+    const fixed: Fixed = { reserveDeadlineTs: reserveDeadlineAt(x, priceAt), testLimits: deps.testLimits, held: makeHeld(x, mint.publicKey.toBase58(), CONFIG.siteUrl, priceAt) };
+    const heldShares = fixed.held?.keys.length ?? 0;
     const [balance, estimate, quoteBalance] = await Promise.all([
       connection.getBalance(launcher, "confirmed"),
-      estimateLaunchCost(connection, { programId, quote: usdc ? USDC_QUOTE : SOL_QUOTE, devBuyAmount: devUnits, milestones: Boolean(x.burn || x.devMilestones) }),
+      estimateLaunchCost(connection, { programId, quote: usdc ? USDC_QUOTE : SOL_QUOTE, devBuyAmount: devUnits, milestones: Boolean(x.burn || x.devMilestones), heldShares }),
       usdc ? connection.getAccountInfo(tokenAta(USDC_QUOTE.mint, launcher, USDC_QUOTE.tokenProgram), "confirmed").then((a) => (a ? Number(tokenAccountAmount(a.data)) : 0)) : 0,
     ]);
     // Lamports the launch is known to take before anything is simulated. A SOL dev buy is lamports; a USDC one is
     // USDC and is priced on its own line. The 0.01 SOL the SDK also lists for a SOL dev buy (refundableCushion) is lent
     // and handed back inside the dev buy, so it is not a cost: it is the "spare" the wallet must hold, checked in `enough`.
-    const known = Number(estimate.vaultRent + estimate.milestonesRent + estimate.inboxReserve + estimate.inboxQuoteAccountRent + (usdc ? BigInt(0) : estimate.devBuyAmount));
+    const known = Number(estimate.vaultRent + estimate.milestonesRent + estimate.heldShareRent + estimate.inboxReserve + estimate.inboxQuoteAccountRent + (usdc ? BigInt(0) : estimate.devBuyAmount));
     const quoteTokens = Number(estimate.totalQuoteTokens);
     const spare = Number(estimate.refundableCushion);
     const baseLines: QuoteLine[] = [
       ...(input.devBuy && !usdc ? [{ label: "Dev buy", lamports: Number(estimate.devBuyAmount), note: "spent on your own coin, then locked" }] : []),
       { label: "Vault rent", lamports: Number(estimate.vaultRent), note: "keeps the vault account alive" },
       ...(estimate.milestonesRent > BigInt(0) ? [{ label: "Milestone table rent", lamports: Number(estimate.milestonesRent), note: "keeps the milestones account alive" }] : []),
+      ...(estimate.heldShareRent > BigInt(0) ? [{ label: HELD.costLabel, lamports: Number(estimate.heldShareRent), note: HELD.costNote }] : []),
       { label: "Inbox reserve", lamports: Number(estimate.inboxReserve), note: "keeps the vault's inbox alive" },
       ...(estimate.inboxQuoteAccountRent > BigInt(0) ? [{ label: `Inbox ${unit} account rent`, lamports: Number(estimate.inboxQuoteAccountRent), note: `the account the vault receives ${unit} in` }] : []),
     ];
     const usedTables = deps.noLookupTable ? [] : tables;
-    const of = { unit, decimals, quoteTokens, quoteBalance, reserveDeadlineTs: fixed.reserveDeadlineTs };
+    const heldBps = new Map(heldRows(x).map((h) => [h.slot, h.bps]));
+    const of = { unit, decimals, quoteTokens, quoteBalance, reserveDeadlineTs: fixed.reserveDeadlineTs, held: (fixed.held?.keys ?? []).map((k) => ({ slot: k.slot, bps: heldBps.get(k.slot) ?? 0, deadlineTs: fixed.held!.deadlineTs })) };
     type Priced = Pick<Quote, "atomic" | "transactions" | "binding" | "platformFeeBps" | "devBuy" | "rulesDigest" | "buybackMaxSpend" | "launchReading" | "graduationReading">;
     const short = (plan: Priced | null): LaunchSession => ({
       mint, launcher: launcherAddress, tables: usedTables, ...fixed,

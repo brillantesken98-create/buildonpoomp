@@ -1,9 +1,11 @@
 // The launch form's six extras (the pair, a second split after graduation, loyalty weighting, a team, burn
-// milestones, dev-lock milestones): what is typed, what it parses to, every rule, and the one mapping onto what
-// @bop/sdk's launch builder takes. No React and no chain library here, so every rule and the mapping have tests.
+// milestones, dev-lock milestones) and the version 3 rules that sit beside them (the early window, the stall rule,
+// "hold my fee share first", the lock clock from graduation, team shares held for a claim link): what is typed, what
+// it parses to, every rule, and the one mapping onto what @bop/sdk's launch builder takes. No React and no chain library here, so every rule and the mapping have tests.
 // This file imports nothing from lib/launch.ts (that file imports this one).
 import type { Split } from "@/components/FeeSplitter";
 import { base58Decode } from "./base58";
+import { EARLY, GRAD, HELD, HOLD, STALL } from "./copy/form";
 
 // ---- limits -------------------------------------------------------------------------------------------------------
 // Mirrors of @bop/sdk's constants (packages/sdk/src/constants.ts), kept as plain numbers so the form does not load
@@ -29,6 +31,20 @@ export const EXTRA_LIMITS = {
   maxConfirmSecs: 604_800,
   /** Token quotes: the most one buyback spends is never below seed / this. */
   seedMaxSpendDivisor: 3_000,
+  /** Seconds: a hold lasts 3 to 90 days, and the creator then has 14 days to collect. */
+  minTrialSecs: 3 * 86_400,
+  maxTrialSecs: 90 * 86_400,
+  trialCommitSecs: 14 * 86_400,
+  /** Seconds: with the lock clock starting at graduation, cliff plus vesting is at least 7 days. */
+  minGradVestSecs: 7 * 86_400,
+  /** Seconds: a held share's claim deadline is 30 to 730 days away when the share is registered. */
+  minHeldSecs: 30 * 86_400,
+  maxHeldSecs: 730 * 86_400,
+  /** Slots: the longest early window the program stores. */
+  maxSniperSlots: 150,
+  /** Seconds: a stall period is 14 to 365 days. */
+  minStallSecs: 14 * 86_400,
+  maxStallSecs: 365 * 86_400,
 } as const;
 const DAY = 86_400;
 const HOUR = 3_600;
@@ -47,6 +63,23 @@ export const FORM_LIMITS = {
   devReleasePct: { min: 1, max: EXTRA_LIMITS.maxDevReleaseBps / 100 },
   /** A reading is typed in whole SOL or USDC; this keeps it far inside what a number holds exactly. */
   capMax: 1_000_000_000,
+  /** "Hold my fee share first": the program's own range, in days. `commitDays` is how long the creator then has to collect. */
+  trialDays: { min: EXTRA_LIMITS.minTrialSecs / DAY, max: EXTRA_LIMITS.maxTrialSecs / DAY },
+  commitDays: EXTRA_LIMITS.trialCommitSecs / DAY,
+  /** The lock clock from graduation: the vesting (the cliff sits inside it) is at least this many days. */
+  gradVestDays: { min: EXTRA_LIMITS.minGradVestSecs / DAY },
+  /**
+   * A claim link's deadline. The program takes 30 to 730 days counted from the moment the share is registered; the
+   * form keeps a day of room each side, as the burn deadline does: the deadline is fixed when the launch is priced
+   * and the launch lands later.
+   */
+  claimDays: { min: EXTRA_LIMITS.minHeldSecs / DAY + 1, max: EXTRA_LIMITS.maxHeldSecs / DAY - 1 },
+  /** The early windows the form offers, in slots. The program stores any number up to `maxSniperSlots`. */
+  earlySlots: [1, 10, 50, 150],
+  /** The one stall period the site sends when the rule is on. */
+  stallDays: 30,
+  /** The most team shares one launch may hold for a claim link. A site limit: the launch has to stay small enough to send. */
+  maxHeld: 2,
 } as const;
 const ZERO_KEY = "11111111111111111111111111111111";
 
@@ -55,7 +88,8 @@ export const PAIR_UNIT: Record<Pair, string> = { sol: "SOL", usdc: "USDC" };
 export const PAIR_DECIMALS: Record<Pair, number> = { sol: 9, usdc: 6 };
 
 // ---- what is typed ------------------------------------------------------------------------------------------------
-export type TeamRow = { wallet: string; pct: string };
+/** `to`: "wallet" (the default) names a wallet now; "link" holds the share in the vault for a claim link and names nobody. */
+export type TeamRow = { to?: "wallet" | "link"; wallet: string; pct: string };
 export type MilestoneRow = { cap: string; releasePct: string };
 export type ExtrasValues = {
   pair: Pair;
@@ -68,6 +102,16 @@ export type ExtrasValues = {
   devMsOn: boolean; devMilestones: MilestoneRow[];
   /** Shared by both milestone lists: the vault keeps one table with one confirmation time. */
   confirmHours: string;
+  /** Shared by every team row that is held for a claim link: days from launch until an unclaimed share goes to buy and burn. */
+  claimDays: string;
+  /** F3: coins bought in the first `earlySlots` slots never count for holder rewards. */
+  earlyOn: boolean; earlySlots: string;
+  /** F1: the stall rule. When on, the site sends FORM_LIMITS.stallDays. */
+  stallOn: boolean;
+  /** F5: "hold my fee share first". */
+  trialOn: boolean; trialDays: string;
+  /** F6: when the dev lock's clock starts. */
+  vestFrom: "buy" | "graduation";
 };
 /** The site's starting values. Everything is off: a launch that never opens the extras step is the launch it always was. */
 export function extrasDefaults(split: Split): ExtrasValues {
@@ -80,6 +124,11 @@ export function extrasDefaults(split: Split): ExtrasValues {
     burnOn: false, reservePct: "10", reserveDeadlineDays: "90", burnMilestones: [],
     devMsOn: false, devMilestones: [],
     confirmHours: "6",
+    claimDays: "90",
+    earlyOn: false, earlySlots: "10",
+    stallOn: false,
+    trialOn: false, trialDays: "14",
+    vestFrom: "buy",
   };
 }
 
@@ -93,13 +142,23 @@ export type LaunchExtras = {
   loyalty: { boostBps: number; lookbackDays: number } | null;
   /** Whole coins. Set exactly when loyalty weighting or dev-lock milestones are on. */
   minEligibleCoins: number | null;
-  team: { wallet: string; bps: number }[] | null;
+  /** A row with `held` waits for a claim link: it names no wallet (`wallet` is ""). */
+  team: TeamMember[] | null;
   burn: { reserveBps: number; deadlineDays: number; milestones: Milestone[] } | null;
   devMilestones: Milestone[] | null;
   /** Set exactly when there is at least one list of milestones. */
   confirmHours: number | null;
+  /** Whole days. Set exactly when at least one team row is held for a claim link. */
+  claimDays: number | null;
+  early: { windowSlots: number } | null;
+  /** Whole days. Null while the stall rule is off. */
+  stallDays: number | null;
+  trial: { days: number } | null;
+  /** True when the dev lock's clock starts at graduation. Never true without a dev buy. */
+  vestFromGraduation: boolean;
 };
-export const NO_EXTRAS: LaunchExtras = { pair: "sol", gradSplit: null, loyalty: null, minEligibleCoins: null, team: null, burn: null, devMilestones: null, confirmHours: null };
+export type TeamMember = { wallet: string; bps: number; held?: true };
+export const NO_EXTRAS: LaunchExtras = { pair: "sol", gradSplit: null, loyalty: null, minEligibleCoins: null, team: null, burn: null, devMilestones: null, confirmHours: null, claimDays: null, early: null, stallDays: null, trial: null, vestFromGraduation: false };
 
 /** A whole number ("12") or NaN. No signs, points, exponents or commas. */
 export function parseWhole(text: string): number {
@@ -140,23 +199,53 @@ export function isOn(option: OptionId, v: ExtrasValues & Base): boolean {
 }
 export const extrasOn = (v: ExtrasValues & Base): OptionId[] => OPTION_IDS.filter((id) => isOn(id, v));
 
+/**
+ * The version 3 rules that have no row of their own among the six: "hold my fee share first", the lock clock from
+ * graduation, the early window (all three behind "more rules") and the stall rule (in the loyalty pop-up).
+ */
+export type MoreId = "hold" | "clock" | "early" | "stall";
+export const MORE_IDS: readonly MoreId[] = ["hold", "clock", "early", "stall"];
+/** Why one of them cannot be used with the rest of the form as it stands, or null. A rule that is on and blocked is not sent. */
+export function moreBlocked(id: MoreId, v: ExtrasValues & Base): string | null {
+  const sent = splitsSent(v);
+  // A hold starts when the vault is bound. With dev-lock milestones only the creator can bind it, and the program refuses the pair.
+  if (id === "hold") return sent.every((s) => s.creatorPayoutBps === 0) ? HOLD.noShare : isOn("devms", v) ? HOLD.noDevShares : null;
+  if (id === "clock") return v.devBuyOn ? null : GRAD.needsBuy;
+  // Nothing would be left out of anything: the coin pays no holder rewards and releases no dev tokens to holders.
+  if (id === "early") return sent.every((s) => s.holderRewardsBps === 0) && !isOn("devms", v) ? EARLY.needsHolders : null;
+  return sent.every((s) => s.holderRewardsBps === 0) ? EARLY.needsHolders : null;
+}
+export function moreIsOn(id: MoreId, v: ExtrasValues & Base): boolean {
+  const on = id === "hold" ? v.trialOn : id === "clock" ? v.vestFrom === "graduation" : id === "early" ? v.earlyOn : v.stallOn;
+  return on && moreBlocked(id, v) === null;
+}
+export const moreOn = (v: ExtrasValues & Base): MoreId[] => MORE_IDS.filter((id) => moreIsOn(id, v));
+
 const milestones = (rows: MilestoneRow[]): Milestone[] => rows.map((r) => ({ cap: parseWhole(r.cap), releaseBps: wholePercentBps(r.releasePct) }));
 
 export function parseExtras(v: ExtrasValues & Base): LaunchExtras {
   const loyalty = isOn("loyalty", v);
   const burn = isOn("burn", v);
   const dev = isOn("devms", v);
+  const team = isOn("team", v);
   return {
     pair: v.pair,
     gradSplit: isOn("grad", v) ? v.gradSplit : null,
     loyalty: loyalty ? { boostBps: wholePercentBps(v.loyaltyBoostPct), lookbackDays: parseWhole(v.loyaltyLookbackDays) } : null,
     minEligibleCoins: loyalty || dev ? parseWhole(v.minEligibleCoins) : null,
-    team: isOn("team", v) ? v.team.map((t) => ({ wallet: t.wallet.trim(), bps: parsePercentBps(t.pct) })) : null,
+    team: team ? v.team.map((t): TeamMember => (t.to === "link" ? { wallet: "", bps: parsePercentBps(t.pct), held: true } : { wallet: t.wallet.trim(), bps: parsePercentBps(t.pct) })) : null,
     burn: burn ? { reserveBps: wholePercentBps(v.reservePct), deadlineDays: parseWhole(v.reserveDeadlineDays), milestones: milestones(v.burnMilestones) } : null,
     devMilestones: dev ? milestones(v.devMilestones) : null,
     confirmHours: burn || dev ? parseWhole(v.confirmHours) : null,
+    claimDays: team && v.team.some((t) => t.to === "link") ? parseWhole(v.claimDays) : null,
+    early: moreIsOn("early", v) ? { windowSlots: parseWhole(v.earlySlots) } : null,
+    stallDays: moreIsOn("stall", v) ? FORM_LIMITS.stallDays : null,
+    trial: moreIsOn("hold", v) ? { days: parseWhole(v.trialDays) } : null,
+    vestFromGraduation: moreIsOn("clock", v),
   };
 }
+/** The team rows that are held for a claim link, each with its slot (its place in the team, from 0). */
+export const heldRows = (x: Pick<LaunchExtras, "team">): { slot: number; bps: number }[] => (x.team ?? []).flatMap((t, slot) => (t.held ? [{ slot, bps: t.bps }] : []));
 
 // ---- what the chain says (read by lib/chain/launch.ts when the extras step opens) ---------------------------------
 /** All in the pair's smallest units. `launchCap` and `gradCap` are readings: the price times 1,000,000,000 coins. */
@@ -173,8 +262,9 @@ const tenTo = (decimals: number) => BigInt(`1${"0".repeat(decimals)}`);
 const unitsOf = (whole: number, decimals: number) => BigInt(whole) * tenTo(decimals);
 
 // ---- rules --------------------------------------------------------------------------------------------------------
-export type ExtrasKey = "pair" | "gradSplit" | "loyaltyBoost" | "loyaltyLookback" | "minEligible" | "team" | "reservePct" | "reserveDeadline" | "burnMilestones" | "devMilestones" | "confirmHours";
-export const EXTRAS_KEYS: readonly ExtrasKey[] = ["pair", "gradSplit", "loyaltyBoost", "loyaltyLookback", "minEligible", "team", "reservePct", "reserveDeadline", "burnMilestones", "devMilestones", "confirmHours"];
+export type ExtrasKey = "pair" | "gradSplit" | "loyaltyBoost" | "loyaltyLookback" | "minEligible" | "team" | "claimDays" | "reservePct" | "reserveDeadline" | "burnMilestones" | "devMilestones" | "confirmHours" | "trialDays" | "earlySlots" | "stall";
+/** `stall` is a switch with no figure to get wrong: it is a key so a launch link can say it set it, and never carries a message. */
+export const EXTRAS_KEYS: readonly ExtrasKey[] = ["pair", "gradSplit", "loyaltyBoost", "loyaltyLookback", "minEligible", "stall", "team", "claimDays", "reservePct", "reserveDeadline", "burnMilestones", "devMilestones", "confirmHours", "trialDays", "earlySlots"];
 export type ExtrasErrors = Partial<Record<ExtrasKey, string>>;
 
 const num = (n: number) => n.toLocaleString("en-US");
@@ -204,12 +294,14 @@ export function spotOf(message: string | null | undefined): Spot | null {
 }
 
 /** One message for the team, or undefined. The first failing row is named. */
-export function teamError(team: { wallet: string; bps: number }[]): string | undefined {
+export function teamError(team: TeamMember[]): string | undefined {
   if (team.length < 1 || team.length > EXTRA_LIMITS.maxTeam) return `A team is 1 to ${EXTRA_LIMITS.maxTeam} wallets.`;
+  if (team.filter((t) => t.held).length > FORM_LIMITS.maxHeld) return HELD.tooMany(FORM_LIMITS.maxHeld);
   for (const [i, t] of team.entries()) {
-    const problem = addressProblem(t.wallet);
+    // A share held for a claim link names no wallet: there is no address to check and none to repeat.
+    const problem = t.held ? null : addressProblem(t.wallet);
     if (problem) return `Wallet ${i + 1}: ${problem}.`;
-    if (team.findIndex((o) => o.wallet === t.wallet) !== i) return `Wallet ${i + 1} is in the list twice. Each wallet gets one share.`;
+    if (!t.held && team.findIndex((o) => !o.held && o.wallet === t.wallet) !== i) return `Wallet ${i + 1} is in the list twice. Each wallet gets one share.`;
     if (!inRange(t.bps, 0, EXTRA_LIMITS.bps)) return `Wallet ${i + 1}: type a share from 0 to 100, with up to two decimals, like 33.33.`;
   }
   const sum = team.reduce((a, t) => a + t.bps, 0);
@@ -260,6 +352,9 @@ export function validateExtras(x: LaunchExtras, base: { split: Split }, facts?: 
     const team = teamError(x.team);
     if (team) errors.team = team;
   }
+  if (x.claimDays !== null && !inRange(x.claimDays, FORM_LIMITS.claimDays.min, FORM_LIMITS.claimDays.max)) errors.claimDays = HELD.daysError(FORM_LIMITS.claimDays.min, FORM_LIMITS.claimDays.max);
+  if (x.trial && !inRange(x.trial.days, FORM_LIMITS.trialDays.min, FORM_LIMITS.trialDays.max)) errors.trialDays = HOLD.daysError(FORM_LIMITS.trialDays.min, FORM_LIMITS.trialDays.max);
+  if (x.early && !(FORM_LIMITS.earlySlots as readonly number[]).includes(x.early.windowSlots)) errors.earlySlots = `Choose one of the windows: ${FORM_LIMITS.earlySlots.join(", ")} slots.`;
   if (x.burn) {
     const sent = [base.split, x.gradSplit ?? base.split];
     const least = Math.min(...sent.map((s) => s.buybackBurnBps));
@@ -301,6 +396,10 @@ export function validateExtras(x: LaunchExtras, base: { split: Split }, facts?: 
 }
 
 // ---- the one mapping onto the SDK's launch builder ----------------------------------------------------------------
+/** With the lock clock starting at graduation the vesting (the cliff sits inside it) has a floor. The message for the vesting field, or undefined. */
+export const gradVestError = (x: Pick<LaunchExtras, "vestFromGraduation">, vestDays: number): string | undefined =>
+  x.vestFromGraduation && Number.isInteger(vestDays) && vestDays < FORM_LIMITS.gradVestDays.min ? GRAD.tooShort(FORM_LIMITS.gradVestDays.min) : undefined;
+
 /** A vault split as the SDK's launch builder takes it. */
 export type SplitOut = { buybackBurnBps: number; holderRewardsBps: number; creatorPayoutBps: number; burnReserveBps: number };
 /** The burn reserve is carved out of buyback and burn, in both splits. */
@@ -347,16 +446,24 @@ export type MapContext = {
   reserveDeadlineTs?: number | null;
   /** Only for a TEST build of the vault program, and only from the end-to-end test. Never set for a real launch. */
   testLimits?: TestLimits;
+  /**
+   * Required when a team row is held for a claim link: the deadline (unix seconds) and one claim key per held row, in
+   * team order, as addresses. Both are fixed once, when the launch is priced. The keys are made in this browser just
+   * before that and live in memory only; this mapping only ever sees their public halves.
+   */
+  held?: { deadlineTs: number; claimKeys: readonly string[] } | null;
 };
 /** The SDK's BuildLaunchParams without the connection, the program and the tables, and with addresses still as text. */
 export type SdkParams = {
   launcher: string; mint: string; uri: string; name: string; symbol: string; mayhemMode: false;
   quote: { kind: Pair };
-  rules: { bonding: SplitOut; graduated: SplitOut; locked: boolean };
+  rules: { bonding: SplitOut; graduated: SplitOut; rewardsStallSeconds?: number; locked: boolean };
   creatorPayoutWallet: string;
   buyback: { maxSpend?: bigint; minIntervalSeconds: number; maxSlippageBps: number };
-  devBuy: { solAmount?: number; amount?: bigint; slippageBps: number; cliffSeconds: number; vestSeconds: number } | undefined;
-  team?: { wallet: string; bps: number }[];
+  devBuy: { solAmount?: number; amount?: bigint; slippageBps: number; cliffSeconds: number; vestSeconds: number; vestStart?: "graduation" } | undefined;
+  team?: ({ wallet: string; bps: number } | { held: { claimKey: string; deadline: number }; bps: number })[];
+  earlyRule?: { windowSlots: number };
+  trial?: { seconds: number };
   loyalty?: { boostBps: number; lookbackSeconds: number };
   minEligibleBalance?: bigint;
   milestones?: { confirmSeconds: number; items: MilestoneOut[]; testLimits?: TestLimits };
@@ -379,7 +486,7 @@ export function toSdkParams(input: MappedInput, launcher: string, mint: string, 
     quote: { kind: x.pair },
     // The vault keeps two splits (on the bonding curve, after graduation). One split is sent as both unless the
     // second was asked for. A burn reserve comes out of buyback and burn in both.
-    rules: { bonding: splitOut(input.split, reserveBps), graduated: splitOut(x.gradSplit ?? input.split, reserveBps), locked: input.locked },
+    rules: { bonding: splitOut(input.split, reserveBps), graduated: splitOut(x.gradSplit ?? input.split, reserveBps), ...(x.stallDays !== null ? { rewardsStallSeconds: x.stallDays * DAY } : {}), locked: input.locked },
     creatorPayoutWallet: input.payoutWallet,
     // The site sets these itself and the review shows them. On a USDC coin the most one buyback spends is left to
     // the SDK (the seed pump.fun gives the coin, divided by 3,000) and printed once the launch is priced.
@@ -388,10 +495,17 @@ export function toSdkParams(input: MappedInput, launcher: string, mint: string, 
       : { maxSpend: BigInt(ctx.buyback.maxSpendLamports), minIntervalSeconds: ctx.buyback.minIntervalSeconds, maxSlippageBps: ctx.buyback.maxSlippageBps },
     // The form counts vesting from launch with the cliff inside it; the program counts vesting after the cliff.
     devBuy: dev
-      ? { ...(usdc ? { amount: BigInt(Math.round(dev.amount * 10 ** PAIR_DECIMALS.usdc)) } : { solAmount: dev.amount }), slippageBps: ctx.devBuySlippageBps, cliffSeconds: dev.cliffDays * DAY, vestSeconds: (dev.vestDays - dev.cliffDays) * DAY }
+      ? { ...(usdc ? { amount: BigInt(Math.round(dev.amount * 10 ** PAIR_DECIMALS.usdc)) } : { solAmount: dev.amount }), slippageBps: ctx.devBuySlippageBps, cliffSeconds: dev.cliffDays * DAY, vestSeconds: (dev.vestDays - dev.cliffDays) * DAY, ...(x.vestFromGraduation ? { vestStart: "graduation" as const } : {}) }
       : undefined,
   };
-  if (x.team) params.team = x.team.map((t) => ({ wallet: t.wallet, bps: t.bps }));
+  if (x.team) {
+    const held = x.team.filter((t) => t.held).length;
+    if (held > 0 && (!ctx.held || ctx.held.claimKeys.length !== held || !ctx.held.deadlineTs)) throw new Error("a launch with a held share needs its claim keys and its deadline fixed before it is built");
+    let next = 0;
+    params.team = x.team.map((t) => (t.held ? { held: { claimKey: ctx.held!.claimKeys[next++], deadline: ctx.held!.deadlineTs }, bps: t.bps } : { wallet: t.wallet, bps: t.bps }));
+  }
+  if (x.early) params.earlyRule = { windowSlots: x.early.windowSlots };
+  if (x.trial) params.trial = { seconds: x.trial.days * DAY };
   if (x.loyalty) params.loyalty = { boostBps: x.loyalty.boostBps, lookbackSeconds: x.loyalty.lookbackDays * DAY };
   if (x.minEligibleCoins !== null) params.minEligibleBalance = BigInt(x.minEligibleCoins) * BigInt(COIN);
   const items = mergeMilestones(x.burn?.milestones ?? [], x.devMilestones ?? [], PAIR_DECIMALS[x.pair]);
@@ -404,6 +518,8 @@ export function toSdkParams(input: MappedInput, launcher: string, mint: string, 
 }
 /** The deadline of a burn reserve, fixed once: `days` whole days after `nowMs`. Null when nothing is set aside. */
 export const reserveDeadlineAt = (x: LaunchExtras, nowMs: number): number | null => (x.burn ? Math.floor(nowMs / 1000) + x.burn.deadlineDays * DAY : null);
+/** The claim deadline of every held share of a launch, fixed once: `claimDays` whole days after `nowMs`. Null when no share is held. */
+export const heldDeadlineAt = (x: Pick<LaunchExtras, "claimDays">, nowMs: number): number | null => (x.claimDays !== null ? Math.floor(nowMs / 1000) + x.claimDays * DAY : null);
 
 // ---- words --------------------------------------------------------------------------------------------------------
 // Sentences the site prints about the extras (docs/V2_SPEC.md 10.4). Facts only, spelled right, no dashes.
@@ -421,7 +537,8 @@ const times = (cap: number, of: bigint, decimals: number): string | null => {
  * from the end of the cliff to the last day, both counted from the buy. `creatorBps` is that part's share of the dev
  * tokens (what dev-lock milestones do not release).
  */
-export function creatorPart(creatorBps: number, cliffDays: number, vestDays: number): string {
+export function creatorPart(creatorBps: number, cliffDays: number, vestDays: number, fromGraduation = false): string {
+  if (fromGraduation) return GRAD.creatorPart(creatorBps, cliffDays, vestDays);
   const who = `The creator's ${pct(creatorBps)}`;
   if (cliffDays >= vestDays) return `${who} stays locked for ${dayCount(cliffDays)} after the buy, then unlocks all at once.`;
   if (cliffDays === 0) return `${who} unlocks for the creator evenly from the buy to day ${num(vestDays)} after it.`;
@@ -489,10 +606,10 @@ export const SAY = {
    * named by its reading, never by a number the visitor typed them in). `cliffDays` and `vestDays` are the form's:
    * both counted from the buy, the cliff inside the vesting.
    */
-  devLock: (amount: string, unit: string, releases: { cap: number; bps: number }[], vestDays: number, cliffDays: number) => {
+  devLock: (amount: string, unit: string, releases: { cap: number; bps: number }[], vestDays: number, cliffDays: number, fromGraduation = false) => {
     const rest = EXTRA_LIMITS.bps - releases.reduce((a, r) => a + r.bps, 0);
     const list = releases.map((r, i) => `${pct(r.bps)} ${i === 0 ? "of them are released to eligible holders when the milestone at" : "at"} ${num(r.cap)} ${unit}${i === 0 ? " is confirmed" : ""}`).join(", ");
-    const tail = rest > 0 ? ` ${creatorPart(rest, cliffDays, vestDays)}` : " Nothing is left to unlock for the creator.";
+    const tail = rest > 0 ? ` ${creatorPart(rest, cliffDays, vestDays, fromGraduation)}` : " Nothing is left to unlock for the creator.";
     return `The creator buys ${amount} ${unit} of the coin as the first trade. The tokens are locked. After the coin has graduated to PumpSwap, ${list}.${tail}`;
   },
   devWho: "Released tokens go to eligible holders in proportion to their weight. That includes every wallet the creator or early buyers control: whoever holds most of the coin outside the pool receives most of each release.",
@@ -501,7 +618,30 @@ export const SAY = {
   devClaim: "Released tokens must be claimed inside the claim window of their release (at least 3 days). What is not claimed by then is burned.",
   devNeedsBuy: "Dev-lock milestones were switched off with the dev buy. They need one.",
   detach: "pump.fun can redirect any coin's creator fees to another wallet or to its own holder rewards programme. If it does, this vault stops earning.",
+  // ---- version 3 ----
+  /** F5, the owner's wording (PLAN 9.4). One destination: buy and burn. */
+  trial: (days: number) =>
+    `The creator's fee share is held until the creator collects it, ${dayCount(days)} at the earliest. If the creator walks away or does not collect within ${dayCount(FORM_LIMITS.commitDays)} after that, it goes to buy and burn and the rules lock. Collecting is one signature and promises nothing after it. The hold does not stop any wallet, the creator's included, from getting holder rewards.`,
+  /** F7: what a held share is and is not. The same three sentences are printed on the coin's rules tab while the share is open. */
+  identityLinkLocked: "If nobody claims in time it goes to buyback and burn, not to a team wallet. The creator keeps this link too and could claim it with any wallet. Nobody checks who claims.",
+  /** F3: the rule, and who applies it. */
+  early: (slots: number) => EARLY.rule(slots),
+  earlyOff: EARLY.off,
+  earlyTrust: EARLY.trust,
+  /** F1: the stall rule with its limits. */
+  stall: (days: number) => STALL.rule(days),
+  /** F6: there is no deadline and no burn. */
+  gradNever: GRAD.never,
 } as const;
+
+/** The few words a "more rules" control shows: why it cannot be used, or what it is set to, or null while it is off. */
+export function moreState(id: MoreId, v: ExtrasValues & Base): string | null {
+  const why = moreBlocked(id, v);
+  if (why) return why;
+  if (!moreIsOn(id, v)) return null;
+  const n = (text: string) => (Number.isFinite(parseWhole(text)) ? parseWhole(text) : 0);
+  return id === "hold" ? HOLD.state(n(v.trialDays)) : id === "clock" ? GRAD.state : id === "early" ? EARLY.state(n(v.earlySlots)) : STALL.state;
+}
 
 /** The few words each option's row shows at its right end. */
 export function rowState(option: OptionId, v: ExtrasValues & Base): string {
@@ -511,8 +651,13 @@ export function rowState(option: OptionId, v: ExtrasValues & Base): string {
   const show = (n: number) => (Number.isFinite(n) ? num(n) : "?");
   if (option === "pair") return PAIR_UNIT[v.pair];
   if (option === "grad") return x.gradSplit ? `${three(x.gradSplit)} after` : "same as before";
-  if (option === "loyalty") return x.loyalty ? `weighted, +${show(x.loyalty.boostBps / 100)}% for ${Number.isFinite(x.loyalty.lookbackDays) ? dayCount(x.loyalty.lookbackDays) : "? days"}` : "pro rata";
-  if (option === "team") return x.team ? (x.team.length === 1 ? "1 wallet" : `${x.team.length} wallets`) : "just you";
+  if (option === "loyalty") return `${x.loyalty ? `weighted, +${show(x.loyalty.boostBps / 100)}% for ${Number.isFinite(x.loyalty.lookbackDays) ? dayCount(x.loyalty.lookbackDays) : "? days"}` : "pro rata"}${x.stallDays !== null ? `, ${STALL.short}` : ""}`;
+  if (option === "team") {
+    if (!x.team) return "just you";
+    const held = x.team.filter((t) => t.held).length;
+    const wallets = x.team.length - held;
+    return [wallets ? (wallets === 1 ? "1 wallet" : `${wallets} wallets`) : null, held ? HELD.state(held) : null].filter(Boolean).join(", ");
+  }
   if (option === "burn") return x.burn ? `${show(x.burn.reserveBps / 100)}% aside, ${x.burn.milestones.length === 1 ? "1 milestone" : `${x.burn.milestones.length} milestones`}` : "off";
   if (!x.devMilestones) return "off";
   const total = x.devMilestones.reduce((a, m) => a + m.releaseBps, 0);
@@ -527,7 +672,13 @@ export function extrasFacts(input: MappedInput): string[] {
   if (x.pair === "usdc") out.push("The coin is set to be priced in USDC. Whether USDC is switched on here is checked against the chain when launching is on.");
   if (x.gradSplit) out.push(`The split after graduation adds up to 100%: ${three(x.gradSplit)}.`);
   if (x.loyalty && x.minEligibleCoins !== null) out.push(`Holder rewards weighted by time held: up to ${pct(x.loyalty.boostBps)} extra after ${dayCount(x.loyalty.lookbackDays)}, for wallets holding ${num(x.minEligibleCoins)} coins or more.`);
-  if (x.team) out.push(`A team of ${x.team.length === 1 ? "1 wallet" : `${x.team.length} wallets`} whose shares add up to 100%.`);
+  if (x.team) out.push(`A team of ${x.team.length === 1 ? "1 share" : `${x.team.length} shares`} that add up to 100%.`);
+  const held = heldRows(x);
+  if (held.length && x.claimDays !== null) out.push(HELD.fact(held.length, x.claimDays));
+  if (x.early) out.push(EARLY.fact(x.early.windowSlots));
+  if (x.stallDays !== null) out.push(STALL.fact(x.stallDays));
+  if (x.trial) out.push(HOLD.fact(x.trial.days));
+  if (x.vestFromGraduation && input.devBuy) out.push(GRAD.fact(input.devBuy.vestDays));
   if (x.burn && x.confirmHours !== null) out.push(`${pct(x.burn.reserveBps)} of fees set aside, released by ${x.burn.milestones.length === 1 ? "1 milestone" : `${x.burn.milestones.length} milestones`} whose shares add up to 100%, readings in ${unit} held across ${hours(x.confirmHours)}, with a deadline ${dayCount(x.burn.deadlineDays)} after launch. The lowest reading allowed is checked against the chain when launching is on.`);
   if (x.devMilestones && x.minEligibleCoins !== null) out.push(`${x.devMilestones.length === 1 ? "1 dev-lock milestone" : `${x.devMilestones.length} dev-lock milestones`} releasing ${pct(x.devMilestones.reduce((a, m) => a + m.releaseBps, 0))} of the dev tokens to eligible holders holding ${num(x.minEligibleCoins)} coins or more. The lowest reading allowed is checked against the chain when launching is on.`);
   return out;
@@ -537,24 +688,28 @@ export function extrasFacts(input: MappedInput): string[] {
  * Everything about the vault's rules that the review showed, as one string. The launch that is about to be signed
  * must produce the same string, or it is refused as changed since it was priced.
  *
- * A team row is a wallet or, since version 3 of the SDK, a held slot (a share that waits for a claim link). This form
- * sends no held slot yet; one that arrived anyway is part of the string (its claim key and its deadline), so two
- * launches that differ in it can never pass as the same.
+ * A team row is a wallet or a held slot (a share that waits for a claim link): its claim key and its deadline are
+ * part of the string, and so is each held slot's place in the team. The version 3 rules are in it too: the stall
+ * period, the early window, where the lock clock starts and how long the creator's fee share is held. A plan that
+ * carries none of them (an older SDK) reads as all of them off.
  */
 export function rulesDigest(plan: {
   quote: { kind: number };
   rules: {
     creatorWallet: { toBase58(): string }; splits: readonly { buybackBps: number; holdersBps: number; creatorBps: number; reserveBps: number }[];
     team: readonly ({ wallet: { toBase58(): string }; bps: number } | { held: { claimKey: { toBase58(): string }; deadline: number }; bps: number })[]; buybackMaxSpend: bigint; buybackMinIntervalSecs: number; buybackMaxSlippageBps: number;
-    loyaltyMode: number; loyaltyBoostBps: number; loyaltyLookbackSecs: number; minEligibleBalance: bigint; reserveDeadlineTs: number; lock: boolean;
+    loyaltyMode: number; loyaltyBoostBps: number; loyaltyLookbackSecs: number; minEligibleBalance: bigint; reserveDeadlineTs: number; rewardsStallSecs?: number; lock: boolean;
   };
+  extras?: { sniperWindowSlots: number; devVestStart: number; trialSecs: number; heldSlots: readonly { slot: number; claimKey: { toBase58(): string }; deadline: number }[] };
   milestoneTable: readonly { threshold: bigint; reserveReleaseBps: number; devReleaseBps: number }[];
   milestoneConfirmSeconds: number;
 }): string {
   const r = plan.rules;
+  const e = plan.extras;
   return JSON.stringify([
     plan.quote.kind, r.creatorWallet.toBase58(), r.splits.map((s) => [s.buybackBps, s.holdersBps, s.creatorBps, s.reserveBps]), r.team.map((t) => ("held" in t ? ["held", t.held.claimKey.toBase58(), t.held.deadline, t.bps] : [t.wallet.toBase58(), t.bps])),
     r.buybackMaxSpend.toString(), r.buybackMinIntervalSecs, r.buybackMaxSlippageBps, r.loyaltyMode, r.loyaltyBoostBps, r.loyaltyLookbackSecs, r.minEligibleBalance.toString(), r.reserveDeadlineTs, r.lock,
     plan.milestoneTable.map((m) => [m.threshold.toString(), m.reserveReleaseBps, m.devReleaseBps]), plan.milestoneConfirmSeconds,
+    r.rewardsStallSecs ?? 0, e?.sniperWindowSlots ?? 0, e?.devVestStart ?? 0, e?.trialSecs ?? 0, (e?.heldSlots ?? []).map((h) => [h.slot, h.claimKey.toBase58(), h.deadline]),
   ]);
 }

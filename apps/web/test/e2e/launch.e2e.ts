@@ -10,12 +10,13 @@ import assert from "node:assert/strict";
 import { createPrivateKey, sign } from "node:crypto";
 import fs from "node:fs";
 import { AddressLookupTableAccount, Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SendTransactionError, Transaction, TransactionMessage, VersionedTransaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { PUMP_PROGRAM_ID, SOL_QUOTE, USDC_QUOTE, activateInstruction, buildLaunchTransaction, getCoinMetadata, getMilestones, getPlatformState, getVaultState, lookupTableInstructions, tokenAccountAmount, tokenAta, updatePlatformInstruction } from "@bop/sdk";
+import { PUMP_PROGRAM_ID, SOL_QUOTE, TRIAL_STATE, USDC_QUOTE, activateInstruction, buildLaunchTransaction, claimKeyFromSecret, getCoinMetadata, getHeldShares, getMilestones, getPlatformState, getVaultState, heldSharePda, lookupTableInstructions, parseClaimFragment, tokenAccountAmount, tokenAta, updatePlatformInstruction } from "@bop/sdk";
 import { createAssociatedTokenAccountIdempotentInstruction, createMintToInstruction } from "@solana/spl-token";
 import sharp from "sharp";
 import { base58Encode } from "../../lib/base58";
 import { CONFIG } from "../../lib/config";
 import { UNPRICED_BINDING_MARGIN, cancelDevBuy, chain, checkLaunch, checkSent, closeUnboundVault, executeLaunch, finishLaunch, lookupTableProblem, planMismatch, prepareLaunch, readLaunchFacts, retryDevBuy, steps, vaultRecovery, type Deps } from "../../lib/chain/launch";
+import { EARLY, GRAD as GRAD_COPY, HELD, HOLD, STALL } from "../../lib/copy/form";
 import { DEFAULT_SPLIT, validate, type LaunchInput } from "../../lib/launch";
 import { NO_EXTRAS, SAY, wholeAtLeast, type LaunchExtras } from "../../lib/launch-extras";
 import type { Signer } from "../../lib/wallet/store";
@@ -1026,4 +1027,116 @@ test("extras, USDC switched off on the platform: the form is told so, a USDC lau
     await allow(was);
   }
   assert.ok((await readLaunchFacts({ fresh: true })).usdc, "and USDC is back on for whoever runs next");
+});
+
+// ---- version 3: the early window, the stall rule, the fee share hold, the lock clock from graduation, held shares ----
+const DAY_SECS = 86_400;
+const said = (q: { transactions: { does: string[] }[] }) => q.transactions.flatMap((t) => t.does);
+
+test("v3, nothing switched on: the vault holds no early window, no stall period, no hold, the clock starts at the buy and no share is held", async () => {
+  const k = await funded(5);
+  const { vault, out, q, session } = await launched(k, await base(k, { devBuy: { amount: 0.3, cliffDays: 0, vestDays: 30 } }));
+  assert.deepEqual([vault.sniperWindowSlots, vault.rewardsStallSecs, vault.trialSecs, vault.trialState, vault.devVestStart], [0, 0, 0, TRIAL_STATE.off, 0]);
+  assert.deepEqual(await getHeldShares(conn, new PublicKey(out.mint), { programId }), []);
+  assert.deepEqual([q.held, session.held], [[], null]);
+  assert.ok(!q.lines.some((l) => l.label === HELD.costLabel), "no held share, no rent line for one");
+});
+
+test("v3, the early window: the number of slots is in the vault as chosen, and the list of what is signed says so", async () => {
+  const k = await funded(5);
+  const { vault, q } = await launched(k, await base(k, { extras: extra({ early: { windowSlots: 10 } }) }));
+  assert.equal(vault.sniperWindowSlots, 10);
+  assert.ok(said(q).includes(EARLY.step(10)));
+  assert.deepEqual([vault.rewardsStallSecs, vault.trialSecs, vault.devVestStart, vault.loyaltyMode], [0, 0, 0, 0], "nothing else was switched on by it");
+});
+
+test("v3, the stall rule: off unless switched on, and 30 days in the vault when it is", async () => {
+  const k = await funded(5);
+  const { vault, q } = await launched(k, await base(k, { locked: false, extras: extra({ stallDays: 30 }) }));
+  assert.equal(vault.rewardsStallSecs, 30 * DAY_SECS);
+  assert.ok(said(q).includes(STALL.step(30)));
+});
+
+test("v3, hold my fee share first: with no dev buy the launch binds with activate in the same transaction, so the hold is running when the launch lands; with a dev buy it starts there too", async () => {
+  const k = await funded(8);
+  const noBuy = await launched(k, await base(k, { extras: extra({ trial: { days: 3 } }) }));
+  assert.deepEqual([noBuy.q.atomic, noBuy.q.binding, noBuy.q.transactions.length], [true, "activate", 1], "one transaction, bound by activate");
+  assert.deepEqual([noBuy.vault.trialSecs, noBuy.vault.trialState], [3 * DAY_SECS, TRIAL_STATE.running]);
+  assert.ok(noBuy.vault.trialEndTs > BigInt(0), "the clock started at binding");
+  assert.ok(said(noBuy.q).includes(HOLD.step(3)));
+  const withBuy = await launched(k, await base(k, { devBuy: { amount: 0.3, cliffDays: 0, vestDays: 30 }, extras: extra({ trial: { days: 90 } }) }));
+  assert.deepEqual([withBuy.q.atomic, withBuy.q.binding, withBuy.vault.trialSecs, withBuy.vault.trialState], [true, "dev-buy", 90 * DAY_SECS, TRIAL_STATE.running]);
+  // the form never sends a hold with dev-lock milestones, and says why; a hold outside 3 to 90 days never leaves it
+  assert.ok(validate(await base(k, { extras: extra({ trial: { days: 2 } }) }), { forLaunch: true }).trialDays);
+  assert.ok(validate(await base(k, { extras: extra({ trial: { days: 91 } }) }), { forLaunch: true }).trialDays);
+});
+
+test("v3, the lock clock from graduation: the vault starts the dev lock's clock at graduation, and a vesting under 7 days never leaves the form", async () => {
+  const k = await funded(5);
+  const input = await base(k, { devBuy: { amount: 0.3, cliffDays: 0, vestDays: 7 }, extras: extra({ vestFromGraduation: true }) });
+  const { vault, q } = await launched(k, input);
+  assert.equal(vault.devVestStart, 1);
+  assert.ok(said(q).includes(GRAD_COPY.step));
+  const short = validate(await base(k, { devBuy: { amount: 0.3, cliffDays: 0, vestDays: 6 }, extras: extra({ vestFromGraduation: true }) }), { forLaunch: true });
+  assert.equal(short.vestDays, GRAD_COPY.tooShort(7));
+});
+
+test("v3, a team share held for a claim link: registered before the vault, its rent priced on its own line, its key random and only in the session, and the launch that is signed carries the key that was priced", async () => {
+  const k = await funded(6);
+  const a = k.publicKey.toBase58();
+  const input = await base(k, { locked: false, extras: extra({ team: [{ wallet: a, bps: 6000 }, { wallet: "", bps: 4000, held: true }], claimDays: 90 }) });
+  const priced = await prepareLaunch(input, a, more());
+  assert.ok(priced.ok, show(priced));
+  const held = priced.session.held;
+  assert.ok(held && held.keys.length === 1 && held.keys[0].slot === 1, show(held));
+  const q = priced.session.quote;
+  assert.deepEqual(q.held, [{ slot: 1, bps: 4000, deadlineTs: held.deadlineTs }]);
+  const rent = q.lines.find((l) => l.label === HELD.costLabel);
+  assert.ok(rent && rent.lamports > 0, "the HeldShare rent is its own cost line");
+  assert.equal(said(q)[0], HELD.step(1), "registering comes first: the program takes no other order");
+  assert.ok(!JSON.stringify(q).includes(held.keys[0].link.split("#")[1]), "the quote the review shows never carries the secret");
+  // a second pricing of the same form makes another key
+  const again = await prepareLaunch(input, a, more());
+  assert.ok(again.ok && again.session.held && again.session.held.keys[0].claimKey !== held.keys[0].claimKey, "claim keys are random");
+  // a launch whose claim key is not the one that was priced is refused before the wallet opens
+  const wallet = walletOf(k);
+  const swapped = { ...priced.session, held: { ...held, keys: [{ ...held.keys[0], claimKey: Keypair.generate().publicKey.toBase58() }] } };
+  const refused = await executeLaunch(input, wallet, swapped, () => {}, more());
+  assert.ok(!refused.ok && /changed since it was priced/.test(refused.reason), show(refused));
+  assert.equal(wallet.asked, 0, "no wallet was opened");
+  // the real one: priced total equals what leaves the wallet, the rent line included
+  const before = await balance(k);
+  const out = await executeLaunch(input, wallet, priced.session, () => {}, more());
+  assert.ok(out.ok, show(out));
+  assert.equal(before - (await balance(k)), q.totalLamports, "priced total equals what was spent");
+  const mint = new PublicKey(out.mint);
+  const vault = await vaultOf(out.mint);
+  assert.deepEqual(vault.team.map((t) => [t.wallet.toBase58(), t.bps]), [[a, 6000], [heldSharePda(programId, mint, 1).toBase58(), 4000]], "the held slot waits on its own HeldShare address");
+  const shares = await getHeldShares(conn, mint, { programId });
+  assert.equal(shares.length, 1);
+  assert.deepEqual([shares[0].slot, shares[0].open, shares[0].claimKey.toBase58(), Number(shares[0].deadlineTs), shares[0].payer.toBase58()], [1, true, held.keys[0].claimKey, held.deadlineTs, a]);
+  assert.ok(Math.abs(held.deadlineTs - (Date.now() / 1000 + 90 * DAY_SECS)) < 600, "the deadline is 90 days from pricing");
+  // the link shown once after launch opens the coin's page on this site and holds the key the vault stored
+  const link = held.keys[0].link;
+  assert.ok(link.startsWith(`${CONFIG.siteUrl.replace(/\/+$/, "")}/coins/${out.mint}#claim-1-`), link);
+  const fragment = parseClaimFragment(link);
+  assert.ok(fragment && fragment.slot === 1);
+  assert.equal(claimKeyFromSecret(fragment.secret).publicKey.toBase58(), held.keys[0].claimKey);
+});
+
+test("v3, a hold together with a held share, the early window and the stall rule: one transaction or a plain refusal, never two", async () => {
+  const k = await funded(8);
+  const a = k.publicKey.toBase58();
+  const input = await base(k, { locked: false, extras: extra({ trial: { days: 14 }, early: { windowSlots: 150 }, stallDays: 30, team: [{ wallet: "", bps: 5000, held: true }, { wallet: a, bps: 5000 }], claimDays: 31 }) });
+  const priced = await prepareLaunch(input, a, more());
+  if (!priced.ok) {
+    console.log(`      a hold with a held share did not fit one transaction: ${priced.reason}`);
+    assert.equal(priced.reason, HOLD.tooLarge);
+    return;
+  }
+  assert.deepEqual([priced.session.quote.atomic, priced.session.quote.transactions.length], [true, 1], "a launch with a hold is never split in two");
+  const { vault, out } = await launched(k, input);
+  assert.deepEqual([vault.trialSecs, vault.trialState, vault.sniperWindowSlots, vault.rewardsStallSecs], [14 * DAY_SECS, TRIAL_STATE.running, 150, 30 * DAY_SECS]);
+  const shares = await getHeldShares(conn, new PublicKey(out.mint), { programId });
+  assert.deepEqual(shares.map((h) => [h.slot, h.open]), [[0, true]]);
 });

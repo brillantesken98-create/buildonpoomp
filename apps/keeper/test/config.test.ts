@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import bs58 from "bs58";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { PUMP_PROGRAM_ID } from "@bop/sdk";
-import { describeConfig, loadConfig, parseKeypair } from "../src/config.js";
+import { PUMP_PROGRAM_ID, REWARDS_STALL_FLOOR_LAMPORTS, REWARDS_STALL_FLOOR_SEED_DIVISOR } from "@bop/sdk";
+import { MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR, describeConfig, loadConfig, parseKeypair } from "../src/config.js";
 import { startHealthServer } from "../src/health.js";
 import { eventToRow } from "../src/keeper.js";
 import { createLogger } from "../src/log.js";
@@ -166,6 +166,59 @@ test("published files: epoch files and samples are served read-only from the loo
     assert.equal((await get("/epoch-files/M/0/3.json", "POST")).code, 404, "read-only");
     assert.equal((await get("/coins")).code, 404);
     assert.ok(!asked.includes("/coins") && !asked.includes("/healthz"));
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// ---- version 3 -------------------------------------------------------------------
+test("config guards: the keeper may never wait for more than the program's stall floor before it posts a round", () => {
+  // SOL coins: the floor is 0.05 SOL, which is also the default
+  assert.equal(loadConfig(base).minRewardsEpochLamports, REWARDS_STALL_FLOOR_LAMPORTS);
+  assert.equal(loadConfig({ ...base, MIN_REWARDS_EPOCH_LAMPORTS: "50000000" }).minRewardsEpochLamports, 50_000_000n);
+  assert.equal(loadConfig({ ...base, MIN_REWARDS_EPOCH_LAMPORTS: "5000000" }).minRewardsEpochLamports, 5_000_000n, "lower is fine: the keeper then posts sooner");
+  assert.throws(() => loadConfig({ ...base, MIN_REWARDS_EPOCH_LAMPORTS: "50000001" }), /MIN_REWARDS_EPOCH_LAMPORTS must not be above 50000000/);
+  // token quotes: the keeper's smallest round is 5 x seed / divisor, the floor is seed / 600
+  assert.equal(MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR, 3000n);
+  assert.equal(MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR, REWARDS_STALL_FLOOR_SEED_DIVISOR * 5n);
+  assert.equal(loadConfig({ ...base, TOKEN_QUOTE_THRESHOLD_DIVISOR: "3000" }).tokenQuoteThresholdDivisor, 3000n);
+  assert.equal(loadConfig({ ...base, TOKEN_QUOTE_THRESHOLD_DIVISOR: "300000" }).tokenQuoteThresholdDivisor, 300_000n, "higher is fine");
+  assert.throws(() => loadConfig({ ...base, TOKEN_QUOTE_THRESHOLD_DIVISOR: "2999" }), /TOKEN_QUOTE_THRESHOLD_DIVISOR must be at least 3000/);
+  // the arithmetic the guard stands for, on a real seed: at the limit the keeper's threshold equals the floor, never above it
+  const seed = 30_000_000_000n;
+  assert.ok((seed / MIN_TOKEN_QUOTE_THRESHOLD_DIVISOR) * 5n <= seed / REWARDS_STALL_FLOOR_SEED_DIVISOR);
+});
+
+test("config: the three new tasks have intervals, with defaults and a floor of one second", () => {
+  const c = loadConfig(base);
+  assert.deepEqual([c.intervals.early, c.intervals.holders, c.intervals.stall], [30, 120, 3600]);
+  const d = loadConfig({ ...base, EARLY_INTERVAL_SECS: "5", HOLDERS_INTERVAL_SECS: "7", STALL_INTERVAL_SECS: "9" });
+  assert.deepEqual([d.intervals.early, d.intervals.holders, d.intervals.stall], [5, 7, 9]);
+  for (const name of ["EARLY_INTERVAL_SECS", "HOLDERS_INTERVAL_SECS", "STALL_INTERVAL_SECS"]) assert.throws(() => loadConfig({ ...base, [name]: "0" }), new RegExp(name));
+  assert.deepEqual((describeConfig(c).intervals as Record<string, number>).stall, 3600, "and they are in what is logged at start");
+});
+
+test("published files: the epoch file index and the early-window file are served, with the cache rule the lookup gives them", async () => {
+  const server = await startHealthServer(0, () => ({ ok: true, body: {} }), async (path) => {
+    if (path === "/epoch-files/M/index.json") return { contentType: "application/json", body: '{"files":[]}', cacheControl: "public, max-age=30" };
+    if (path === "/early/M.json") return { contentType: "application/json", body: '{"file":{}}', cacheControl: "public, max-age=60" };
+    return null;
+  });
+  const port = (server.address() as { port: number }).port;
+  const get = (path: string, method = "GET") =>
+    new Promise<{ code: number; body: string; cache: string | undefined; cors: string | undefined }>((resolve, reject) => {
+      http.request({ host: "127.0.0.1", port, path, method }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (d) => chunks.push(d));
+        res.on("end", () => resolve({ code: res.statusCode ?? 0, body: Buffer.concat(chunks).toString(), cache: res.headers["cache-control"], cors: res.headers["access-control-allow-origin"] as string | undefined }));
+      }).on("error", reject).end();
+    });
+  try {
+    assert.deepEqual(await get("/epoch-files/M/index.json"), { code: 200, body: '{"files":[]}', cache: "public, max-age=30", cors: "*" });
+    assert.deepEqual(await get("/early/M.json"), { code: 200, body: '{"file":{}}', cache: "public, max-age=60", cors: "*" });
+    assert.equal((await get("/early/none.json")).code, 404, "a coin whose window has not been read yet");
+    assert.equal((await get("/early/M.json", "POST")).code, 404, "read-only");
+    assert.equal((await get("/early")).code, 404);
   } finally {
     await new Promise((r) => server.close(r));
   }

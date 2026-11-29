@@ -20,6 +20,12 @@ async function main(): Promise<void> {
   const chain = new Chain({ connection, programId: cfg.programId, payer: cfg.keeper, dryRun: cfg.dryRun, priorityFeeMicroLamports: cfg.priorityFeeMicroLamports, log, confirmPollMs: cfg.confirmPollMs });
   const balance = BigInt(await connection.getBalance(cfg.keeper.publicKey, "confirmed"));
   if (balance < cfg.minKeeperBalanceLamports) log.warn("keeper balance is low", { balance, wanted: cfg.minKeeperBalanceLamports });
+  // The rewards key pays the rent of every reward round it posts. When it is a wallet of its own it needs SOL of its
+  // own: a dry one posts nothing, and on a coin with the stall rule that ends with the holders' money going to the burn.
+  if (!cfg.rewardsKey.publicKey.equals(cfg.keeper.publicKey)) {
+    const rewardsBalance = BigInt(await connection.getBalance(cfg.rewardsKey.publicKey, "confirmed"));
+    if (rewardsBalance < cfg.minKeeperBalanceLamports) log.warn("rewards key balance is low: it pays the rent of every reward round it posts", { rewardsKey: cfg.rewardsKey.publicKey.toBase58(), balance: rewardsBalance, wanted: cfg.minKeeperBalanceLamports });
+  }
 
   const keeper = new Keeper(cfg, chain, repo, log);
   const startedAt = new Date().toISOString();
@@ -48,7 +54,7 @@ async function main(): Promise<void> {
     };
   }, keeper.files);
   const addr = server.address();
-  log.info("health endpoint listening", { port: typeof addr === "object" && addr ? addr.port : cfg.port, path: "/healthz", files: ["/epoch-files/<mint>/<asset>/<epoch id>.json", "/samples/<mint>/<sample id>.bin"] });
+  log.info("health endpoint listening", { port: typeof addr === "object" && addr ? addr.port : cfg.port, path: "/healthz", files: ["/epoch-files/<mint>/<asset>/<epoch id>.json", "/epoch-files/<mint>/index.json", "/samples/<mint>/<sample id>.bin", "/early/<mint>.json"] });
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {

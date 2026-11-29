@@ -72,3 +72,15 @@ export function Wall({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** Three sliders, each set somewhere else: the mark on the button that opens the split presets. Drawn like the icons of components/ui/icons. */
+export function PresetsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="17" cy="17" r="2" />
+    </svg>
+  );
+}

@@ -6,8 +6,9 @@ import type { Failure, FailureKind } from "./chain/errors";
 import type { LaunchSession, Quote, Stage } from "./chain/launch";
 import { base58Decode } from "./base58";
 import { CONFIG } from "./config";
+import { GRAD } from "./copy/form";
 import { DEV_BUY, PAUSED } from "./copy/p0";
-import { EXTRAS_KEYS, PAIR_DECIMALS, PAIR_UNIT, creatorPart, holderPart, extrasDefaults, extrasFacts, parseExtras, validateExtras, type ExtrasKey, type ExtrasValues, type LaunchExtras, type LaunchFacts } from "./launch-extras";
+import { EXTRAS_KEYS, PAIR_DECIMALS, PAIR_UNIT, creatorPart, gradVestError, holderPart, extrasDefaults, extrasFacts, parseExtras, validateExtras, type ExtrasKey, type ExtrasValues, type LaunchExtras, type LaunchFacts } from "./launch-extras";
 import { fromLaunchQuery, type Query } from "./launch-link";
 import { textProblem } from "./metadata-rules";
 import type { Signer } from "./wallet/store";
@@ -24,7 +25,7 @@ export type LaunchInput = {
   payoutWallet: string;
   /** `amount` is a decimal in the pair's unit: SOL for a SOL coin, USDC for a USDC coin. */
   devBuy: { amount: number; cliffDays: number; vestDays: number } | null;
-  /** The six extras, parsed. Every one is off (null) unless the visitor switched it on. See lib/launch-extras.ts. */
+  /** The extras and the version 3 rules, parsed. Every one is off (null or false) unless the visitor switched it on. See lib/launch-extras.ts. */
   extras: LaunchExtras;
 };
 export type { LaunchExtras, LaunchFacts };
@@ -71,11 +72,16 @@ export function devBuyUnlockLine(payoutWallet: string, launcher: string | null, 
   return `When the lock opens, ${what} to the creator payout wallet ${payoutWallet}, not to the wallet that pays for them.${tail}`;
 }
 
-/** The dev lock's schedule in words, exactly as the vault runs it: nothing before the cliff, then evenly from the cliff to the last day. */
-export function lockSchedule(cliffDays: number, vestDays: number, holderBps = 0): string {
+/**
+ * The dev lock's schedule in words, exactly as the vault runs it: nothing before the cliff, then evenly from the cliff
+ * to the last day. `fromGraduation` (F6): both day counts run from the day the coin graduates, not from the buy, and
+ * a coin that never graduates keeps the tokens locked. There is no deadline and nothing is burned.
+ */
+export function lockSchedule(cliffDays: number, vestDays: number, holderBps = 0, fromGraduation = false): string {
   // With dev-lock milestones the schedule is the creator's part only; the rest is released at milestones, never by date.
   if (holderBps >= TOTAL_BPS) return `Nothing unlocks by date. ${holderPart(holderBps)}`;
-  if (holderBps > 0) return `${creatorPart(TOTAL_BPS - holderBps, cliffDays, vestDays)} ${holderPart(holderBps)}`;
+  if (holderBps > 0) return `${creatorPart(TOTAL_BPS - holderBps, cliffDays, vestDays, fromGraduation)} ${holderPart(holderBps)}${fromGraduation ? ` ${GRAD.never}` : ""}`;
+  if (fromGraduation) return `${GRAD.schedule(cliffDays, vestDays)} ${GRAD.never}`;
   if (cliffDays >= vestDays) return `Nothing unlocks for ${days(cliffDays)} after the buy. Then everything unlocks at once.`;
   if (cliffDays === 0) return `The tokens unlock evenly from the buy to day ${vestDays.toLocaleString("en-US")} after it.`;
   return `Nothing unlocks for the first ${days(cliffDays)} after the buy. Then the tokens unlock evenly from day ${cliffDays.toLocaleString("en-US")} to day ${vestDays.toLocaleString("en-US")}.`;
@@ -118,6 +124,10 @@ export const FIELD_LABEL: Record<FieldKey, string> = {
   loyaltyLookback: "Loyalty period",
   minEligible: "Minimum balance",
   team: "Team",
+  claimDays: "Claim deadline",
+  trialDays: "Fee share hold",
+  earlySlots: "Early window",
+  stall: "Stall rule",
   reservePct: "Share set aside",
   reserveDeadline: "Burn deadline",
   burnMilestones: "Burn milestones",
@@ -300,6 +310,10 @@ export function validate(input: LaunchInput, opts: ValidateOptions = {}): Errors
 
     if (!Number.isInteger(cliffDays) || cliffDays < 0) errors.cliffDays = "Type whole days, like 30. Use 0 for no cliff.";
     else if (!errors.vestDays && cliffDays > vestDays) errors.cliffDays = `The cliff cannot be longer than the vesting (${days(vestDays)}).`;
+    // F6: with the clock starting at graduation the program wants cliff plus vesting of 7 days or more. The form's
+    // vesting already holds the cliff, so it is the one figure to check.
+    const short = errors.vestDays ? undefined : gradVestError(input.extras, vestDays);
+    if (short) errors.vestDays = short;
   }
   // The extras: only the ones that are on. With none on this adds nothing.
   Object.assign(errors, validateExtras(input.extras, { split: input.split }, opts.facts));
@@ -330,7 +344,7 @@ export function validatedFacts(input: LaunchInput): string[] {
     `The split adds up to 100%: ${percent(split.buybackBurnBps)} buyback and burn, ${percent(split.holderRewardsBps)} holder rewards, ${percent(split.creatorPayoutBps)} creator payout.`,
     input.locked ? "The split is set to lock forever." : "The split is set to stay changeable by you.",
     "The payout wallet decodes to a Solana address.",
-    devBuy ? `Dev buy of ${solAmount(devBuy.amount)} ${PAIR_UNIT[input.extras.pair]}, cliff ${days(devBuy.cliffDays)}, vesting ${days(devBuy.vestDays)}.` : "No dev buy.",
+    devBuy ? `Dev buy of ${solAmount(devBuy.amount)} ${PAIR_UNIT[input.extras.pair]}, cliff ${days(devBuy.cliffDays)}, vesting ${days(devBuy.vestDays)}${input.extras.vestFromGraduation ? ", both counted from graduation" : ""}.` : "No dev buy.",
     ...extrasFacts(input),
   ];
 }

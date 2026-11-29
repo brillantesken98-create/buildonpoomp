@@ -465,6 +465,13 @@ test("parseTradeEvents reports the first-slot fee, the buyback slice and a real 
   assert.deepEqual([buy.venue, buy.side, buy.tokenAmount, buy.quoteAmount, buy.feeProtocol, buy.feeCreator, buy.feeLp, buy.feeBuyback, buy.feeBlock0], ["pool", "buy", 10n, 20n, 2n, 3n, 1n, 4n, 0n]);
   assert.deepEqual([buy.priceNum, buy.priceDen], [900n + 5n + 19n, 500n - 10n]);
   assert.deepEqual(parseTradeEvents(fakeTx([buyIx]), "sig", { mint }), [], "without the pool a pool trade is not read");
+  // buy_exact_quote_in_v2 writes what the wallet paid into quote_amount_in and the
+  // after-fee amount into user_quote_amount_in (measured, tests/p0-quotes.test.ts E6):
+  // the row is what the wallet paid either way.
+  const exactIx = await eventIx("pump_amm.json", ["BuyEvent"], "BuyEvent", { pool, user: trader, base_amount_out: new BN(10), quote_amount_in: new BN(26), user_quote_amount_in: new BN(20), protocol_fee: new BN(2), coin_creator_fee: new BN(3), lp_fee: new BN(1), buyback_fee: new BN(4), pool_quote_token_reserves: new BN(900), pool_base_token_reserves: new BN(500), quote_amount_in_with_lp_fee: new BN(19), virtual_quote_reserves: new BN(5) });
+  assert.equal(parseTradeEvents(fakeTx([exactIx]), "sig", { mint, pool })[0]!.quoteAmount, 26n);
+  const v2Ix = await eventIx("pump_amm.json", ["BuyEvent"], "BuyEvent", { pool, user: trader, base_amount_out: new BN(10), quote_amount_in: new BN(14), user_quote_amount_in: new BN(20), protocol_fee: new BN(2), coin_creator_fee: new BN(3), lp_fee: new BN(1), buyback_fee: new BN(4), pool_quote_token_reserves: new BN(900), pool_base_token_reserves: new BN(500), quote_amount_in_with_lp_fee: new BN(19), virtual_quote_reserves: new BN(5) });
+  assert.equal(parseTradeEvents(fakeTx([v2Ix]), "sig", { mint, pool })[0]!.quoteAmount, 20n);
 
   const sellPoolIx = await eventIx("pump_amm.json", ["SellEvent"], "SellEvent", { pool, user: trader, base_amount_in: new BN(10), user_quote_amount_out: new BN(18), protocol_fee: new BN(2), coin_creator_fee: new BN(3), lp_fee: new BN(1), buyback_fee: new BN(4), pool_quote_token_reserves: new BN(900), pool_base_token_reserves: new BN(500), quote_amount_out_without_lp_fee: new BN(19), virtual_quote_reserves: new BN(-5) });
   const sellPool = parseTradeEvents(fakeTx([sellPoolIx]), "sig", { mint, pool })[0]!;

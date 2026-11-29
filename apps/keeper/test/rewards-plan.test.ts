@@ -173,3 +173,41 @@ test("planEpoch invariants over random inputs: never above the cap or the bucket
     assert.deepEqual(planEpoch({ ...input, balances: shuffled }).leaves, p.leaves);
   }
 });
+
+// ---- version 3: the clamp behind the accrual reset (S5) ------------------------------
+// A stall release moves the whole holder bucket to buy and burn. The indexer
+// zeroes the stored accruals in the transaction that stores the event, and the
+// round after it plans from nothing. This is the belt to those braces: if
+// accruals from before the release ever reached the planner anyway, "bucket
+// minus what is owed" must never go below zero and old debts must never be
+// paid out of money that arrived afterwards.
+test("planEpoch after a stall release: stale accruals above the refilled bucket are dropped and the new money is shared from zero", () => {
+  const stale = new Map([["A", 70_000_000n], ["B", 30_000_000n]]); // owed out of a bucket that is gone
+  const p = planEpoch({ bucket: 10_000_000n, balances: new Map([["A", 1n], ["B", 1n], ["C", 2n]]), accruals: stale, minLeaf: MIN_LEAF });
+  assert.equal(p.accrualsReset, true);
+  assert.equal(p.forfeited, 0n, "nothing was forfeited: it was never there");
+  assert.equal(p.distributed, 10_000_000n, "the whole bucket is new money, not bucket minus 100,000,000");
+  assert.ok(p.total <= 5_000_000n, "and the round still obeys the cap");
+  assert.equal(p.total + sum(p.accrualsAfter.values()), 10_000_000n, "what is paid plus what is carried is the bucket, not a coin more");
+  for (const l of p.leaves) assert.ok(l.amount > 0n);
+  // exactly what an empty accrual table gives: the stale rows changed nothing
+  const clean = planEpoch({ bucket: 10_000_000n, balances: new Map([["A", 1n], ["B", 1n], ["C", 2n]]), accruals: new Map(), minLeaf: MIN_LEAF });
+  assert.deepEqual(p.leaves, clean.leaves);
+  assert.deepEqual([...p.accrualsAfter].sort(), [...clean.accrualsAfter].sort());
+});
+
+test("planEpoch never shares out a negative amount, whatever the accruals say", () => {
+  let seed = 7;
+  const rnd = (n: number) => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) % n;
+  for (let i = 0; i < 300; i++) {
+    const bucket = BigInt(rnd(50_000_000));
+    const holders = Array.from({ length: 1 + rnd(6) }, (_x, j) => `H${j}`);
+    const balances = new Map(holders.map((h) => [h, BigInt(1 + rnd(1000))]));
+    const accruals = new Map(holders.filter(() => rnd(2) === 0).map((h) => [h, BigInt(rnd(80_000_000))]));
+    const p = planEpoch({ bucket, balances, accruals, minLeaf: MIN_LEAF });
+    assert.ok(p.distributed >= 0n && p.distributed <= bucket, "new money is between nothing and the bucket");
+    assert.ok(p.total <= bucket / 2n, "the cap holds");
+    assert.ok(p.total + sum(p.accrualsAfter.values()) <= bucket, "nothing is owed beyond what the vault holds for holders");
+    for (const a of p.accrualsAfter.values()) assert.ok(a > 0n);
+  }
+});

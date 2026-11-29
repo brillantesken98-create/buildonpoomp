@@ -8,6 +8,8 @@ export interface HealthSnapshot {
 export interface PublishedFile {
   contentType: string;
   body: string | Uint8Array;
+  /** Default: immutable for a year. A list that grows (the epoch file index) or a file that is still to come sets its own. */
+  cacheControl?: string;
 }
 /** Looks up a published file by URL path; null when there is none. */
 export type FileLookup = (path: string) => Promise<PublishedFile | null>;
@@ -17,12 +19,14 @@ export type FileLookup = (path: string) => Promise<PublishedFile | null>;
  * With `files`, also serves the published epoch inputs (read-only, public):
  *   /epoch-files/<mint>/<asset>/<epoch id>.json   the canonical epoch file
  *   /samples/<mint>/<sample id>.bin               one balance sample (40-byte records)
+ *   /epoch-files/<mint>/index.json                every epoch file of a coin, for a mirror
+ *   /early/<mint>.json                            the coin's early-window file
  * Everything else is 404.
  */
 export function startHealthServer(port: number, snapshot: () => HealthSnapshot, files?: FileLookup): Promise<http.Server> {
   const server = http.createServer((req, res) => {
     const path = (req.url ?? "").split("?")[0] ?? "";
-    if (files && (req.method === "GET" || req.method === "HEAD") && (path.startsWith("/epoch-files/") || path.startsWith("/samples/"))) {
+    if (files && (req.method === "GET" || req.method === "HEAD") && (path.startsWith("/epoch-files/") || path.startsWith("/samples/") || path.startsWith("/early/"))) {
       files(path)
         .then((f) => {
           if (!f) {
@@ -32,7 +36,7 @@ export function startHealthServer(port: number, snapshot: () => HealthSnapshot, 
           }
           const body = typeof f.body === "string" ? Buffer.from(f.body, "utf8") : Buffer.from(f.body);
           // published files never change: an epoch's commitment and a sample's root are on record
-          res.writeHead(200, { "content-type": f.contentType, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*", "content-length": body.length });
+          res.writeHead(200, { "content-type": f.contentType, "cache-control": f.cacheControl ?? "public, max-age=31536000, immutable", "access-control-allow-origin": "*", "content-length": body.length });
           res.end(req.method === "HEAD" ? undefined : body);
         })
         .catch(() => {

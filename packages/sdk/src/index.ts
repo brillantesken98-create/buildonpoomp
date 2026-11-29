@@ -4,10 +4,9 @@ export * from "./pda.js";
 export * from "./quote.js";
 export * from "./math.js";
 export * from "./merkle.js";
-// `rewards.js` is listed name by name because version 3's epoch-file types
-// are settled in `epoch-file.js` (WP08) and `rewards.js` still carries its own
-// version 1 copies until WP15 points it at them. A star export of both would
-// be an ambiguous `EpochFile`.
+// `rewards.js` is listed name by name: the epoch-file types live in
+// `epoch-file.js` and `rewards.js` imports them from there, so only its own
+// functions and plan types are exported here.
 export {
   canonicalJson,
   computeLoyaltyWeights,

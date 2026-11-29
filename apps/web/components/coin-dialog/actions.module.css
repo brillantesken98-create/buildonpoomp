@@ -1,0 +1,19 @@
+/* The wallet actions of the coin pop-up: the held fee share, a claim link, releasing unlocked dev tokens.
+   Existing tokens only. The box takes the creator payout's own colour, because every action here is about the
+   creator's side of the fees; rows inside it sit one tone lighter, on paper. Nothing here moves. */
+.box { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-tile); background: var(--butter); color: var(--deep); }
+.plain { display: grid; gap: var(--space-2); min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--paper); color: var(--deep); }
+.plain .row { background: var(--tile); }
+.text { display: grid; gap: var(--space-1); flex: 1 1 16rem; min-width: 0; }
+.small { font-size: var(--step-small); line-height: 1.45; }
+.strong { font-weight: 600; }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wallet { font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; word-break: break-all; }
+.error { flex-basis: 100%; color: var(--danger); font-weight: 600; }
+.link { display: inline-flex; align-items: center; min-height: var(--target); color: var(--deep); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.2em; transition: text-decoration-color var(--t-hover) ease; }
+.link:hover { text-decoration-color: currentColor; }
+.note { color: var(--deep); }
+.confirm { display: grid; gap: var(--space-3); }
+@media (prefers-reduced-motion: reduce) { .link { transition: none; } }
+.status:empty { display: none; }

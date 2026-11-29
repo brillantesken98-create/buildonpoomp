@@ -706,11 +706,16 @@ export interface TrialStatus {
   /** v3 has one destination: a forfeited hold always buys the coin back and burns it. */
   destination: "buyback";
 }
-export function trialStatus(v: { trialSecs: number; trialState: number; trialEndTs: bigint; trialEscrowAmount: bigint }, now: bigint): TrialStatus {
+/**
+ * `commitWindowSecs` is the collect window of the program build being read:
+ * leave it out for the production build, pass the build's own figure on a test
+ * build (its window is seconds, not days).
+ */
+export function trialStatus(v: { trialSecs: number; trialState: number; trialEndTs: bigint; trialEscrowAmount: bigint }, now: bigint, commitWindowSecs: number = TRIAL_COMMIT_WINDOW_SECS): TrialStatus {
   const base = { held: v.trialEscrowAmount, destination: "buyback" as const };
   if (v.trialSecs === 0) return { ...base, phase: "off", endTs: null, commitByTs: null };
   const endTs = v.trialEndTs === 0n ? null : v.trialEndTs;
-  const commitByTs = endTs === null ? null : endTs + BigInt(TRIAL_COMMIT_WINDOW_SECS);
+  const commitByTs = endTs === null ? null : endTs + BigInt(commitWindowSecs);
   if (v.trialState === TRIAL_STATE.collected) return { ...base, phase: "committed", endTs, commitByTs };
   if (v.trialState === TRIAL_STATE.walked) return { ...base, phase: "walked", endTs, commitByTs };
   if (v.trialState === TRIAL_STATE.lapsed) return { ...base, phase: "lapsed", endTs, commitByTs };

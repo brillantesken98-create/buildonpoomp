@@ -52,6 +52,7 @@ import { tokenAta } from "./pump.js";
 import { type CoinMarket, type Venue, getCoinMarket, tokenAccountAmount } from "./state.js";
 
 const big = (b: { toString(): string }) => BigInt(b.toString());
+const larger = (a: bigint, b: bigint) => (a > b ? a : b);
 const bn = (n: bigint) => new BN(n.toString());
 const BPS = 10_000n;
 
@@ -210,7 +211,11 @@ export interface TradeQuoteBase {
   slippageBps: number;
   /** Rates the quote was computed with. */
   fees: TradeFees;
-  /** Fee amounts in quote units (estimates from the rates; the trade itself is computed by pump.fun's SDK). */
+  /**
+   * Fee amounts in quote units (estimates from the rates; the trade itself is computed by pump.fun's SDK).
+   * MEASURED (tests/p0-quotes.test.ts, test E4): these round down where the program rounds up, so each
+   * reads what the program charged or one base unit under it. `tokensOut` and `quoteOut` were exact.
+   */
   feeProtocol: bigint;
   feeCreator: bigint;
   feeLp: bigint;
@@ -743,9 +748,11 @@ export interface TradeRecord {
   feeBlock0: bigint;
   /**
    * pump.fun's buyback slice of this trade (`buyback_fee`): it buys and burns
-   * on the coin's pool later. MEASURED COMMENT, replaced by test E6: upstream
-   * does not say whether this amount sits inside `feeProtocol` or beside it,
-   * so do not add the two together.
+   * on the coin's pool later. MEASURED (tests/p0-quotes.test.ts, test E6,
+   * local validator, mainnet snapshot of 2026-11-28): it is INSIDE
+   * `feeProtocol`, on the curve and on PumpSwap, half of it at the rate that
+   * snapshot carries. A wallet pays the two or three fees and nothing on top,
+   * so never add this to `feeProtocol`.
    */
   feeBuyback: bigint;
   /** Spot price after the trade as a fraction: quote units per coin base unit (reserves after the trade). */
@@ -828,9 +835,10 @@ function curveRow(d: EventFields, common: RowCommon, eventIndex: number, filter:
   if (!pubkey(d, "mint")?.equals(filter.mint)) return null;
   const quote = num(d, "quote_amount");
   const amount = quote > 0n ? quote : num(d, "sol_amount");
-  // MEASURED COMMENT, replaced by test E6: upstream calls `fee`, `creator_fee`
-  // and `buyback_fee` "the amounts charged" without saying whether the buyback
-  // slice sits inside `fee`, so only the two certain ones are added here.
+  // MEASURED (tests/p0-quotes.test.ts, test E6): `buyback_fee` and `block0_fee`
+  // are both inside `fee`. A wallet's balance moves by exactly `quote_amount`
+  // and these two fees, on SOL and on USDC, in the creation slot and after it,
+  // so the buyback slice must not be added here.
   const fees = num(d, "fee") + num(d, "creator_fee");
   const vq = num(d, "virtual_quote_reserves") > 0n ? num(d, "virtual_quote_reserves") : num(d, "virtual_sol_reserves");
   const vt = num(d, "virtual_token_reserves");
@@ -880,7 +888,17 @@ function completionRow(d: EventFields, common: RowCommon, eventIndex: number, fi
   };
 }
 
-/** A pool trade (`BuyEvent` / `SellEvent`). */
+/**
+ * A pool trade (`BuyEvent` / `SellEvent`).
+ *
+ * MEASURED (tests/p0-quotes.test.ts, test E6): for a sale and for `buy_v2`
+ * the `quoteAmount` below is the wallet's real balance change. For
+ * `buy_exact_quote_in_v2` (the buy `buildBuyTransaction` sends) PumpSwap
+ * writes what the wallet paid into `quote_amount_in` and the amount after the
+ * three fees into `user_quote_amount_in`, the other way round from `buy_v2`,
+ * so for that instruction this row is short by the lp, protocol and creator
+ * fees. Not fixed here; the test keeps it visible as a "todo".
+ */
 function poolRow(d: EventFields, side: "buy" | "sell", common: RowCommon, eventIndex: number, filter: ParseTradeFilter): TradeRecord | null {
   if (!filter.pool || !pubkey(d, "pool")?.equals(filter.pool)) return null;
   const reserves = num(d, "pool_quote_token_reserves") + num(d, "virtual_quote_reserves");
@@ -894,7 +912,11 @@ function poolRow(d: EventFields, side: "buy" | "sell", common: RowCommon, eventI
     side,
     trader: pubkey(d, "user"),
     tokenAmount: side === "buy" ? num(d, "base_amount_out") : num(d, "base_amount_in"),
-    quoteAmount: side === "buy" ? num(d, "user_quote_amount_in") : num(d, "user_quote_amount_out"),
+    // Measured (tests/p0-quotes.test.ts E6): `buy_v2` writes what the wallet paid
+    // into `user_quote_amount_in`, `buy_exact_quote_in_v2` writes it into
+    // `quote_amount_in` and the after-fee amount into `user_quote_amount_in`.
+    // The larger of the two is what the wallet paid in both.
+    quoteAmount: side === "buy" ? larger(num(d, "user_quote_amount_in"), num(d, "quote_amount_in")) : num(d, "user_quote_amount_out"),
     quoteMint: filter.quoteMint ?? WSOL_MINT,
     feeProtocol: num(d, "protocol_fee"),
     feeCreator: num(d, "coin_creator_fee"),

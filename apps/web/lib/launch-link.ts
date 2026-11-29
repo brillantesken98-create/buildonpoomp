@@ -2,7 +2,7 @@
 // set of rules (split, lock, dev buy lock, extras). No React and no chain library here, so both directions have tests.
 //
 // What a link can never do, in either direction: name a wallet (the payout wallet, a team wallet), carry a picture, a
-// description, a key or a mint. The reader below has no code path that writes a wallet, so a crafted link cannot aim a
+// description, a key (a held team share's claim key least of all) or a mint. The reader below has no code path that writes a wallet, so a crafted link cannot aim a
 // payout anywhere: team rows arrive with their share and a blank wallet, and the form refuses them until one is typed.
 // Every value a link sets is checked here for shape and range, and again by validate() like anything typed by hand.
 // Keys this file does not list are dropped and never stored. That includes `ref`.
@@ -12,7 +12,7 @@
 import type { Split } from "@/components/FeeSplitter";
 import type { CoinExtras } from "./coin-extras";
 import { LIMITS, STEP_BPS, splitError, type FieldKey, type FormValues } from "./launch";
-import { EXTRA_LIMITS, FORM_LIMITS, isOn, parsePercentBps, type MilestoneRow } from "./launch-extras";
+import { EXTRA_LIMITS, FORM_LIMITS, isOn, moreIsOn, parsePercentBps, type MilestoneRow } from "./launch-extras";
 import type { Coin, Split4 } from "./platform-shared";
 
 export const LINK_VERSION = 1;
@@ -33,7 +33,8 @@ export type LinkRead = {
 };
 
 /** Every key a link may carry, in the order they are written. Anything else in a query string is ignored. */
-export const LINK_KEYS = ["v", "name", "symbol", "burn", "holders", "creator", "lock", "pair", "dev", "cliff", "vest", "g", "loy", "min", "team", "res", "bm", "dm", "conf"] as const;
+/** Version 3 adds `vf` (the lock clock: "g" for graduation), `stall` ("1"), `trial` (days of the fee share hold) and `early` (slots of the early window). */
+export const LINK_KEYS = ["v", "name", "symbol", "burn", "holders", "creator", "lock", "pair", "dev", "cliff", "vest", "vf", "g", "loy", "min", "stall", "team", "res", "bm", "dm", "conf", "trial", "early"] as const;
 export type LinkKey = (typeof LINK_KEYS)[number];
 type Parts = Partial<Record<LinkKey, string>>;
 
@@ -123,6 +124,9 @@ export function fromLaunchQuery(query: Query): LinkRead {
     touched.push("cliffDays", "vestDays");
   }
 
+  // The lock clock from graduation. Like the day counts it is kept without an amount; the form says what it still needs.
+  if (one(query.vf) === "g") { values.vestFrom = "graduation"; if (!touched.includes("vestDays")) touched.push("vestDays"); }
+
   const pair = one(query.pair);
   if (pair === "usdc") { values.pair = "usdc"; touched.push("pair"); }
 
@@ -141,6 +145,10 @@ export function fromLaunchQuery(query: Query): LinkRead {
   const min = whole(one(query.min), FORM_LIMITS.eligibleCoins.min, FORM_LIMITS.eligibleCoins.max);
   if (min !== null) { values.minEligibleCoins = String(min); touched.push("minEligible"); }
 
+  if (one(query.stall) === "1") { values.stallOn = true; touched.push("stall"); }
+
+  // Shares only. A link never says which rows are held for a claim link, and can carry no key: every row arrives as a
+  // wallet row with a blank wallet.
   const team = readTeam(one(query.team));
   if (team) { values.teamOn = true; values.team = team.map((pct) => ({ wallet: "", pct })); touched.push("team"); }
 
@@ -163,6 +171,11 @@ export function fromLaunchQuery(query: Query): LinkRead {
 
   const conf = whole(one(query.conf), FORM_LIMITS.confirmHours.min, FORM_LIMITS.confirmHours.max);
   if (conf !== null) { values.confirmHours = String(conf); touched.push("confirmHours"); }
+
+  const trial = whole(one(query.trial), FORM_LIMITS.trialDays.min, FORM_LIMITS.trialDays.max);
+  if (trial !== null) { values.trialOn = true; values.trialDays = String(trial); touched.push("trialDays"); }
+  const early = whole(one(query.early), 1, EXTRA_LIMITS.maxSniperSlots);
+  if (early !== null && (FORM_LIMITS.earlySlots as readonly number[]).includes(early)) { values.earlyOn = true; values.earlySlots = String(early); touched.push("earlySlots"); }
 
   return { values, touched, problem: null };
 }
@@ -198,8 +211,18 @@ export function toLaunchQuery(values: FormValues, opts: { withText?: boolean } =
     const cliff = whole(values.cliffDays.trim(), 0, LIMITS.days);
     if (amountOk(amount)) parts.dev = amount;
     if (vest !== null && cliff !== null && cliff <= vest) { parts.cliff = String(cliff); parts.vest = String(vest); }
+    if (moreIsOn("clock", values)) parts.vf = "g";
   }
   if (isOn("grad", values) && splitOk(values.gradSplit)) parts.g = three(values.gradSplit).join(".");
+  if (moreIsOn("stall", values)) parts.stall = "1";
+  if (moreIsOn("hold", values)) {
+    const days = wholeText(values.trialDays, FORM_LIMITS.trialDays.min, FORM_LIMITS.trialDays.max);
+    if (days) parts.trial = days;
+  }
+  if (moreIsOn("early", values)) {
+    const slots = wholeText(values.earlySlots, 1, EXTRA_LIMITS.maxSniperSlots);
+    if (slots && (FORM_LIMITS.earlySlots as readonly number[]).includes(Number(slots))) parts.early = slots;
+  }
   const loyalty = isOn("loyalty", values);
   const devMs = isOn("devms", values);
   const burn = isOn("burn", values);

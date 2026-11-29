@@ -100,7 +100,7 @@ test("a link can never set a wallet, whatever it carries", () => {
 });
 
 test("unknown keys are dropped, `ref` included: they set nothing, mark nothing and are not kept", () => {
-  const read = fromLaunchQuery(q(`ref=${W2}&utm_source=x&early=10&burn=5000&holders=3000&creator=2000&zzz=1`));
+  const read = fromLaunchQuery(q(`ref=${W2}&utm_source=x&sniper=10&partner=x&burn=5000&holders=3000&creator=2000&zzz=1`));
   assert.deepEqual(read, { values: { split: { buybackBurnBps: 5000, holderRewardsBps: 3000, creatorPayoutBps: 2000 } }, touched: ["split"], problem: null });
   assert.ok(!("ref" in read) && !(LINK_KEYS as readonly string[]).includes("ref"));
   assert.doesNotMatch(JSON.stringify(read), new RegExp(W2));
@@ -242,4 +242,50 @@ test("the copy for links: every line is in ALL, and the fixed sentences are the 
     assert.doesNotMatch(line, /[‒-―]|\s-\s|--/, line);
     assert.doesNotMatch(line, /partner|referr|\bref\b|reward|points/i, line);
   }
+});
+
+// ---- version 3 keys: vf (the lock clock), stall, trial (days of the fee share hold), early (slots of the early window) ----
+test("v3 keys: early, vf, trial and stall round trip, and each is read only inside its limits", () => {
+  for (const key of ["vf", "stall", "trial", "early"]) assert.ok((LINK_KEYS as readonly string[]).includes(key), key);
+  const on = values({ devBuyOn: true, devSol: "0.5", cliffDays: "14", vestDays: "90", vestFrom: "graduation", stallOn: true, trialOn: true, trialDays: "30", earlyOn: true, earlySlots: "50" });
+  const query = toLaunchQuery(on);
+  const params = new URLSearchParams(query);
+  assert.deepEqual([params.get("vf"), params.get("stall"), params.get("trial"), params.get("early")], ["g", "1", "30", "50"]);
+  const back = open(query, WALLET);
+  assert.deepEqual([back.vestFrom, back.stallOn, back.trialOn, back.trialDays, back.earlyOn, back.earlySlots], ["graduation", true, true, "30", true, "50"]);
+  assert.deepEqual(toInput({ ...back, name: "brick", symbol: "BRICK" }).extras, toInput(on).extras, "the same launch");
+  assert.equal(toLaunchQuery(back), query);
+  // the fields a link set are named, in the form's reading order where they have a field
+  const read = fromLaunchQuery(q(query));
+  for (const key of ["vestDays", "stall", "trialDays", "earlySlots"] as const) assert.ok(read.touched.includes(key), key);
+  for (const key of read.touched) assert.ok(FIELD_ORDER.includes(key), key);
+  // off, or ruled out by the rest of the form: not written
+  assert.doesNotMatch(toLaunchQuery(values()), /vf|stall|trial|early/);
+  const noHolders = { buybackBurnBps: 8500, holderRewardsBps: 0, creatorPayoutBps: 1500 };
+  assert.doesNotMatch(toLaunchQuery(values({ split: noHolders, stallOn: true, earlyOn: true, vestFrom: "graduation" })), /vf|stall|early/);
+  assert.doesNotMatch(toLaunchQuery(values({ trialOn: true, trialDays: "2" })), /trial/);
+  assert.doesNotMatch(toLaunchQuery(values({ earlyOn: true, earlySlots: "7" })), /early/);
+  // junk and out of range values leave the form as it was, one key at a time
+  for (const text of ["vf=b", "vf=1", "vf=graduation", "stall=0", "stall=yes", "stall=30", "trial=2", "trial=91", "trial=-14", "trial=1e1", "trial=14.5", "early=0", "early=7", "early=151", "early=-10", "early=10.0", "early=all"]) {
+    assert.deepEqual(open(text), EMPTY_VALUES, text);
+  }
+  assert.equal(open("early=150").earlySlots, "150");
+  assert.equal(open("trial=3").trialDays, "3");
+  assert.equal(open("trial=90").trialDays, "90");
+  // the clock arrives without a dev buy amount, like the day counts: it is kept, and not sent until there is a dev buy
+  const clock = open("vf=g&cliff=0&vest=30");
+  assert.deepEqual([clock.vestFrom, clock.devBuyOn, toInput(clock).extras.vestFromGraduation], ["graduation", false, false]);
+});
+
+test("v3: a link never says which team rows are held, and never carries a claim key", () => {
+  const held = values({ teamOn: true, team: [{ to: "link", wallet: "", pct: "30" }, { wallet: WALLET, pct: "70" }], claimDays: "365" });
+  const query = toLaunchQuery(held, { withText: true });
+  assert.equal(new URLSearchParams(query).get("team"), "30.70");
+  assert.doesNotMatch(query, new RegExp(`${WALLET}|claim|held|link|key|365`));
+  const back = open(query);
+  assert.deepEqual(back.team, [{ wallet: "", pct: "30" }, { wallet: "", pct: "70" }]);
+  assert.equal(back.claimDays, EMPTY_VALUES.claimDays);
+  // no key a link could carry makes a row a held one
+  for (const text of ["team=30.70&to=link", "team=30.70&held=0", "team=30.70&claim=abc", "team=30.70&claimDays=90"]) assert.ok(open(text).team.every((t) => t.to === undefined && t.wallet === ""), text);
+  assert.ok(validateValues({ ...back, name: "brick", symbol: "BRICK", payoutWallet: WALLET }).team, "and the form refuses the rows until a wallet is typed or a claim link is chosen");
 });

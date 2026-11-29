@@ -1,10 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import BN from "bn.js";
+import { BorshCoder, type Idl } from "@coral-xyz/anchor";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { keccak_256 } from "@noble/hashes/sha3";
 import {
+  bopVaultIdl,
   buildRewardTree,
   canonicalJson,
+  computeEarlyWeights,
   computeLoyaltyWeights,
   decodeSampleFile,
   deriveSampleSeed,
@@ -17,6 +21,7 @@ import {
   sampleTargetSlots,
   toHex,
   verifyEpochFile,
+  type CountedBuys,
   type EpochFile,
 } from "../src/index.js";
 
@@ -198,4 +203,224 @@ test("published epoch files: canonical bytes, and an epoch that recomputes from 
   assert.deepEqual(await verifyEpochFile(canonicalJson(dev), { fetchSample }), { ok: true, problems: [] });
   dev.windowStartSlot = samples[1]!.slot;
   assert.ok((await verifyEpochFile(canonicalJson(dev), { fetchSample })).problems.some((p) => /after the milestone's window opened/.test(p)));
+});
+
+// ---- version 2 (WP15): the early rule and the reset marker -------------------------------------------------
+/** A fee round of a coin, version 1 or 2, built the way the keeper builds one. */
+function buildRound(o: { counted?: Map<string, CountedBuys>; resets?: { kind: "stall_release"; signature: string }[]; version?: 1 | 2; accruals?: Record<string, bigint>; asset?: 0 | 1 } = {}) {
+  const programId = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const vault = Keypair.generate().publicKey;
+  const epoch = Keypair.generate().publicKey;
+  const seed = new Uint8Array(32).fill(4);
+  const targets = sampleTargetSlots(seed, 100n, 80n);
+  // A bought 1000 in the window and 400 later; B bought 700 later; C was sent 900 and never bought; D arrives for the second sample
+  const balances = [map({ [A]: 1_400n, [B]: 700n, [C]: 900n }), map({ [A]: 1_400n, [B]: 300n, [C]: 900n, [D]: 80n })];
+  const bodies = balances.map(encodeSampleFile);
+  const samples = bodies.map((b, i) => ({ id: `p1-${i}`, slot: (targets[i]! + 1n).toString(), targetSlot: targets[i]!.toString(), late: false, wallets: balances[i]!.size, root: toHex(sampleFileRoot(b)), path: `/samples/x/p1-${i}.bin` }));
+  const boost = 5000;
+  const lines = o.counted
+    ? [...computeEarlyWeights(balances, balances, boost, o.counted)].map(([wallet, w]) => ({ wallet, avg: w.avg.toString(), floor: w.floor.toString(), weight: w.weight.toString(), countable: w.countable.toString() }))
+    : [...computeLoyaltyWeights(balances, balances, boost)].map(([wallet, w]) => ({ wallet, avg: w.avg.toString(), floor: w.floor.toString(), weight: w.weight.toString() }));
+  lines.sort((x, y) => (x.wallet < y.wallet ? -1 : 1));
+  const plain = new Map(lines.map((l) => [l.wallet, BigInt(l.weight)]));
+  const accruals = new Map(Object.entries(o.accruals ?? {}));
+  const leaves = o.asset === 1 ? planDevShares(5_000n, plain).leaves : planEpoch({ bucket: 1_000_000n, balances: plain, accruals, minLeaf: 10n }).leaves;
+  const tree = buildRewardTree(epoch, leaves.map((l) => ({ index: l.index, holder: new PublicKey(l.holder), amount: l.amount })));
+  const lastSlot = samples[1]!.slot;
+  const file: EpochFile = {
+    version: o.version ?? (o.counted || o.resets ? 2 : 1),
+    programId: programId.toBase58(),
+    mint: mint.toBase58(),
+    vault: vault.toBase58(),
+    epoch: epoch.toBase58(),
+    epochId: "3",
+    asset: o.asset ?? 0,
+    quoteMint: "So11111111111111111111111111111111111111112",
+    loyaltyMode: 1,
+    loyaltyBoostBps: boost,
+    loyaltyLookbackSecs: "86400",
+    minEligibleBalance: "50",
+    bucket: o.asset === 1 ? "5000" : "1000000",
+    minLeaf: o.asset === 1 ? planDevShares(5_000n, plain).minLeaf.toString() : "10",
+    milestoneIndex: o.asset === 1 ? 1 : null,
+    windowStartSlot: o.asset === 1 ? "100000" : null,
+    periods: [{ index: "1", status: "revealed", seed: toHex(seed), commitment: toHex(sampleCommitment(seed, vault, 1n)), startSlot: "100", periodSlots: "80" }],
+    excludedOwners: [],
+    excludedTokenAccounts: [],
+    samples,
+    window: ["p1-0", "p1-1"],
+    lookback: ["p1-0", "p1-1"],
+    accrualsBefore: Object.fromEntries([...accruals].map(([k, v]) => [k, v.toString()])),
+    weights: lines,
+    leaves: leaves.map((l) => ({ index: l.index, holder: l.holder, amount: l.amount.toString() })),
+    merkleRoot: toHex(tree.root),
+    ...(o.counted ? { early: { windowSlots: 10, createdSlot: "40", createdSlotSource: "curve" as const, lastSlot, tradesThroughSlot: lastSlot } } : {}),
+    ...(o.resets ? { resets: o.resets } : {}),
+  };
+  const fetchSample = async (s: { id: string }) => bodies[Number(s.id.split("-")[1])]!;
+  return { file, text: canonicalJson(file), fetchSample, programId, mint, tree, balances };
+}
+
+test("verifyEpochFile version 2: a round on a coin with the early rule recomputes from its countable figures", async () => {
+  const counted = new Map<string, CountedBuys>([[A, { bought: 400n, sold: 0n }], [B, { bought: 700n, sold: 0n }], [D, { bought: 80n, sold: 0n }]]);
+  const r = buildRound({ counted });
+  assert.equal(r.file.version, 2);
+  assert.deepEqual(r.file.weights.map((w) => w.wallet).sort(), [A, B, D].sort(), "C holds only coins it was sent: no line and no leaf");
+  assert.ok(!r.file.leaves.some((l) => l.holder === C));
+  const lineA = r.file.weights.find((w) => w.wallet === A)!;
+  assert.deepEqual([lineA.avg, lineA.countable, lineA.floor, lineA.weight], ["1400", "400", "400", (400n * 15_000n).toString()], "the 1000 window coins weigh nothing");
+  const onChain = { commitment: epochFileCommitment(r.text), merkleRoot: r.tree.root, sniperWindowSlots: 10 };
+  assert.deepEqual(await verifyEpochFile(r.text, { fetchSample: r.fetchSample, onChain }), { ok: true, problems: [] });
+  // with the trades in hand every countable figure is recomputed, not just bounded
+  assert.deepEqual(await verifyEpochFile(r.text, { fetchSample: r.fetchSample, onChain, countedBuys: counted, programId: r.programId }), { ok: true, problems: [] });
+
+  const broken = async (change: (f: EpochFile) => void, expect: RegExp, opts: Partial<Parameters<typeof verifyEpochFile>[1]> = {}) => {
+    const f = JSON.parse(r.text) as EpochFile;
+    change(f);
+    const v = await verifyEpochFile(canonicalJson(f), { fetchSample: r.fetchSample, ...opts });
+    assert.equal(v.ok, false);
+    assert.ok(v.problems.some((p) => expect.test(p)), `${v.problems.join("; ")} should match ${expect}`);
+  };
+  const line = (f: EpochFile, w: string) => f.weights.find((x) => x.wallet === w)!;
+  // the window coins slipped back in: more counts than the weight says, or more than the wallet held
+  await broken((f) => (line(f, A).countable = "1400"), /weight of .* differs/);
+  await broken((f) => Object.assign(line(f, A), { countable: "1500", floor: "1400", weight: (1500n * 10_000n + 1400n * 5_000n).toString() }), /more coins count than the wallet held/);
+  await broken((f) => (line(f, A).weight = (1_400n * 15_000n).toString()), /weight of .* differs/);
+  await broken((f) => (line(f, B).floor = "500"), /weight of .* differs/);
+  await broken((f) => delete line(f, A).countable, /no countable part/);
+  await broken((f) => (line(f, A).countable = "0"), /no countable part/);
+  await broken((f) => (line(f, A).avg = "400"), /weight of .* differs/);
+  // a wallet that is in no sample cannot have a line
+  await broken((f) => f.weights.push({ wallet: Keypair.generate().publicKey.toBase58(), avg: "5", floor: "5", weight: "75000", countable: "5" }), /in no sample of the window/);
+  await broken((f) => f.weights.push({ ...line(f, A) }), /more than one weight line/);
+  // the leaves follow the counted weights, not the balances
+  await broken((f) => (f.leaves[0]!.amount = (BigInt(f.leaves[0]!.amount) + 1n).toString()), /leaves are not what the weights give/);
+  // the early block itself
+  await broken((f) => (f.early!.tradesThroughSlot = (BigInt(f.early!.lastSlot) - 1n).toString()), /trade history stops before/);
+  await broken((f) => (f.early!.lastSlot = "1"), /stops before the round's newest sample/);
+  await broken((f) => (f.early!.windowSlots = 151), /not 1 to 150 slots/);
+  await broken((f) => (f.early!.windowSlots = 0), /not 1 to 150 slots/);
+  await broken((f) => (f.early!.createdSlot = "0"), /no creation slot/);
+  await broken((f) => (f.early!.createdSlot = "soon"), /slots are not numbers/);
+  await broken((f) => (f.early!.createdSlotSource = "keeper" as never), /names no source/);
+  // against the vault's own field
+  await broken(() => {}, /early window is not the vault's/, { onChain: { ...onChain, sniperWindowSlots: 50 } });
+  await broken(() => {}, /applies an early rule the coin does not have/, { onChain: { ...onChain, sniperWindowSlots: 0 } });
+  await broken(() => {}, /for another program/, { programId: Keypair.generate().publicKey });
+
+  // a wallet with a listed line that its own trades do not support (C let in), found only with the trades
+  const friend = new Map(counted).set(C, { bought: 900n, sold: 0n });
+  const generous = buildRound({ counted: friend });
+  assert.deepEqual(await verifyEpochFile(generous.text, { fetchSample: generous.fetchSample }), { ok: true, problems: [] }, "the file alone is consistent");
+  const caught = await verifyEpochFile(generous.text, { fetchSample: generous.fetchSample, countedBuys: counted });
+  assert.ok(caught.problems.some((p) => p === `weight of ${C}: by its trades none of its coins count`), caught.problems.join("; "));
+  // a wallet left out that did buy after the window, and a figure that is too small
+  const stingy = buildRound({ counted: new Map([[A, { bought: 100n, sold: 0n }], [B, { bought: 700n, sold: 0n }]]) });
+  const short = await verifyEpochFile(stingy.text, { fetchSample: stingy.fetchSample, countedBuys: counted });
+  assert.ok(short.problems.some((p) => p === `${D} bought after the window and has no weight line`));
+  assert.ok(short.problems.some((p) => p === `weight of ${A}: 400 coins count by its trades, the file says 100`));
+
+  // a coin that has the rule cannot be given a round that ignores it
+  const ignored = buildRound({});
+  assert.deepEqual(await verifyEpochFile(ignored.text, { fetchSample: ignored.fetchSample }), { ok: true, problems: [] });
+  const refused = await verifyEpochFile(ignored.text, { fetchSample: ignored.fetchSample, onChain: { commitment: epochFileCommitment(ignored.text), merkleRoot: ignored.tree.root, sniperWindowSlots: 10 } });
+  assert.deepEqual(refused.problems, ["the coin has an early rule and the file does not apply it"]);
+
+  // dev-token rounds are weighed the same way
+  const dev = buildRound({ counted, asset: 1 });
+  assert.deepEqual(await verifyEpochFile(dev.text, { fetchSample: dev.fetchSample, countedBuys: counted }), { ok: true, problems: [] });
+  assert.ok(!dev.file.leaves.some((l) => l.holder === C));
+});
+
+test("verifyEpochFile: version 1 files are unchanged, and a version it does not know is refused", async () => {
+  const v1 = buildRound({ accruals: { [A]: 7n } });
+  assert.equal(v1.file.version, 1);
+  assert.deepEqual(await verifyEpochFile(v1.text, { fetchSample: v1.fetchSample, onChain: { commitment: epochFileCommitment(v1.text), merkleRoot: v1.tree.root, sniperWindowSlots: 0 } }), { ok: true, problems: [] });
+  assert.ok(v1.file.leaves.some((l) => l.holder === C), "with no rule a transfer receiver earns like anyone");
+  const change = async (f: (x: EpochFile) => void) => {
+    const x = JSON.parse(v1.text) as EpochFile;
+    f(x);
+    return (await verifyEpochFile(canonicalJson(x), { fetchSample: v1.fetchSample })).problems;
+  };
+  // version 2's fields do nothing in a version 1 file, so their presence is a problem, not a silent no-op
+  assert.deepEqual(await change((x) => (x.early = { windowSlots: 10, createdSlot: "40", createdSlotSource: "curve", lastSlot: "200", tradesThroughSlot: "200" })), ["a version 1 file carries version 2 fields"]);
+  assert.deepEqual(await change((x) => (x.resets = [])), ["a version 1 file carries version 2 fields"]);
+  assert.deepEqual(await change((x) => (x.weights[0]!.countable = x.weights[0]!.avg)), ["a version 1 file carries version 2 fields"]);
+  assert.deepEqual(await change((x) => ((x as { version: number }).version = 3)), ["the file is a version this build does not know"]);
+  assert.deepEqual(await change((x) => delete (x as { version?: number }).version), ["the file is a version this build does not know"]);
+  // version 2 without the rule (a coin with no window): weighed exactly as version 1
+  const plainV2 = buildRound({ version: 2 });
+  assert.deepEqual(await verifyEpochFile(plainV2.text, { fetchSample: plainV2.fetchSample }), { ok: true, problems: [] });
+  const x = JSON.parse(plainV2.text) as EpochFile;
+  x.weights[0]!.countable = "1";
+  assert.ok((await verifyEpochFile(canonicalJson(x), { fetchSample: plainV2.fetchSample })).problems.some((p) => /countable part on a coin with no early rule/.test(p)));
+});
+
+test("verifyEpochFile: a reset marker is accepted only when the chain holds the stall release", async () => {
+  const signature = "5stallReleaseSignature";
+  const r = buildRound({ resets: [{ kind: "stall_release", signature }] });
+  assert.equal(r.file.version, 2);
+  const idl = bopVaultIdl(r.programId) as unknown as { events: { name: string; discriminator: number[] }[] };
+  const coder = new BorshCoder(idl as unknown as Idl);
+  const emit = (name: string, data: Record<string, unknown>) => `Program data: ${Buffer.concat([Buffer.from(idl.events.find((e) => e.name === name)!.discriminator), coder.types.encode(name, data)]).toString("base64")}`;
+  const released = (mint: PublicKey) => emit("StalledRewardsReleased", { mint, amount: new BN(9_000), due_since: new BN(1_000), stall_secs: 1_209_600 });
+  const tx = (logs: string[], err: unknown = null) => ({ slot: 9, meta: { err, logMessages: logs } });
+  const wrap = (program: PublicKey, line: string) => [`Program ${program.toBase58()} invoke [1]`, "Program log: Instruction: ReleaseStalledRewards", line, `Program ${program.toBase58()} success`];
+  const node = (answers: Record<string, unknown>) => {
+    const asked: string[] = [];
+    return { asked, connection: { getTransaction: async (s: string) => (asked.push(s), answers[s] ?? null) } as never };
+  };
+  const verify = (connection?: never, text = r.text) => verifyEpochFile(text, { fetchSample: r.fetchSample, connection });
+
+  // with the event: the round is accepted
+  const good = node({ [signature]: tx(wrap(r.programId, released(r.mint))) });
+  assert.deepEqual(await verify(good.connection), { ok: true, problems: [] });
+  assert.deepEqual(good.asked, [signature]);
+
+  // without it: every way the marker can be untrue
+  const refused = async (connection: never | undefined, expect: RegExp, text = r.text) => {
+    const v = await verify(connection, text);
+    assert.equal(v.ok, false);
+    assert.ok(v.problems.some((p) => expect.test(p)), `${v.problems.join("; ")} should match ${expect}`);
+  };
+  await refused(undefined, /no connection was given, so the stall release cannot be confirmed/);
+  await refused(node({}).connection, /the chain holds no stall release of this coin under that signature/);
+  await refused(node({ [signature]: tx(wrap(r.programId, released(Keypair.generate().publicKey))) }).connection, /holds no stall release of this coin/);
+  await refused(node({ [signature]: tx(wrap(r.programId, released(r.mint)), { InstructionError: [0, "Custom"] }) }).connection, /holds no stall release/);
+  await refused(node({ [signature]: tx(wrap(r.programId, emit("StalledDevTokensBurned", { mint: r.mint, milestone_index: 0, tokens: new BN(1) }))) }).connection, /holds no stall release/);
+  // the same bytes logged by another program are not the vault's event
+  await refused(node({ [signature]: tx(wrap(Keypair.generate().publicKey, released(r.mint))) }).connection, /holds no stall release/);
+  await refused(node({ [signature]: tx([]) }).connection, /holds no stall release/);
+  await refused({ getTransaction: async () => { throw new Error("node down"); } } as never, /holds no stall release/);
+
+  // two markers: each is looked up, and one bad one is enough
+  const two = buildRound({ resets: [{ kind: "stall_release", signature }, { kind: "stall_release", signature: "other" }] });
+  const twoNode = (answers: Record<string, unknown>) => node(answers).connection;
+  const twoLogs = wrap(two.programId, emit("StalledRewardsReleased", { mint: two.mint, amount: new BN(1), due_since: new BN(1), stall_secs: 1_209_600 }));
+  assert.deepEqual(await verifyEpochFile(two.text, { fetchSample: two.fetchSample, connection: twoNode({ [signature]: tx(twoLogs), other: tx(twoLogs) }) }), { ok: true, problems: [] });
+  assert.deepEqual((await verifyEpochFile(two.text, { fetchSample: two.fetchSample, connection: twoNode({ [signature]: tx(twoLogs) }) })).problems, ["reset other: the chain holds no stall release of this coin under that signature"]);
+
+  // a marker of a kind this build does not know, and one that is not a list
+  const odd = JSON.parse(r.text) as EpochFile;
+  (odd.resets![0] as { kind: string }).kind = "admin_reset";
+  await refused(good.connection, /reset marker of a kind this build does not know/, canonicalJson(odd));
+  (odd as { resets: unknown }).resets = { kind: "stall_release", signature };
+  await refused(good.connection, /reset marker is not a list/, canonicalJson(odd));
+
+  // a release empties the bucket and the accruals with it: the round after one starts from nothing
+  const carried = buildRound({ resets: [{ kind: "stall_release", signature }], accruals: { [A]: 7n } });
+  const carriedNode = node({ [signature]: tx(wrap(carried.programId, emit("StalledRewardsReleased", { mint: carried.mint, amount: new BN(1), due_since: new BN(1), stall_secs: 1_209_600 }))) });
+  assert.deepEqual((await verifyEpochFile(carried.text, { fetchSample: carried.fetchSample, connection: carriedNode.connection })).problems, ["a round that follows a stall release starts from no accruals"]);
+
+  // both at once: the rule and a release
+  const counted = new Map<string, CountedBuys>([[A, { bought: 400n, sold: 0n }], [B, { bought: 700n, sold: 0n }]]);
+  const both = buildRound({ counted, resets: [{ kind: "stall_release", signature }] });
+  const bothNode = node({ [signature]: tx(wrap(both.programId, emit("StalledRewardsReleased", { mint: both.mint, amount: new BN(1), due_since: new BN(1), stall_secs: 1_209_600 }))) });
+  assert.deepEqual(await verifyEpochFile(both.text, { fetchSample: both.fetchSample, connection: bothNode.connection, countedBuys: counted }), { ok: true, problems: [] });
+  // no marker, no lookup: a file without one never touches the connection
+  const none = buildRound({});
+  const idle = node({});
+  assert.deepEqual(await verifyEpochFile(none.text, { fetchSample: none.fetchSample, connection: idle.connection }), { ok: true, problems: [] });
+  assert.deepEqual(idle.asked, []);
 });

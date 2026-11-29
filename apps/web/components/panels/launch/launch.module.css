@@ -100,6 +100,43 @@
   .extraRow:not([aria-disabled="true"]):hover { background: var(--button); color: var(--button-ink); }
   .extraRow:not([aria-disabled="true"]):hover .extraState { color: var(--button-ink); }
 }
+/* "more rules": one quieter line under the six, never a seventh row of the grid. Its pop-up holds three rules. */
+.moreRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-width: 0; min-height: var(--target); margin-top: var(--space-2); padding: 0 var(--space-4); border: 2px solid var(--soft); border-radius: var(--radius-control); background: transparent; color: var(--soft-ink); text-align: start; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
+.moreRow[data-on] { background: var(--green); border-color: transparent; }
+.moreRow[data-on] .extraState { color: var(--deep); }
+.moreRow[data-invalid] .extraState { color: var(--danger); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) {
+  .moreRow:hover { background: var(--button); border-color: transparent; color: var(--button-ink); }
+  .moreRow:hover .extraState { color: var(--button-ink); }
+}
+@media (prefers-reduced-motion: reduce) { .moreRow { transition: none; } }
+/* One rule inside a pop-up that holds several: its name, its switch, then what it says. */
+.moreBlock { display: grid; gap: var(--space-2); min-width: 0; }
+.moreBlock + .moreBlock, .extraForm > .moreBlock:not(:first-child) { padding-top: var(--space-3); border-top: 2px solid var(--soft); }
+.moreHead { font-size: var(--step-small); font-weight: 600; line-height: 1.25; color: var(--muted); }
+.moreNote { color: var(--muted); }
+/* The split step's presets: three named splits in a small pop-up, one under the other, each with its figures. */
+/* Its button sits between "back" and "next". On a phone it is the mark alone, a full 44px to press and drawn a
+   little into the gaps either side, so all three fit at 360px; from 40rem up it carries its word. */
+.presetOpen.presetOpen[data-icon] { min-width: var(--target); min-height: var(--target); padding-inline: var(--space-2); margin-inline: calc(-1 * var(--space-1)); gap: 0; }
+.presetOpen svg { width: 1.5rem; height: 1.5rem; }
+@media (min-width: 40rem) { .presetOpen.presetOpen[data-icon] { padding-inline: var(--space-3); margin-inline: 0; gap: var(--space-2); } }
+.presetList { display: grid; gap: var(--space-2); min-width: 0; }
+.presetList .choice { grid-template-columns: minmax(0, 1fr) auto; justify-items: start; gap: var(--space-3); }
+.presetFigures { font-weight: 400; font-variant-numeric: tabular-nums; }
+/* The claim links, shown once after a launch. The box has no close button: it stays until every link is ticked. */
+.claimBox { max-width: 100%; }
+.claimList { display: grid; gap: var(--space-4); min-width: 0; }
+.claimItem { display: grid; gap: var(--space-2); min-width: 0; }
+.claimItem + .claimItem { padding-top: var(--space-4); border-top: 2px solid var(--soft); }
+.claimLink { width: 100%; min-width: 0; min-height: var(--target); padding: 0 var(--space-3); border: 2px solid var(--soft); border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; font-size: var(--step-small); font-variant-numeric: tabular-nums; }
+.claimLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.claimSave { font-weight: 600; max-width: none; }
+.claimActs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-width: 0; }
+/* Where a team share goes: a native menu with its label above it. */
+.pick { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--step-small); }
+.pick select { min-height: var(--target); min-width: 0; padding: 0 var(--space-3); border: 2px solid transparent; border-radius: var(--radius-control); background: var(--soft); color: var(--soft-ink); font: inherit; font-size: 1rem; cursor: pointer; }
+.pick select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 /* Inside an option's pop-up: one switch, then its fields. The pop-up's body scrolls if a long list needs it. */
 .extraForm { display: grid; gap: var(--space-3); min-width: 0; }
 .extraForm .field > div:last-child { min-height: 0; }

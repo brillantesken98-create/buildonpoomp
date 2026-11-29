@@ -211,7 +211,7 @@ test("seeded failures: each banned class is caught, and plain copy passes", () =
 // ---- sentences typed straight into JSX ------------------------------------------------------------------------------
 /** The component files this build adds. Each must take its words from a copy file. A file not written yet is skipped. */
 const NEW_COMPONENTS = [
-  "components/panels/launch/FinePrintGroup.tsx",
+  "components/panels/launch/FinePrintGroup.tsx", "components/panels/launch/ClaimLinks.tsx",
   "components/coin-dialog/FinePrint.tsx", "components/coin-dialog/CheckChain.tsx", "components/coin-dialog/Poke.tsx", "components/coin-dialog/Holders.tsx",
   "components/coin-dialog/TrialActions.tsx", "components/coin-dialog/HeldShareClaim.tsx", "components/coin-dialog/DevRelease.tsx",
 ];

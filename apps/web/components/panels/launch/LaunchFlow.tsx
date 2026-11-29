@@ -1,6 +1,6 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { FeeSplitter } from "@/components/FeeSplitter";
 import { Poomp, type Pose } from "@/components/Logo";
 import { Doodle } from "@/components/decor/Doodle";
@@ -20,8 +20,10 @@ import {
   type FieldKey, type FormValues, type LaunchResult, type LaunchSession,
 } from "@/lib/launch";
 import { fromLaunchQuery, type Query } from "@/lib/launch-link";
+import { GRAD, PRESETS } from "@/lib/copy/form";
 import { LINKS } from "@/lib/copy/links";
-import { EXTRAS_KEYS, EXTRA_LIMITS, PAIR_UNIT, SAY, devHolderBps, extrasOn, isOn, reserveShown, type LaunchFacts } from "@/lib/launch-extras";
+import { EXTRAS_KEYS, EXTRA_LIMITS, PAIR_UNIT, SAY, devHolderBps, extrasOn, isOn, moreIsOn, moreOn, reserveShown, type LaunchFacts } from "@/lib/launch-extras";
+import { PRESET_IDS, PRESET_LABEL, presetOf, presetValues } from "@/lib/presets";
 import { isBusy, statusAfterEdit, submitAction, type Status } from "@/lib/launch-status";
 import { estimateLamports, estimateLine, readingLine } from "@/lib/block0";
 import { CONFIG } from "@/lib/config";
@@ -30,7 +32,8 @@ import { unitsExact } from "@/lib/sol";
 import { short } from "@/lib/platform-shared";
 import { getSigner } from "@/lib/wallet/store";
 import { useWallet } from "@/lib/wallet/useWallet";
-import { CoinPreview, CoinStrip, LockArt, Wall } from "./art";
+import { CoinPreview, CoinStrip, LockArt, PresetsIcon, Wall } from "./art";
+import { ClaimLinks, type ClaimLinkShown } from "./ClaimLinks";
 import { EXTRAS_TEXT, FIRST_BLOCK, HELP, PAYOUT_WITH_TEAM, PRETEND_WALLET, STEP, STEP_IDS, type StepId } from "./copy";
 import { Extras, extraRowId, isExtrasKey, optionOf, type ExtrasHandle, type FactsState } from "./Extras";
 import { useFirstBlockFee } from "./useFirstBlockFee";
@@ -111,6 +114,14 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   const fileRef = useRef<HTMLInputElement>(null);
   // The priced launch: its mint key lives here, in memory, until the launch is signed or the form changes.
   const session = useRef<LaunchSession | null>(null);
+  // The claim links of held team shares, once the network has confirmed the launch: shown once (ClaimLinks), then
+  // dropped. `shown` is how many there were, so the receipt can say they are gone. Memory only, never stored.
+  const [claims, setClaims] = useState<{ links: ClaimLinkShown[]; shown: number }>({ links: [], shown: 0 });
+  /** Takes the claim links out of the priced session as it is let go. */
+  const takeClaims = () => {
+    const keys = session.current?.held?.keys ?? [];
+    if (keys.length) setClaims({ links: keys.map((k) => ({ slot: k.slot, link: k.link })), shown: keys.length });
+  };
   // A price belongs to the wallet it was simulated for. If the wallet changes or leaves, the price is gone.
   const status: Status = held.kind === "quoted" && held.wallet !== connectedWallet ? { kind: "idle" } : held;
   const busy = isBusy(status);
@@ -239,6 +250,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   // The review dialog. It only opens once every rule passes, and it holds the form's one submit button.
   const review = useRef<DialogHandle>(null);
   const picture = useRef<DialogHandle>(null);
+  const presets = useRef<DialogHandle>(null);
   const reviewOpen = useRef(false);
   /** Counts the times the review dialog was opened: each one asks for pump.fun's first-block fee rate again. */
   const [reviewOpens, setReviewOpens] = useState(0);
@@ -305,6 +317,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   /** Puts the answer to a launch, or to a later check on it, on screen. Never drops the session while its fate is unknown. */
   const showResult = (result: LaunchResult, mint: string) => {
     if (result.ok) {
+      takeClaims();
       session.current = null;
       setStatus({ kind: "success", mint: result.mint, signature: result.signature, vaultSignature: result.vaultSignature ?? null });
       react("happy");
@@ -391,6 +404,8 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
         : priced ? await finishLaunch(priced, signer)
           : { ok: false as const, reason: "This page no longer holds that launch, so it cannot finish it. Close the vault to take everything back.", sent: undefined };
       if (result.ok) {
+        // Finished: its held shares can now be claimed, so their links are shown. Closed: the links mean nothing any more.
+        if (what === "retry") takeClaims();
         session.current = null;
         return setStatus({ ...status, working: null, done: { what, signature: result.signature } });
       }
@@ -446,11 +461,13 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   const splitText = [split.buybackBurnBps, split.holderRewardsBps, split.creatorPayoutBps].map((bps) => bps / 100).join(" / ");
   const devSol = parseAmount(values.devSol);
   const unit = PAIR_UNIT[values.pair];
-  const extrasCount = extrasOn(values).length;
+  const extrasCount = extrasOn(values).length + moreOn(values).length;
+  const preset = presetOf(split);
+  const fromGrad = moreIsOn("clock", values);
   // What two of the extras change about the earlier steps: a team takes the creator share from the payout wallet, and
   // dev-lock milestones take their share of the dev buy out of what unlocks by date.
   const teamOn = isOn("team", values);
-  const inTeam = teamOn && values.team.some((t) => t.wallet.trim() === values.payoutWallet.trim());
+  const inTeam = teamOn && values.team.some((t) => t.to !== "link" && t.wallet.trim() === values.payoutWallet.trim());
   const holderBps = devHolderBps(toInput(values).extras);
   const allToHolders = holderBps >= EXTRA_LIMITS.bps;
   const reserveBps = reserveShown(toInput(values).extras, split);
@@ -482,9 +499,10 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   const pretend = values.payoutWallet.trim() === PRETEND_WALLET;
   const hasExtras = Boolean(values.image || values.description.trim());
 
-  const actions = (last?: boolean) => (
+  const actions = (last?: boolean, between?: ReactNode) => (
     <>
       {at > 0 ? <Button tone="ghost" icon={<ArrowLeftIcon />} data-press="back" onPointerDown={arm} onClick={onPress}>back</Button> : <span />}
+      {between}
       {last ? null : editing
         ? <Button icon={<CheckIcon />} data-press="next" onPointerDown={arm} onClick={onPress}>done</Button>
         : <Button iconEnd={<ArrowRightIcon />} data-press="next" onPointerDown={arm} onClick={onPress}>next</Button>}
@@ -560,7 +578,11 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
             </div>
           </Step>
 
-          <Step id="split" label={STEP.split.label} title={<>{STEP.split.title} <HelpDot label="the split">{HELP.split(unit)}<br /><br />{HELP.splitParts}<br /><br />{HELP.splitWho(toInput(values).extras.minEligibleCoins !== null)}</HelpDot></>} summary={valid("split") ? splitText : undefined} actions={actions()}>
+          <Step id="split" label={STEP.split.label} title={<>{STEP.split.title} <HelpDot label="the split">{HELP.split(unit)}<br /><br />{HELP.splitParts}<br /><br />{HELP.splitWho(toInput(values).extras.minEligibleCoins !== null)}</HelpDot></>} summary={valid("split") ? splitText : undefined}
+            // Three named rule sets, read as launch links (lib/presets.ts), or the splitter by hand. The chooser opens from
+            // between "back" and "next", so the step is no taller than it was. A preset sets the split only.
+            actions={actions(false, <Button tone="ghost" size="s" className={s.presetOpen} id="launch-preset" aria-haspopup="dialog" aria-label={PRESETS.group} icon={<PresetsIcon />} onClick={(e) => presets.current?.open(e)}><span className={s.wideOnly}>{PRESETS.label}</span></Button>)}
+          >
             <div className={s.stepBody} id={FIELD_ID.split} tabIndex={-1} aria-describedby={errors.split && show("split") ? `${FIELD_ID.split}-error` : undefined}>
               <FeeSplitter value={split} onChange={(next) => change({ split: next })} showOutcome unit={unit} outcome={splitOutcome} />
               {errors.split && show("split") ? <p className={s.error} id={`${FIELD_ID.split}-error`}><AlertIcon /><span>{errors.split}</span></p> : null}
@@ -632,12 +654,12 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
                   <Field
                     id={FIELD_ID.cliffDays} name={FIELD_ID.cliffDays} className={s.field} label="Cliff" trailing="days" inputMode="numeric" value={values.cliffDays}
                     onChange={(e) => change({ cliffDays: e.target.value })} error={errors.cliffDays ?? null} showError={show("cliffDays") || show("vestDays")}
-                    hint="Nothing unlocks until this many days after the buy." autoComplete="off" enterKeyHint="next"
+                    hint={fromGrad ? GRAD.cliffHint : "Nothing unlocks until this many days after the buy."} autoComplete="off" enterKeyHint="next"
                   />
                   <Field
                     id={FIELD_ID.vestDays} name={FIELD_ID.vestDays} className={s.field} label="Vesting" trailing="days" inputMode="numeric" value={values.vestDays}
                     onChange={(e) => change({ vestDays: e.target.value })} error={errors.vestDays ?? null} showError={show("vestDays")}
-                    hint="The day the last token unlocks, counted from the buy. Unlocking runs evenly from the end of the cliff to this day." autoComplete="off" enterKeyHint="next"
+                    hint={fromGrad ? GRAD.vestHint : "The day the last token unlocks, counted from the buy. Unlocking runs evenly from the end of the cliff to this day."} autoComplete="off" enterKeyHint="next"
                   />
                 </div>
               ) : null}
@@ -738,13 +760,34 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
           </div>
         </Dialog>
 
+        <Dialog
+          ref={presets} size="s" title={PRESETS.title} lede={PRESETS.lede}
+          footer={<Button tone={preset ? "soft" : "primary"} onClick={() => { presets.current?.close(); document.getElementById(FIELD_ID.split)?.focus(); }}>{PRESETS.own}</Button>}
+        >
+          <div className={s.presetList} role="radiogroup" aria-label={PRESETS.group}>
+            {PRESET_IDS.map((id) => {
+              const to = presetValues(id).split;
+              return (
+                <label className={s.choice} key={id}>
+                  <input type="radio" name="launch-preset-choice" value={id} checked={preset === id} onChange={() => change(presetValues(id))} />
+                  <span>{PRESET_LABEL[id]}</span>
+                  <span className={s.presetFigures}>{to ? [to.buybackBurnBps, to.holderRewardsBps, to.creatorPayoutBps].map((bps) => bps / 100).join(" / ") : null}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className={s.say}>{PRESETS.order}</p>
+        </Dialog>
+
         <ReviewDialog
           ref={review} values={values} errors={errors} status={status} today={today} enabled={enabled} ready={ready} picture={preview}
-          walletId={WALLET_ID} launcher={connectedWallet} firstBlock={firstBlock} facts={facts.value} fromLink={fromLink}
+          walletId={WALLET_ID} launcher={connectedWallet} firstBlock={firstBlock} facts={facts.value} fromLink={fromLink} heldShown={claims.shown}
           onFix={focusField} onRetry={() => settleHalf("retry")} onRefund={() => settleHalf("refund")}
           onClose={() => { reviewOpen.current = false; }} onDone={() => review.current?.close()}
         />
       </form>
+      {/* Outside the form and the review: its own modal, on top, until every link is ticked as saved. */}
+      <ClaimLinks links={claims.links} onSaved={() => setClaims((was) => ({ links: [], shown: was.shown }))} />
     </>
   );
 }
