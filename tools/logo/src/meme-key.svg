@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A big padlock labelled fee rules. Beside it poomp the brick whistles and looks away. Caption: who has the key to the fee rules. He says: i ate it.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (looking pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#f1fbf2"/>
+  <rect y="880" width="1200" height="320" fill="#b6f0d0"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="172" font-size="108">WHO HAS THE KEY</text>
+    <text x="600" y="288" font-size="108">TO THE FEE RULES</text>
+  </g>
+
+  <!-- the lock -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M236 650V560a84 84 0 0 1 168 0V650" fill="none" stroke="#0c3630" stroke-width="50"/>
+    <path d="M236 650V560a84 84 0 0 1 168 0V650" fill="none" stroke="#bad2d2" stroke-width="28"/>
+    <rect x="170" y="636" width="300" height="244" rx="40" fill="#ffe7a3" stroke="#0c3630" stroke-width="12"/>
+    <circle cx="320" cy="718" r="24" fill="#0c3630"/>
+    <path d="M308 728 300 780H340L332 728Z" fill="#0c3630" stroke="#0c3630" stroke-width="6"/>
+  </g>
+  <text x="320" y="846" class="h" font-size="40" fill="#1f3329" text-anchor="middle">fee rules</text>
+
+  <!-- poomp, whistling, looking anywhere else -->
+  <g transform="translate(800 751) rotate(4) scale(1.5)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-41" cy="-24" r="13" fill="#0c3630"/>
+    <circle cx="50" cy="-30" r="9" fill="#0c3630"/>
+    <circle cx="14" cy="46" r="11" fill="#0c3630"/>
+  </g>
+  <!-- the tune -->
+  <g stroke="#0c3630" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="#0c3630">
+    <path d="M1010 640V584l44-12v56" fill="none"/><circle cx="998" cy="642" r="13"/><circle cx="1042" cy="630" r="13"/>
+    <path d="M1090 540V496" fill="none"/><circle cx="1079" cy="542" r="12"/>
+  </g>
+
+  <path d="M0 880H1200" stroke="#0c3630" stroke-width="10"/>
+  <g class="h" text-anchor="middle">
+    <text x="600" y="992" font-size="76" fill="#1f3329">i ate it.</text>
+    <text x="600" y="1070" font-size="42" fill="#17694a">rules stay locked. no undo. not even for me.</text>
+    <text x="600" y="1160" font-size="30" fill="#3a5547">buildonpoomp.fun</text>
+  </g>
+</svg>
