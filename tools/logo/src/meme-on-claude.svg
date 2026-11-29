@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick, in a hard hat, standing on top of a block that says claude. Caption: building on top of.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. The fonts are the nearest
+     system stand-ins for the site's League Spartan and Patrick Hand, since this renders outside the web app. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -5px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+
+  <rect width="1200" height="1200" fill="#f1fbf2"/>
+
+  <!-- the caption reads straight into the picture -->
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="200" font-size="152">BUILDING</text>
+    <text x="600" y="348" font-size="152">ON TOP OF</text>
+  </g>
+
+  <!-- poomp is pleased with himself -->
+  <g stroke="#0c3630" stroke-linecap="round" fill="none">
+    <path d="M842 486 886 456" stroke-width="11"/>
+    <path d="M868 556 918 544" stroke-width="11"/>
+    <path d="M832 624 874 626" stroke-width="11"/>
+    <path d="M352 268 318 236" stroke-width="11"/>
+  </g>
+
+  <!-- the block -->
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round">
+    <path d="M172 826H1028L1070 878H130Z" fill="#2c4638"/>
+    <rect x="130" y="878" width="940" height="170" rx="26" fill="#1f3329"/>
+  </g>
+  <g stroke="#2c4638" stroke-width="9" stroke-linecap="round">
+    <path d="M232 886V1040"/>
+    <path d="M968 886V1040"/>
+  </g>
+  <text x="600" y="1010" class="d" font-size="150" fill="#f1fbf2" text-anchor="middle">claude</text>
+
+  <!-- spare bricks, for later -->
+  <g stroke="#0c3630" stroke-width="9" stroke-linejoin="round">
+    <rect x="864" y="752" width="132" height="60" rx="18" fill="#4ed290"/>
+    <rect x="890" y="812" width="132" height="60" rx="18" fill="#fcfcfc"/>
+  </g>
+
+  <!-- poomp himself: the site's own drawing, happy pose, with a hat -->
+  <g transform="translate(600 725) rotate(-4) scale(1.55)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- arms, behind -->
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/>
+    <path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M70-72 112-110" fill="none" stroke="#0c3630" stroke-width="30"/>
+    <path d="M70-72 112-110" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <!-- body -->
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <!-- hard hat, worn on top -->
+    <ellipse cx="-19" cy="-86" rx="74" ry="17" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-66-88C-66-128-46-150-18-150 8-150 30-128 30-88Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-18-148-18-92" fill="none" stroke="#0c3630" stroke-width="7"/>
+    <!-- face -->
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/>
+    <circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+
+  <!-- what poomp has to say about it -->
+  <g stroke="#0c3630" stroke-width="9" stroke-linejoin="round">
+    <path d="M436 540 374 494 388 580Z" fill="#fcfffc"/>
+    <rect x="56" y="392" width="352" height="140" rx="38" fill="#fcfffc"/>
+  </g>
+  <text x="232" y="482" class="h" font-size="54" fill="#1f3329" text-anchor="middle">i am tol now</text>
+
+  <text x="600" y="1118" class="h" font-size="46" fill="#17694a" text-anchor="middle">clawd do the thinking. i do the stacking.</text>
+  <text x="600" y="1170" class="h" font-size="30" fill="#3a5547" text-anchor="middle">buildonpoomp.fun</text>
+</svg>
