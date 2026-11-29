@@ -50,10 +50,9 @@ export function Pitch() {
           <span className={s.tape} data-at="left" aria-hidden="true" />
           <span className={s.tape} data-at="right" aria-hidden="true" />
           <p className={`hand ${s.words}`}>
-            hi. am poomp. i red pump.fun&apos;s manual and bilt this on top. u launch a normal pump.fun coin. its creator fees go in a{" "}
-            <Doodled kind="circle" i={2}>vault</Doodled> with rules u pick: buyback and burn, pay holders, pay u. then{" "}
-            <Doodled kind="underline" i={4}>lock the rules forever</Doodled>. even i cant change them. am{" "}
-            <Doodled kind="strike" i={6}><s className={s.struck}>smart</s></Doodled> brick.
+            hi. am poomp. i red pump.fun&apos;s manual and bilt this on top. same platform. same volume. same pump.fun. but on{" "}
+            <Doodled kind="circle" i={2}>our own terms</Doodled>, not theirs. they made the game. u only got to play it. now u{" "}
+            <Doodled kind="underline" i={4}>own the game</Doodled>. brick by brick.
           </p>
         </div>
         <PresetSticker name="brain" size="s" className={s.noteSticker} />
