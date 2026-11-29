@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { BPF_UPGRADEABLE_LOADER_ID, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, WSOL_MINT } from "./constants.js";
+import { BPF_UPGRADEABLE_LOADER_ID, HELD_SEED, MAX_TEAM, PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, PUMP_PROGRAM_ID, WSOL_MINT } from "./constants.js";
 
 const enc = new TextEncoder();
 const seed = (s: string) => enc.encode(s);
@@ -29,6 +29,17 @@ export const devEpochPda = (programId: PublicKey, vault: PublicKey, epochId: big
   find([seed("dev_epoch"), vault.toBytes(), u64le(epochId)], programId)[0];
 /** Milestone table and window state of a coin: ["milestones", mint]. Exists only when the launch set milestones. */
 export const milestonesPda = (programId: PublicKey, mint: PublicKey) => find([seed("milestones"), mint.toBytes()], programId)[0];
+/**
+ * F7: a team share waiting for a claim link: ["held", mint, [slot]]. This
+ * address is what sits in `Vault.team[slot].wallet` while the share is held,
+ * so the money never leaves the vault for a second escrow. Canonical bump
+ * only: the program derives it the same way and never trusts a passed bump.
+ */
+export const heldSharePdaWithBump = (programId: PublicKey, mint: PublicKey, slot: number): [PublicKey, number] => {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_TEAM) throw new Error(`a held team slot is 0 to ${MAX_TEAM - 1}, got ${slot}`);
+  return find([seed(HELD_SEED), mint.toBytes(), new Uint8Array([slot])], programId);
+};
+export const heldSharePda = (programId: PublicKey, mint: PublicKey, slot: number): PublicKey => heldSharePdaWithBump(programId, mint, slot)[0];
 /** ProgramData account of an upgradeable program (needed by initialize_platform). */
 export const programDataPda = (programId: PublicKey) => find([programId.toBytes()], BPF_UPGRADEABLE_LOADER_ID)[0];
 

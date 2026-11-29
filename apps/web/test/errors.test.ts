@@ -71,6 +71,35 @@ test("failureFromChain: program error, top-level error, and the unknown case quo
   assert.match(failureFromChain("SomethingNew", [], { ...opts, stage: "The launch" }).reason, /gave this reason: SomethingNew/);
 });
 
+// P0.6: the trade tab decides which class of pump.fun failure a trade met, and the same error number means different
+// things on the two pump.fun programs. It cannot do that from this file's prose, so every chain failure keeps what
+// the node actually said. The page never prints it: only `reason`, and `detail`, which is cut to a few lines.
+test("failureFromChain keeps the node's own error and logs for a caller that can classify them", async () => {
+  const logs = [`Program ${PUMP} invoke [1]`, "Program log: AnchorError occurred. Error Code: TooMuchSolRequired. Error Number: 6002.", `Program ${PUMP} failed: custom program error: 0x1772`];
+  const err = { InstructionError: [2, { Custom: 6002 }] };
+  // Every branch of the function keeps it: a program error, a top-level error, a short wallet, an unknown reason.
+  for (const [which, raw] of [
+    ["program error", { err, logs }],
+    ["top-level", { err: "BlockhashNotFound", logs }],
+    ["short wallet", { err: { InstructionError: [1, { Custom: 1 }] }, logs: ["Transfer: insufficient lamports 5, need 10"] }],
+    ["unknown", { err: "SomethingNew", logs }],
+  ] as [string, { err: unknown; logs: string[] }][]) {
+    const f = failureFromChain(raw.err, raw.logs, { ...opts, stage: "The trade" });
+    assert.deepEqual(f.raw, raw, which);
+  }
+  const kept = failureFromChain(err, logs, { ...opts, stage: "The trade" });
+  assert.deepEqual(kept.raw, { err, logs });
+  // What the kept logs are for: the SDK reads the class out of them, and the class decides the sentence.
+  const sdk = await import("@bop/sdk");
+  const text = `${JSON.stringify(kept.raw?.err)}\n${(kept.raw?.logs ?? []).join("\n")}`;
+  assert.equal(sdk.tradeFailureOf(text, "curve"), "slippage");
+  // Nothing from the logs reaches the two fields a page prints.
+  assert.ok(!/AnchorError|invoke \[1\]/.test(kept.reason));
+  assert.ok((kept.detail ?? "").length <= 400);
+  // Logs the node did not give are null, not an invented empty list.
+  assert.deepEqual(failureFromChain(err, null, { ...opts, stage: "The trade" }).raw, { err, logs: null });
+});
+
 test("an RPC node's refusal sentence is read back into a structure", () => {
   assert.deepEqual(errFromSendMessage("Transaction simulation failed: Error processing Instruction 2: custom program error: 0x1777"), { InstructionError: [2, { Custom: 6007 }] });
   assert.equal(errFromSendMessage("Transaction simulation failed: Blockhash not found"), "BlockhashNotFound");

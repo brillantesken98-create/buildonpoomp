@@ -335,16 +335,17 @@ test("two transactions: a wallet that can pay for the vault but not for the coin
 
 // Regression (same review): a name the form took and pump.fun refuses (over 32 bytes) was only caught when the launch
 // was one transaction. In two, the vault was made first and pump.fun refused the coin afterwards.
-test("two transactions, and a name pump.fun refuses: caught at pricing by simulating pump.fun's create by itself, before any wallet opens or any vault is made", async () => {
+// Since version 3 of the SDK the byte limit is checked before anything is built (validateCoinText), so the refusal no
+// longer needs pump.fun's own simulation to say NameTooLong: it comes back as an invalid launch, in the form's words.
+test("two transactions, and a name pump.fun refuses: caught at pricing, before any wallet opens or any vault is made", async () => {
   const k = await funded(5);
   const input = await base(k, { name: "é".repeat(17), symbol: "E2E" }); // 17 characters, 34 bytes
   const before = await balance(k);
   const priced = await prepareLaunch(input, k.publicKey.toBase58(), { noLookupTable: true });
   assert.ok(!priced.ok, "a launch pump.fun would refuse is not priced as fine");
   console.log(`      refused at pricing: ${priced.reason}`);
-  assert.equal(priced.kind, "simulation");
-  assert.match(priced.reason, /creates the coin on pump\.fun did not pass its simulation, so no wallet was opened and no vault was made/);
-  assert.match(priced.reason, /NameTooLong/);
+  assert.equal(priced.kind, "invalid");
+  assert.equal(priced.reason, "pump.fun names stop at 32 bytes. This one is 34. Nothing was signed.");
   assert.equal(await balance(k), before, "nothing was sent");
   // and the same name at its byte limit (16 accented letters, 32 bytes) is priced and launches
   const fits = await base(k, { name: "é".repeat(16), symbol: "E2E" });

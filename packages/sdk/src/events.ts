@@ -64,6 +64,42 @@ export function parseVaultEvents(programId: PublicKey, logs: readonly string[]):
   return out;
 }
 
+/**
+ * The ten events version 3 adds (PLAN 4.6). They are part of
+ * `VAULT_EVENT_NAMES` like every other, which is read from the IDL; this list
+ * is here so an indexer can switch on exactly the new ones, and so the tests
+ * notice if a rebuild drops one.
+ */
+export const VAULT_V3_EVENT_NAMES = [
+  "StalledRewardsReleased",
+  "StalledDevTokensBurned",
+  "TrialStarted",
+  "TrialCommitted",
+  "TrialForfeited",
+  "DevVestingStarted",
+  "HeldShareRegistered",
+  "HeldShareClaimed",
+  "HeldShareExpired",
+  "HeldShareClosed",
+] as const satisfies readonly string[];
+
+/**
+ * The identity PLAN 4.6 pins on `FeesCollected`: `amount` is exactly the sum
+ * of the eight parts, `dust` apart (dust stays unbooked and arrives in the
+ * next collection). An indexer that books the parts should check this on
+ * every event rather than trust one field.
+ */
+export function feesCollectedIdentity(data: Record<string, VaultEventValue>): { amount: bigint; sum: bigint; ok: boolean } {
+  const part = (k: string): bigint => {
+    const v = data[k];
+    return typeof v === "bigint" ? v : 0n;
+  };
+  const amount = part("amount");
+  const sum =
+    part("toPlatform") + part("toBuyback") + part("toHolders") + part("toCreator") + part("toReserve") + part("reserveToBuyback") + part("toTrialEscrow") + part("creatorRedirected");
+  return { amount, sum, ok: amount === sum };
+}
+
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [k: string]: JsonValue };
 const toJson = (v: VaultEventValue): JsonValue => {
   if (typeof v === "bigint") return v.toString();

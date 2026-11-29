@@ -21,6 +21,7 @@ export type PublicEnv = {
   NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID?: string;
   NEXT_PUBLIC_LOOKUP_TABLE?: string;
   NEXT_PUBLIC_LAUNCH_ENABLED?: string;
+  NEXT_PUBLIC_CRANK_ENABLED?: string;
   NEXT_PUBLIC_MAINNET_APPROVED?: string;
   NEXT_PUBLIC_SITE_URL?: string;
 };
@@ -37,6 +38,12 @@ export type SiteConfig = {
   chain: boolean;
   /** True when the launch form may sign and send. */
   launch: boolean;
+  /**
+   * True when the site may offer the public crank steps (collect, buy back and burn, pay out, settle a hold, expire a
+   * held share) as buttons a visitor's own wallet signs. Off by default and needs a cluster: with it off the site says
+   * so and names the command line tool instead. It never changes what any wallet may send with the SDK.
+   */
+  crank: boolean;
   /** Why chain or launch is off, for logs and tests. Never shown as a promise. */
   reason: string | null;
 };
@@ -49,7 +56,7 @@ const clean = (v: string | undefined) => (v ?? "").trim();
 /** Every rule about what the environment may switch on. Pure, so each refusal has a test. */
 export function resolveConfig(env: PublicEnv): SiteConfig {
   const siteUrl = (clean(env.NEXT_PUBLIC_SITE_URL) || "https://buildonpoomp.fun").replace(/\/+$/, "");
-  const off = (reason: string | null): SiteConfig => ({ cluster: null, rpcUrl: null, programId: null, lookupTable: null, siteUrl, chain: false, launch: false, reason });
+  const off = (reason: string | null): SiteConfig => ({ cluster: null, rpcUrl: null, programId: null, lookupTable: null, siteUrl, chain: false, launch: false, crank: false, reason });
 
   const cluster = clean(env.NEXT_PUBLIC_CLUSTER);
   if (!cluster) return off(null);
@@ -79,7 +86,9 @@ export function resolveConfig(env: PublicEnv): SiteConfig {
   if (lookupTable && !isAddress(lookupTable)) return off("NEXT_PUBLIC_LOOKUP_TABLE is not a Solana address");
 
   const launch = clean(env.NEXT_PUBLIC_LAUNCH_ENABLED) === "true";
-  return { cluster: cluster as Cluster, rpcUrl, programId, lookupTable: lookupTable || null, siteUrl, chain: true, launch, reason: launch ? null : "NEXT_PUBLIC_LAUNCH_ENABLED is not \"true\"" };
+  // A new feature is off until the exact word says so, like every other switch here.
+  const crank = clean(env.NEXT_PUBLIC_CRANK_ENABLED) === "true";
+  return { cluster: cluster as Cluster, rpcUrl, programId, lookupTable: lookupTable || null, siteUrl, chain: true, launch, crank, reason: launch ? null : "NEXT_PUBLIC_LAUNCH_ENABLED is not \"true\"" };
 }
 
 // Each name is written out in full: Next.js replaces these exact expressions at build time.
@@ -89,6 +98,7 @@ export const CONFIG: SiteConfig = resolveConfig({
   NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID: process.env.NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID,
   NEXT_PUBLIC_LOOKUP_TABLE: process.env.NEXT_PUBLIC_LOOKUP_TABLE,
   NEXT_PUBLIC_LAUNCH_ENABLED: process.env.NEXT_PUBLIC_LAUNCH_ENABLED,
+  NEXT_PUBLIC_CRANK_ENABLED: process.env.NEXT_PUBLIC_CRANK_ENABLED,
   NEXT_PUBLIC_MAINNET_APPROVED: process.env.NEXT_PUBLIC_MAINNET_APPROVED,
   NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
 });

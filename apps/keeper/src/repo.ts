@@ -4,6 +4,7 @@
 import pg from "pg";
 import type { EpochAsset, MilestonesState, TradeRecord, VaultState } from "@bop/sdk";
 import { tradePrice } from "@bop/sdk";
+import type { StoredUpstreamRow, UpstreamReading, UpstreamRepo } from "./upstream.js";
 
 export interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: any[]; rowCount: number | null }>;
@@ -105,7 +106,7 @@ export interface SampleRow {
   root: string;
 }
 
-export interface Repo {
+export interface Repo extends UpstreamRepo {
   readonly writable: boolean;
   ping(): Promise<void>;
   upsertCoin(v: VaultState, flags: CoinFlags, team?: { hasQuoteAccount: (boolean | null)[] }): Promise<void>;
@@ -137,8 +138,20 @@ export interface Repo {
   getSampleBody(mint: string, id: string): Promise<Uint8Array | null>;
   // ---- trades ----
   getTradeCursor(mint: string, venue: "curve" | "pool"): Promise<string | null>;
-  /** Stores trades (idempotent) and moves the cursor. One transaction. Returns how many rows were new. */
+  /** Stores trades (idempotent) and moves the cursor. One transaction. Returns how many rows were new or corrected. */
   insertTrades(mint: string, venue: "curve" | "pool", trades: TradeRecord[], inbox: string, cursor: { signature: string; slot: number }): Promise<number>;
+  // ---- P0.7: fees still waiting at pump.fun ----
+  /** Mints whose row was refreshed longest ago first: the pending-fee read is capped per tick and goes round robin. */
+  pendingFeeCandidates(limit: number): Promise<string[]>;
+  /** Writes `coins.pending_creator_fee` (quote units) for the mints given. */
+  setPendingCreatorFees(rows: readonly { mint: string; amount: bigint }[]): Promise<void>;
+  // ---- P0.12b: the pump.fun build this keeper is cranking against ----
+  /** One row per pump.fun program: what was read last, and what an operator acknowledged. */
+  listUpstream(): Promise<StoredUpstreamRow[]>;
+  /** Writes what a check read. A reading that is null keeps the stored value; `moved` stamps `changed_at`. */
+  saveUpstream(rows: readonly UpstreamReading[]): Promise<void>;
+  /** `ack-upstream`: copies every `last_*` value into its `acked_*` column. Returns the rows afterwards. */
+  ackUpstream(): Promise<StoredUpstreamRow[]>;
   recordRun(r: RunRecord): Promise<void>;
   close(): Promise<void>;
 }
@@ -521,10 +534,27 @@ export class PgRepo implements Repo {
     return this.tx(async (c) => {
       let inserted = 0;
       for (const t of trades) {
+        // P0.10: fee_block0 and fee_buyback are copied from pump.fun's own
+        // event, like the other fee columns. fee_block0 is a part of
+        // fee_protocol; nothing here is computed from a fee schedule.
+        //
+        // A row this venue already has is rewritten only when a figure read
+        // from the same event differs from what is stored, which is how a row
+        // an older decoder wrote (no first-slot fee, a boost row with price 0)
+        // is corrected: reset that venue's cursor and let the task walk it
+        // again. An unchanged row is not written, so the count below stays
+        // "rows that were new or corrected".
         const r = await c.query(
-          `INSERT INTO trades (mint, signature, event_index, slot, block_time, venue, side, trader, token_amount, quote_amount, price, market_cap_after, fee_protocol, fee_creator, fee_lp, is_vault)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (signature, event_index) DO NOTHING`,
-          [mint, t.signature, t.eventIndex, t.slot, ts(t.blockTime ?? Math.floor(Date.now() / 1000)), t.venue, t.side, t.trader?.toBase58() ?? null, s(t.tokenAmount), s(t.quoteAmount), tradePrice(t), s(t.marketCapAfter), s(t.feeProtocol), s(t.feeCreator), s(t.feeLp), t.trader?.toBase58() === inbox],
+          `INSERT INTO trades (mint, signature, event_index, slot, block_time, venue, side, trader, token_amount, quote_amount, price, market_cap_after, fee_protocol, fee_creator, fee_lp, fee_block0, fee_buyback, is_vault)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+           ON CONFLICT (signature, event_index) DO UPDATE SET
+             price = EXCLUDED.price, market_cap_after = EXCLUDED.market_cap_after, fee_protocol = EXCLUDED.fee_protocol,
+             fee_creator = EXCLUDED.fee_creator, fee_lp = EXCLUDED.fee_lp, fee_block0 = EXCLUDED.fee_block0, fee_buyback = EXCLUDED.fee_buyback
+           WHERE trades.price IS DISTINCT FROM EXCLUDED.price OR trades.market_cap_after IS DISTINCT FROM EXCLUDED.market_cap_after
+              OR trades.fee_protocol IS DISTINCT FROM EXCLUDED.fee_protocol OR trades.fee_creator IS DISTINCT FROM EXCLUDED.fee_creator
+              OR trades.fee_lp IS DISTINCT FROM EXCLUDED.fee_lp OR trades.fee_block0 IS DISTINCT FROM EXCLUDED.fee_block0
+              OR trades.fee_buyback IS DISTINCT FROM EXCLUDED.fee_buyback`,
+          [mint, t.signature, t.eventIndex, t.slot, ts(t.blockTime ?? Math.floor(Date.now() / 1000)), t.venue, t.side, t.trader?.toBase58() ?? null, s(t.tokenAmount), s(t.quoteAmount), tradePrice(t), s(t.marketCapAfter), s(t.feeProtocol), s(t.feeCreator), s(t.feeLp), s(t.feeBlock0), s(t.feeBuyback), t.trader?.toBase58() === inbox],
         );
         inserted += r.rowCount ?? 0;
       }
@@ -534,6 +564,66 @@ export class PgRepo implements Repo {
       );
       return inserted;
     });
+  }
+
+  async pendingFeeCandidates(limit: number): Promise<string[]> {
+    if (limit <= 0) return [];
+    const r = await this.pool.query("SELECT mint FROM coins ORDER BY updated_at NULLS FIRST, mint LIMIT $1", [limit]);
+    return r.rows.map((x) => x.mint as string);
+  }
+
+  async setPendingCreatorFees(rows: readonly { mint: string; amount: bigint }[]): Promise<void> {
+    if (rows.length === 0) return;
+    // updated_at moves with the write, so the candidate order above is a round robin
+    await this.pool.query(
+      `UPDATE coins AS c SET pending_creator_fee = v.amount::numeric, updated_at = now()
+       FROM unnest($1::text[], $2::text[]) AS v(mint, amount) WHERE c.mint = v.mint`,
+      [rows.map((x) => x.mint), rows.map((x) => s(x.amount))],
+    );
+  }
+
+  async listUpstream(): Promise<StoredUpstreamRow[]> {
+    const r = await this.pool.query(
+      `SELECT program_id, last_deploy_slot::text AS last_deploy_slot, data_hash, acked_deploy_slot::text AS acked_deploy_slot, acked_data_hash,
+              config_fingerprint, acked_config_fingerprint
+       FROM upstream_programs ORDER BY program_id`,
+    );
+    return r.rows.map((x) => ({
+      programId: x.program_id,
+      lastDeploySlot: x.last_deploy_slot === null ? null : BigInt(x.last_deploy_slot),
+      dataHash: x.data_hash,
+      ackedDeploySlot: x.acked_deploy_slot === null ? null : BigInt(x.acked_deploy_slot),
+      ackedDataHash: x.acked_data_hash,
+      configFingerprint: x.config_fingerprint,
+      ackedConfigFingerprint: x.acked_config_fingerprint,
+    }));
+  }
+
+  async saveUpstream(rows: readonly UpstreamReading[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.tx(async (c) => {
+      for (const row of rows) {
+        // A value we could not read (program missing, not upgradeable, not
+        // hashed) is NULL here and keeps whatever was stored: this table is the
+        // record of the last reading, not of this one tick.
+        await c.query(
+          `INSERT INTO upstream_programs (program_id, last_deploy_slot, data_hash, config_fingerprint, changed_at)
+           VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() ELSE NULL END)
+           ON CONFLICT (program_id) DO UPDATE SET
+             last_deploy_slot  = COALESCE(EXCLUDED.last_deploy_slot, upstream_programs.last_deploy_slot),
+             data_hash         = COALESCE(EXCLUDED.data_hash, upstream_programs.data_hash),
+             config_fingerprint = COALESCE(EXCLUDED.config_fingerprint, upstream_programs.config_fingerprint),
+             changed_at        = CASE WHEN $5 THEN now() ELSE upstream_programs.changed_at END,
+             checked_at        = now()`,
+          [row.programId, sn(row.lastDeploySlot), row.dataHash, row.configFingerprint, row.moved],
+        );
+      }
+    });
+  }
+
+  async ackUpstream(): Promise<StoredUpstreamRow[]> {
+    await this.pool.query("UPDATE upstream_programs SET acked_deploy_slot = last_deploy_slot, acked_data_hash = data_hash, acked_config_fingerprint = config_fingerprint");
+    return this.listUpstream();
   }
 
   async recordRun(r: RunRecord): Promise<void> {
@@ -573,6 +663,11 @@ export class DryRepo implements Repo {
   getSampleBody = async (mint: string, id: string) => (this.inner ? this.inner.getSampleBody(mint, id) : null);
   getTradeCursor = async (mint: string, venue: "curve" | "pool") => (this.inner ? this.inner.getTradeCursor(mint, venue) : null);
   insertTrades = async () => 0;
+  pendingFeeCandidates = async (limit: number) => (this.inner ? this.inner.pendingFeeCandidates(limit) : []);
+  setPendingCreatorFees = async () => {};
+  listUpstream = async () => (this.inner ? this.inner.listUpstream() : []);
+  saveUpstream = async () => {};
+  ackUpstream = async () => (this.inner ? this.inner.listUpstream() : []);
   recordRun = async () => {};
   close = async () => {
     await this.inner?.close();

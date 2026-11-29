@@ -32,6 +32,19 @@ import {
   PUMP_URI_MAX_BYTES,
   SEED_MAX_SPEND_DIVISOR,
   SEED_MIN_SPEND_DIVISOR,
+  // version 3
+  DEV_VEST_START,
+  MAX_REWARDS_STALL_SECS,
+  MAX_SNIPER_WINDOW_SLOTS,
+  MAX_TRIAL_SECS,
+  MIN_GRAD_VEST_SECS,
+  MIN_REWARDS_STALL_SECS,
+  MIN_TRIAL_SECS,
+  REWARDS_STALL_FLOOR_LAMPORTS,
+  REWARDS_STALL_FLOOR_SEED_DIVISOR,
+  STALL_RESET_DIVISOR,
+  TRIAL_COMMIT_WINDOW_SECS,
+  TRIAL_STATE,
 } from "./constants.js";
 
 export const minBig = (...v: bigint[]): bigint => v.reduce((a, b) => (b < a ? b : a));
@@ -71,26 +84,40 @@ export interface SplitRules {
   teamBps?: readonly number[];
   /** Share of the reserve that goes straight to buybacks: the fired milestones' cumulative release (10000 after the deadline or on a detached vault). Default 0. */
   reserveCumBps?: number;
+  /** F5: `vault.trialState` (`TRIAL_STATE`). Default off, which is what every version 2 vault reads. */
+  trialState?: number;
+  /** F7: `vault.heldExpired`, the bit set per team slot whose claim link expired. Default 0. */
+  heldExpired?: number;
 }
 export interface FeeSplit {
   platform: bigint;
-  /** The buyback share alone; `reserveToBuyback` is added to the buyback bucket on top. */
+  /** The buyback share alone; `reserveToBuyback` and `creatorRedirected` are added to the buyback bucket on top. */
   buyback: bigint;
   holders: bigint;
-  /** Sum of `team`: what the team members are credited. */
+  /** Sum of `team`: what the team members are credited. 0 while a hold runs or after it was forfeited. */
   creator: bigint;
   team: bigint[];
   /** What stays in the burn reserve. */
   reserve: bigint;
   /** The part of the reserve share released at once to the buyback bucket. */
   reserveToBuyback: bigint;
+  /** F5: the creator share held by a running hold. */
+  toTrialEscrow: bigint;
+  /** F5 / F7: creator share sent to buy and burn instead, because the hold was forfeited or a slot's claim link expired. */
+  creatorRedirected: bigint;
   /** Rounding remainder. It stays unbooked and is part of the next collection. */
   dust: bigint;
-  /** Everything booked: platform + buyback + holders + creator + reserve + reserveToBuyback. */
+  /** Everything booked: platform + buyback + holders + creator + reserve + reserveToBuyback + toTrialEscrow + creatorRedirected. */
   booked: bigint;
 }
 
-/** What the program's `allocate` books for `fresh` unbooked quote units. Each share is rounded down. */
+/**
+ * What the program's `allocate` books for `fresh` unbooked quote units. Each
+ * share is rounded down. The creator share has one routing order, the same as
+ * the program's: a forfeited hold sends all of it to buy and burn, a running
+ * hold holds all of it, and otherwise it goes per team member, with a member
+ * whose claim link expired booking to buy and burn instead.
+ */
 export function splitFees(fresh: bigint, r: SplitRules): FeeSplit {
   if (fresh < 0n) throw new Error("fresh must not be negative");
   const platform = (fresh * BigInt(r.platformFeeBps)) / BPS_DENOMINATOR;
@@ -99,23 +126,53 @@ export function splitFees(fresh: bigint, r: SplitRules): FeeSplit {
   const holders = (rest * BigInt(r.split.holdersBps)) / BPS_DENOMINATOR;
   const creatorShare = (rest * BigInt(r.split.creatorBps)) / BPS_DENOMINATOR;
   const reserveShare = (rest * BigInt(r.split.reserveBps)) / BPS_DENOMINATOR;
-  const team = (r.teamBps ?? [10_000]).map((bps) => (creatorShare * BigInt(bps)) / BPS_DENOMINATOR);
+  const state = r.trialState ?? TRIAL_STATE.off;
+  const heldExpired = r.heldExpired ?? 0;
+  const bps = r.teamBps ?? [10_000];
+  let team = bps.map(() => 0n);
+  let toTrialEscrow = 0n;
+  let creatorRedirected = 0n;
+  if (state === TRIAL_STATE.walked || state === TRIAL_STATE.lapsed) {
+    creatorRedirected = creatorShare;
+  } else if (state === TRIAL_STATE.running) {
+    toTrialEscrow = creatorShare;
+  } else {
+    team = bps.map((b, i) => {
+      const credit = (creatorShare * BigInt(b)) / BPS_DENOMINATOR;
+      if ((heldExpired & (1 << i)) !== 0) {
+        creatorRedirected += credit;
+        return 0n;
+      }
+      return credit;
+    });
+  }
   const creator = team.reduce((x, y) => x + y, 0n);
   const cum = BigInt(Math.min(r.reserveCumBps ?? 0, 10_000));
   const reserveToBuyback = (reserveShare * cum) / BPS_DENOMINATOR;
-  const booked = platform + buyback + holders + creator + reserveShare;
-  return { platform, buyback, holders, creator, team, reserve: reserveShare - reserveToBuyback, reserveToBuyback, dust: fresh - booked, booked };
+  const booked = platform + buyback + holders + creator + reserveShare + toTrialEscrow + creatorRedirected;
+  return { platform, buyback, holders, creator, team, reserve: reserveShare - reserveToBuyback, reserveToBuyback, toTrialEscrow, creatorRedirected, dust: fresh - booked, booked };
 }
 
-/** Effective share of every collected unit, in basis points of the total (platform fee included). */
-export function effectiveShares(r: Pick<SplitRules, "platformFeeBps" | "split">) {
+/**
+ * Effective share of every collected unit, in basis points of the total
+ * (platform fee included). With a hold running or forfeited the creator share
+ * is shown where it actually goes, so a panel never promises the team money
+ * the program is sending elsewhere.
+ */
+export function effectiveShares(r: Pick<SplitRules, "platformFeeBps" | "split" | "trialState">) {
   const after = 10_000 - r.platformFeeBps;
+  const scale = (b: number) => (b * after) / 10_000;
+  const state = r.trialState ?? TRIAL_STATE.off;
+  const creator = scale(r.split.creatorBps);
+  const forfeited = state === TRIAL_STATE.walked || state === TRIAL_STATE.lapsed;
   return {
     platformBps: r.platformFeeBps,
-    buybackBps: (r.split.buybackBps * after) / 10_000,
-    holdersBps: (r.split.holdersBps * after) / 10_000,
-    creatorBps: (r.split.creatorBps * after) / 10_000,
-    reserveBps: (r.split.reserveBps * after) / 10_000,
+    buybackBps: scale(r.split.buybackBps) + (forfeited ? creator : 0),
+    holdersBps: scale(r.split.holdersBps),
+    creatorBps: state === TRIAL_STATE.running || forfeited ? 0 : creator,
+    /** F5: the creator share a running hold is keeping. */
+    heldBps: state === TRIAL_STATE.running ? creator : 0,
+    reserveBps: scale(r.split.reserveBps),
   };
 }
 
@@ -137,9 +194,11 @@ export interface RulesInput {
   buybackMaxSpend: bigint;
   buybackMinIntervalSecs: number;
   buybackMaxSlippageBps: number;
+  /** F1: 0 (the default) for no stall fallback, else MIN to MAX_REWARDS_STALL_SECS. */
+  rewardsStallSecs?: number;
 }
 
-/** The split and buyback checks of the program's `validate_rules`. Returns one message per problem; empty means valid. */
+/** The split, buyback and stall-rule checks of the program's `validate_rules`. Returns one message per problem; empty means valid. */
 export function validateRules(r: RulesInput): string[] {
   const out = [...validateSplit(r.splits[0], "split while on the bonding curve"), ...validateSplit(r.splits[1], "split after graduation")];
   if (r.quoteKind === 0 && r.buybackMaxSpend < MIN_BUYBACK_MAX_SPEND_LAMPORTS) out.push(`buyback per-call maximum must be at least ${MIN_BUYBACK_MAX_SPEND_LAMPORTS} lamports`);
@@ -149,7 +208,16 @@ export function validateRules(r: RulesInput): string[] {
   if (!Number.isInteger(r.buybackMinIntervalSecs) || r.buybackMinIntervalSecs < MIN_BUYBACK_INTERVAL_SECS || r.buybackMinIntervalSecs > MAX_BUYBACK_INTERVAL_SECS)
     out.push(`buyback interval must be ${MIN_BUYBACK_INTERVAL_SECS} to ${MAX_BUYBACK_INTERVAL_SECS} seconds`);
   if ((r.quoteKind === 2 || r.quoteKind === 3) && r.splits.some((x) => x.reserveBps > 0)) out.push("a burn reserve is not available on a custom pair");
+  out.push(...validateRewardsStall(r.rewardsStallSecs ?? 0));
   return out;
+}
+
+/** F1: the stall period is 0 (off) or MIN to MAX_REWARDS_STALL_SECS, in whole seconds. */
+export function validateRewardsStall(secs: number): string[] {
+  if (secs === 0) return [];
+  if (!Number.isInteger(secs) || secs < MIN_REWARDS_STALL_SECS || secs > MAX_REWARDS_STALL_SECS)
+    return [`the holder-reward fallback must be 0 (off) or ${MIN_REWARDS_STALL_SECS} to ${MAX_REWARDS_STALL_SECS} seconds`];
+  return [];
 }
 
 // ---- pump.fun coin text (P0.2) --------------------------------------------------
@@ -198,20 +266,43 @@ export function maxDevBuy(q: { initialVirtualToken: bigint; initialRealToken: bi
   return max > 0n ? max : 0n;
 }
 
-export function validateDevLock(cliffSecs: number, vestingSecs: number): string[] {
+/**
+ * The dev lock's schedule, as `init_vault` checks it. `vestStart` 1 (F6: the
+ * clock starts at the graduation latch) needs a dev buy and a cliff plus
+ * vesting of at least MIN_GRAD_VEST_SECS, so "it releases from graduation"
+ * can never mean "all of it the moment the coin graduates".
+ */
+export function validateDevLock(cliffSecs: number, vestingSecs: number, o: { vestStart?: number; hasDevBuy?: boolean } = {}): string[] {
   const ok = (n: number) => Number.isInteger(n) && n >= 0 && n <= MAX_DEV_LOCK_SECS;
-  return ok(cliffSecs) && ok(vestingSecs) ? [] : [`cliff and vesting must be whole seconds between 0 and ${MAX_DEV_LOCK_SECS}`];
+  const out: string[] = [];
+  if (!ok(cliffSecs) || !ok(vestingSecs)) out.push(`cliff and vesting must be whole seconds between 0 and ${MAX_DEV_LOCK_SECS}`);
+  const vestStart = o.vestStart ?? DEV_VEST_START.buy;
+  if (vestStart !== DEV_VEST_START.buy && vestStart !== DEV_VEST_START.graduation) out.push("the dev lock's clock starts at the dev buy (0) or at graduation (1)");
+  else if (vestStart === DEV_VEST_START.graduation) {
+    if (o.hasDevBuy === false) out.push("starting the dev lock's clock at graduation needs a dev buy");
+    if (ok(cliffSecs) && ok(vestingSecs) && cliffSecs + vestingSecs < MIN_GRAD_VEST_SECS)
+      out.push(`with the clock starting at graduation, cliff plus vesting must be at least ${MIN_GRAD_VEST_SECS} seconds`);
+  }
+  return out;
 }
 
-/** F3: 1 to 8 distinct wallets (base58) whose basis points sum to 10000. */
-export function validateTeam(team: readonly { wallet: string; bps: number }[]): string[] {
+/**
+ * F3: 1 to 8 distinct wallets (base58) whose basis points sum to 10000. A row
+ * may be a held slot (F7: `{ held: true }`), which the launch builder turns
+ * into that slot's HeldShare address; a held row carries no wallet here, so
+ * the "twice in the team" and zero-address checks skip it and the program's
+ * own `validate_rules` does the rest with the account in hand.
+ */
+export function validateTeam(team: readonly { wallet?: string; held?: boolean; bps: number }[]): string[] {
   const out: string[] = [];
   if (team.length < 1 || team.length > MAX_TEAM) return [`the team needs 1 to ${MAX_TEAM} wallets`];
   if (team.some((t) => !isBps(t.bps))) out.push("each team share must be a whole number of basis points between 0 and 10000");
   const sum = team.reduce((x, t) => x + t.bps, 0);
   if (sum !== 10_000) out.push(`the team shares must sum to 10000 basis points, got ${sum}`);
-  if (new Set(team.map((t) => t.wallet)).size !== team.length) out.push("a wallet appears twice in the team");
-  if (team.some((t) => t.wallet === "11111111111111111111111111111111")) out.push("a team wallet is the zero address");
+  if (team.some((t) => !t.held && !t.wallet)) out.push("a team row has neither a wallet nor a claim link");
+  const wallets = team.filter((t) => !t.held && t.wallet).map((t) => t.wallet!);
+  if (new Set(wallets).size !== wallets.length) out.push("a wallet appears twice in the team");
+  if (wallets.some((w) => w === "11111111111111111111111111111111")) out.push("a team wallet is the zero address");
   return out;
 }
 
@@ -457,18 +548,68 @@ export interface DevLock {
   /** Carved out for holders (F5); never vests to the creator. Default 0. */
   devHolderAllocTokens?: bigint;
   devReleasedTokens: bigint;
+  /** F6: 0 (the default, and every version 2 vault) the dev buy, 1 the graduation latch. */
+  devVestStart?: number;
+  /** F6: needed in mode 1. Default false. */
+  graduated?: boolean;
+  /** F6: when the latch was set. Default 0. */
+  graduatedAt?: bigint;
+}
+/**
+ * F6: when the creator portion's clock starts, or null when it has not
+ * started. Mode 0 (version 2's behaviour) is the dev buy; mode 1 is the
+ * graduation latch, and never earlier than the dev buy.
+ */
+export function devClockStart(v: DevLock): bigint | null {
+  if (!v.devBuyDone) return null;
+  if ((v.devVestStart ?? 0) === DEV_VEST_START.graduation) {
+    if (!v.graduated) return null;
+    return maxBig(v.graduatedAt ?? 0n, v.devLockStartTs);
+  }
+  return v.devLockStartTs;
 }
 /** Dev tokens vested to the creator at `now` (unix seconds): nothing before the cliff ends, then linear over the vesting time, on the creator portion only. */
 export function devVested(v: DevLock, now: bigint): bigint {
   const portion = v.devLockedTokens - (v.devHolderAllocTokens ?? 0n);
-  if (!v.devBuyDone || portion <= 0n) return 0n;
-  const cliffEnd = v.devLockStartTs + v.devCliffSecs;
+  const start = devClockStart(v);
+  if (start === null || portion <= 0n) return 0n;
+  const cliffEnd = start + v.devCliffSecs;
   if (now < cliffEnd) return 0n;
   const elapsed = now - cliffEnd;
   if (v.devVestingSecs === 0n || elapsed >= v.devVestingSecs) return portion;
   return (portion * elapsed) / v.devVestingSecs;
 }
 export const devReleasable = (v: DevLock, now: bigint) => maxBig(devVested(v, now) - v.devReleasedTokens, 0n);
+
+/**
+ * The dev lock in one reading, so the site, the keeper and the planner never
+ * disagree. `waiting-graduation` is mode 1 before the latch: nothing vests,
+ * however long the coin has existed, and there is no date to show yet.
+ */
+export interface DevLockStatus {
+  phase: "none" | "waiting-graduation" | "cliff" | "unlocking" | "done";
+  /** Null while the clock has not started. */
+  clockStart: bigint | null;
+  cliffEnd: bigint | null;
+  vestEnd: bigint | null;
+  vested: bigint;
+  releasable: bigint;
+  /** What the schedule applies to: the locked tokens less the holder allocation. */
+  creatorPortion: bigint;
+}
+export function devLockStatus(v: DevLock, now: bigint): DevLockStatus {
+  const creatorPortion = maxBig(v.devLockedTokens - (v.devHolderAllocTokens ?? 0n), 0n);
+  const clockStart = devClockStart(v);
+  const vested = devVested(v, now);
+  const releasable = maxBig(vested - v.devReleasedTokens, 0n);
+  const base = { clockStart, vested, releasable, creatorPortion };
+  if (!v.devBuyDone || creatorPortion === 0n) return { ...base, phase: "none", cliffEnd: null, vestEnd: null };
+  if (clockStart === null) return { ...base, phase: "waiting-graduation", cliffEnd: null, vestEnd: null };
+  const cliffEnd = clockStart + v.devCliffSecs;
+  const vestEnd = cliffEnd + v.devVestingSecs;
+  const phase = now < cliffEnd ? "cliff" : vested >= creatorPortion ? "done" : "unlocking";
+  return { ...base, phase, cliffEnd, vestEnd };
+}
 /** Tokens each milestone releases to holders once the dev buy locked `lockedTokens` (rounded down, like the program). */
 export const devMilestoneAllocations = (lockedTokens: bigint, devReleaseBps: readonly number[]) => devReleaseBps.map((b) => (lockedTokens * BigInt(b)) / BPS_DENOMINATOR);
 
@@ -481,4 +622,101 @@ export const devMilestoneAllocations = (lockedTokens: bigint, devReleaseBps: rea
 export function quoteVolumeSplit(volume: bigint, creatorFeeBps: bigint, rules: SplitRules): FeeSplit & { creatorFees: bigint } {
   const creatorFees = (volume * creatorFeeBps) / BPS_DENOMINATOR;
   return { creatorFees, ...splitFees(creatorFees, rules) };
+}
+
+// ---- F1: the rewards stall fallback ------------------------------------------------
+/**
+ * How much the holder bucket must hold before the stall clock runs at all, so
+ * crumbs can never open the fallback. Mirror of the program's
+ * `rewards_stall_floor`: a fixed figure for a SOL coin, `seed / 600` (never
+ * below 1) for a token quote.
+ */
+export function rewardsStallFloor(v: { quote: { kind: number }; seed: bigint }): bigint {
+  if (v.quote.kind === 0) return REWARDS_STALL_FLOOR_LAMPORTS;
+  return maxBig(v.seed / REWARDS_STALL_FLOOR_SEED_DIVISOR, 1n);
+}
+/**
+ * Unix second from which anyone may move the holder bucket to the buyback, or
+ * null when nobody can: the rule is off, or the bucket is not due. The clock
+ * is `rewardsDueSince` alone, so a claim or a dust round never moves it.
+ */
+export function rewardsStallAt(v: { quote: { kind: number }; seed: bigint; rewardsStallSecs: number; rewardsDueSince: bigint; rewardsAmount: bigint }): bigint | null {
+  if (v.rewardsStallSecs === 0 || v.rewardsDueSince === 0n) return null;
+  if (v.rewardsAmount < rewardsStallFloor(v)) return null;
+  return v.rewardsDueSince + BigInt(v.rewardsStallSecs);
+}
+/** Does a reward round of `amount` restart the stall clock? Only one that takes at least a tenth of the bucket does. */
+export const stallResetByRound = (bucketBefore: bigint, amount: bigint) => amount >= bucketBefore / STALL_RESET_DIVISOR;
+/**
+ * F1: unix second from which anyone may burn a fired milestone's dev tranche,
+ * or null when nobody can. The notice runs from the latest of the firing, the
+ * last dev round posted and the notice anchor (set when the stall period
+ * changed or a dev round was cancelled), so a returned tranche can never be
+ * burned in the same breath.
+ */
+export function devStallAt(
+  v: { rewardsStallSecs: number; lastDevEpochPostedAt: bigint; stallAnchorTs: bigint },
+  tranche: { firedAt: bigint; pendingTokens: bigint },
+): bigint | null {
+  if (v.rewardsStallSecs === 0 || tranche.firedAt === 0n || tranche.pendingTokens <= 0n) return null;
+  return maxBig(tranche.firedAt, v.lastDevEpochPostedAt, v.stallAnchorTs) + BigInt(v.rewardsStallSecs);
+}
+
+// ---- F3: the early-buy window ------------------------------------------------------
+/**
+ * The window a launch may bar from rewards: 0 (no rule) or 1 to
+ * MAX_SNIPER_WINDOW_SLOTS slots. The program stores the number and nothing
+ * else; the rule itself is applied by whoever posts the reward rounds, which
+ * is why the site says so wherever it names the rule.
+ */
+export function validateEarlyRule(r: { windowSlots: number; minEligibleBalance?: bigint }): string[] {
+  const out: string[] = [];
+  if (!Number.isInteger(r.windowSlots) || r.windowSlots < 0 || r.windowSlots > MAX_SNIPER_WINDOW_SLOTS)
+    out.push(`the early-buy window must be 0 (no rule) or 1 to ${MAX_SNIPER_WINDOW_SLOTS} slots`);
+  return out;
+}
+
+// ---- F5: the creator holds its fee share first -------------------------------------
+/**
+ * A hold needs a creator share to hold, a period inside the limits, and a
+ * vault anyone can bind: on a custom pair or a vault with dev shares only the
+ * creator could start the clock, so "it lapses by itself" would not be true.
+ * Mirror of `init_vault`'s three `InvalidTrial` checks.
+ */
+export function validateTrial(t: { seconds: number; quoteKind: number; splits: readonly [Split, Split]; devHasShares?: boolean }): string[] {
+  if (t.seconds === 0) return [];
+  const out: string[] = [];
+  if (!Number.isInteger(t.seconds) || t.seconds < MIN_TRIAL_SECS || t.seconds > MAX_TRIAL_SECS)
+    out.push(`a hold must be 0 (off) or ${MIN_TRIAL_SECS} to ${MAX_TRIAL_SECS} seconds`);
+  if (!t.splits.some((s) => s.creatorBps > 0)) out.push("a hold needs a creator share in at least one split: there would be nothing to hold");
+  if (t.quoteKind !== 0 && t.quoteKind !== 1) out.push("a hold is only available on a SOL or USDC coin");
+  if (t.devHasShares) out.push("a hold is not available on a coin whose milestones release dev tokens");
+  return out;
+}
+
+/** Where a hold stands. `lapsed-unsettled` is a hold whose collect window has passed but which no transaction has settled yet. */
+export interface TrialStatus {
+  phase: "off" | "not-started" | "running" | "commit-window" | "committed" | "walked" | "lapsed-unsettled" | "lapsed";
+  /** Null until the vault is bound (the clock starts at binding, not at launch). */
+  endTs: bigint | null;
+  /** Last moment the creator can still collect; null until the vault is bound. */
+  commitByTs: bigint | null;
+  /** Quote units the hold is keeping. */
+  held: bigint;
+  /** v3 has one destination: a forfeited hold always buys the coin back and burns it. */
+  destination: "buyback";
+}
+export function trialStatus(v: { trialSecs: number; trialState: number; trialEndTs: bigint; trialEscrowAmount: bigint }, now: bigint): TrialStatus {
+  const base = { held: v.trialEscrowAmount, destination: "buyback" as const };
+  if (v.trialSecs === 0) return { ...base, phase: "off", endTs: null, commitByTs: null };
+  const endTs = v.trialEndTs === 0n ? null : v.trialEndTs;
+  const commitByTs = endTs === null ? null : endTs + BigInt(TRIAL_COMMIT_WINDOW_SECS);
+  if (v.trialState === TRIAL_STATE.collected) return { ...base, phase: "committed", endTs, commitByTs };
+  if (v.trialState === TRIAL_STATE.walked) return { ...base, phase: "walked", endTs, commitByTs };
+  if (v.trialState === TRIAL_STATE.lapsed) return { ...base, phase: "lapsed", endTs, commitByTs };
+  // state 0 with a period set: the vault was made but never bound, so the hold has not started
+  if (v.trialState !== TRIAL_STATE.running || endTs === null || commitByTs === null) return { ...base, phase: "not-started", endTs, commitByTs };
+  if (now >= commitByTs) return { ...base, phase: "lapsed-unsettled", endTs, commitByTs };
+  if (now >= endTs) return { ...base, phase: "commit-window", endTs, commitByTs };
+  return { ...base, phase: "running", endTs, commitByTs };
 }

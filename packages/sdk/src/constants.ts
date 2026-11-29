@@ -123,3 +123,58 @@ export const BURN_ADDRESSES: readonly string[] = [
   "1nc1nerator11111111111111111111111111111111",
   "11111111111111111111111111111111", // the all-zero key (also the System Program id)
 ];
+
+// ---- version 3 ---------------------------------------------------------------
+// Mirrors of the version 3 block of programs/vault/src/constants.rs. Every time
+// limit below is the PRODUCTION value; a test build of the program (cargo
+// feature `short-timelocks`) uses seconds instead, and `test/static.test.ts`
+// compares each one against the right side of that `cfg`. The same test ties
+// the four limits the site prints (14 days to collect, 30 to 730 days, 7 days,
+// 14 to 365 days) to these values, so copy and chain can never drift.
+
+// ---- F1: the rewards stall fallback ----------------------------------------
+/** SOL coins: the holder bucket must hold at least this before the stall clock runs at all. */
+export const REWARDS_STALL_FLOOR_LAMPORTS = 50_000_000n;
+/** Token quotes: the floor is `max(seed / this, 1)`. */
+export const REWARDS_STALL_FLOOR_SEED_DIVISOR = 600n;
+/** Shortest and longest stall period a creator may set (0 = the rule is off, which is the default). */
+export const MIN_REWARDS_STALL_SECS = 14 * 24 * 60 * 60;
+export const MAX_REWARDS_STALL_SECS = 365 * 24 * 60 * 60;
+/** A reward round restarts the stall clock only when it takes at least `1 / this` of the bucket. */
+export const STALL_RESET_DIVISOR = 10n;
+
+// ---- F3: the early-buy window ----------------------------------------------
+/** Slots after the coin's creation a launch may bar from rewards; recorded on chain, applied by the operator. */
+export const MAX_SNIPER_WINDOW_SLOTS = 150;
+/** Slots a launch transaction and the create inside it occupy: the window is counted from the create's slot. */
+export const LAUNCH_SLOT_SPAN = 1;
+/** The fixed first-slots window the holders figures show on every coin, rule or no rule. */
+export const SNIPER_DISPLAY_SLOTS = 10;
+
+// ---- F5: the creator holds its fee share first -----------------------------
+export const MIN_TRIAL_SECS = 3 * 24 * 60 * 60;
+export const MAX_TRIAL_SECS = 90 * 24 * 60 * 60;
+/** After the hold ends the creator has this long to collect it; then it lapses to buy and burn. */
+export const TRIAL_COMMIT_WINDOW_SECS = 14 * 24 * 60 * 60;
+/** `Vault.trial_state`. */
+export const TRIAL_STATE = { off: 0, running: 1, collected: 2, walked: 3, lapsed: 4 } as const;
+/** `TrialForfeited.reason`. */
+export const FORFEIT_REASON = { walked: 0, lapsed: 1 } as const;
+
+// ---- F6: when the dev lock's clock starts ----------------------------------
+/** `Vault.dev_vest_start`: 0 the dev buy (version 2's behaviour), 1 the graduation latch. */
+export const DEV_VEST_START = { buy: 0, graduation: 1 } as const;
+/** Mode 1 needs a cliff plus vesting of at least this. */
+export const MIN_GRAD_VEST_SECS = 7 * 24 * 60 * 60;
+
+// ---- F7: a team share held for a claim link --------------------------------
+/** Seed of the HeldShare PDA: ["held", mint, [slot]]. */
+export const HELD_SEED = "held";
+export const MIN_HELD_DEADLINE_SECS = 30 * 24 * 60 * 60;
+export const MAX_HELD_DEADLINE_SECS = 730 * 24 * 60 * 60;
+/** `HeldShare.kind`: the only kind there is. */
+export const HELD_KIND_LINK = 1;
+/** `HeldShare.status`. 1 is deliberately unused. */
+export const HELD_STATUS = { open: 0, claimed: 2, expired: 3 } as const;
+/** Bytes a HeldShare account takes (252 of data plus the 8-byte discriminator). */
+export const HELD_SHARE_SIZE = 260;

@@ -1,7 +1,9 @@
 // The trade tab's rules, with no chain library and no React: the switch, how an amount and a slippage limit are read,
 // the states a trade moves through, every refusal in plain words, and the arithmetic of a receipt. Tested in
 // test/trade.test.ts. The chain side (reads, builds, sends) is lib/chain/trade.ts, loaded only when the tab is used.
+import type { TradeFailure } from "@bop/sdk";
 import { CONFIG } from "./config";
+import { FIRST_SLOT, PAUSED, tradeRefusal } from "./copy/p0";
 
 /**
  * Trading signs only on a build that has a chain configured AND says so. Written out in full so Next.js writes the
@@ -174,7 +176,7 @@ export const STAGE_TEXT: Partial<Record<Status, string>> = {
 };
 
 // ---- when nothing can be signed ------------------------------------------------------------------------------------
-export type Unavailable = "example" | "off" | "no-coin" | "unread" | "migrating" | "not-found" | "mismatch";
+export type Unavailable = "example" | "off" | "no-coin" | "unread" | "migrating" | "not-found" | "mismatch" | "paused";
 export const UNAVAILABLE: Record<Unavailable, string> = {
   example: "Example coin: it does not exist on any chain, so there is nothing to trade.",
   off: "Trading is not switched on in this preview. Nothing here can be signed.",
@@ -183,6 +185,8 @@ export const UNAVAILABLE: Record<Unavailable, string> = {
   migrating: "The bonding curve is complete and the PumpSwap pool is not open yet. No trade is possible until pump.fun's migration runs.",
   "not-found": "This coin could not be found on pump.fun on this network.",
   mismatch: "The chain and this site's records disagree about what this coin trades in, so no figure here could be trusted. Nothing was built or signed.",
+  // P0: a live read of pump.fun's own programs on this cluster said they are not the ones this build was made for.
+  paused: PAUSED,
 };
 export const CONNECT_TEXT = "Connect a wallet to trade. Until then this tab only reads the chain.";
 export const MIGRATE_TEXT = "Anyone can send it. It costs the sender about 0.025 SOL of pump.fun's account rents.";
@@ -193,9 +197,14 @@ export function staticUnavailable(c: { isExample?: boolean; noCoin?: boolean }, 
   if (c.noCoin) return "no-coin";
   return null;
 }
-/** The same once the market was asked for. `venue` null on a coin this site launched means pump.fun has no such coin here. */
-export function liveUnavailable(read: { error: boolean; venue: Venue | null; mismatch?: boolean } | null): Unavailable | null {
+/**
+ * The same once the market was asked for. `venue` null on a coin this site launched means pump.fun has no such coin
+ * here. `paused` is the live compatibility read of pump.fun's programs on this cluster (P0, `pumpPaused`): it is only
+ * ever true when a read said so, and it outranks everything else, because then no figure on the tab can be trusted.
+ */
+export function liveUnavailable(read: { error: boolean; venue: Venue | null; mismatch?: boolean; paused?: boolean } | null): Unavailable | null {
   if (!read) return null;
+  if (read.paused) return "paused";
   if (read.error) return "unread";
   if (read.venue === "migrating") return "migrating";
   if (read.venue === null) return "not-found";
@@ -247,6 +256,13 @@ export function explainRefusal(raw: string): { reason: string; detail?: string }
   if (/would fail right now/.test(text)) return say(`The trade would fail right now. ${NOTHING}`);
   return say(`The trade could not be built. ${NOTHING}`);
 }
+/**
+ * The one sentence for a failure the SDK read out of pump.fun's own logs (P0.6). `tradeFailureOf` says which class a
+ * failure belongs to, keyed on the program that actually refused, and this prints the site's own sentence for it
+ * (lib/copy/p0.ts). No log text ever reaches the page: only these fixed sentences do.
+ */
+export const explainTradeFailure = (failure: TradeFailure): string => tradeRefusal(failure);
+
 export const LANDED_FAILED = "The trade reached the chain and failed there. Only the network fee was spent.";
 export const NEVER_LANDED = "The trade was not put in a block in time. It can no longer land, and nothing left your wallet.";
 export const FATE_UNKNOWN = "We do not know yet if this trade went through.";
@@ -260,16 +276,25 @@ export type QuoteFigures = {
   /** Coin base units (buy) or quote units (sell) at the reserves that were read, and the least the trade may deliver. */
   receive: bigint; least: bigint;
   feeProtocol: bigint; feeCreator: bigint; feeLp: bigint;
+  /**
+   * The part of `feeProtocol` that is pump.fun's first-slot fee (P0.4): 0 unless this trade is in the slot the coin
+   * was created in and the live rate is above 0. It is already inside what is paid and received, not added to it.
+   */
+  feeBlock0: bigint;
   protocolBps: bigint; creatorBps: bigint; lpBps: bigint;
   priceImpactBps: number; worstCase: bigint; crossesGraduation: boolean;
 };
 export const feeTotal = (q: Pick<QuoteFigures, "feeProtocol" | "feeCreator" | "feeLp">) => q.feeProtocol + q.feeCreator + q.feeLp;
 const rate = (bps: bigint) => `${(Number(bps) / 100).toLocaleString("en-US", { maximumFractionDigits: 3 })}%`;
-/** The itemised list behind the "?" beside the fee line. Fee amounts are estimates from the rates; say so. */
+/**
+ * The itemised list behind the "?" beside the fee line. Fee amounts are estimates from the rates; say so. pump.fun's
+ * first-slot fee, when this trade is in scope for it, sits straight under pump.fun's own fee, which it is part of.
+ */
 export function feeLines(q: QuoteFigures, unit: string, decimals: number, venue: "curve" | "pool", redirected = false): string[] {
   const about = (v: bigint) => `about ${unitsShort(v, decimals)} ${unit}`;
   return [
     `pump.fun's fee: ${about(q.feeProtocol)} (${rate(q.protocolBps)})`,
+    ...firstSlotLines(q, unit, decimals),
     // "It goes to this coin's vault" is printed only while it is true (docs/V2_SPEC.md 4.5, 9.4).
     `Creator fee: ${about(q.feeCreator)} (${rate(q.creatorBps)}). ${redirected ? "pump.fun has redirected it: it no longer goes to this coin's vault." : "It goes to this coin's vault."}`,
     ...(venue === "pool" ? [`Liquidity fee: ${about(q.feeLp)} (${rate(q.lpBps)})`] : []),
@@ -280,13 +305,18 @@ export function feeLines(q: QuoteFigures, unit: string, decimals: number, venue:
 }
 export const feeSummary = (q: QuoteFigures, unit: string, decimals: number) =>
   `Fees: about ${unitsShort(feeTotal(q), decimals)} ${unit}, ${q.side === "buy" ? "inside what you pay" : "already taken off what you receive"}. This site adds no fee.`;
-/** pump.fun's first-block fee, when this buy is in scope and the live rate is above 0. An amount only for a SOL pair. */
-export function block0Lines(bps: bigint, extraLamports: bigint | null): string[] {
-  const about = extraLamports === null ? "" : `, about ${unitsShortUp(extraLamports, 9)} SOL of this buy`;
-  return [
-    `pump.fun's first-block fee: ${rate(bps)}${about}, taken out of what you pay, so you receive fewer coins than shown. This coin was created in this block; the fee ends with it.`,
-    "The amounts above do not include it. The trade is refused if that takes it past your limit.",
-  ];
+/**
+ * pump.fun's first-slot fee as a figure, or null when this trade is not in scope for it (P0.4). It is the part of
+ * pump.fun's protocol fee that pump.fun charges on anyone who trades a coin in the slot it was created in; the vault's
+ * locked dev buy is the one exception. Since version 3 of the SDK the rate is inside every quote, so this is the
+ * amount pump.fun's own math charged, not an estimate added on top.
+ */
+export const firstSlotFee = (q: Pick<QuoteFigures, "feeBlock0">): bigint | null => (q.feeBlock0 > BigInt(0) ? q.feeBlock0 : null);
+/** The first-slot fee's lines in the fee pop-up, under pump.fun's own fee. Empty when the trade is not in scope. */
+export function firstSlotLines(q: Pick<QuoteFigures, "feeBlock0">, unit: string, decimals: number): string[] {
+  const amount = firstSlotFee(q);
+  if (amount === null) return [];
+  return [FIRST_SLOT.of(`${unitsShortUp(amount, decimals)} ${unit}`), FIRST_SLOT.note, FIRST_SLOT.inside];
 }
 export const CROSSES = "This purchase finishes the bonding curve. Part of it is filled at the price of the pool that opens next.";
 export const accountsLine = (creates: number) => (creates > 0 ? `Creates ${creates} token ${creates === 1 ? "account" : "accounts"} for this wallet, about 0.002 SOL each, paid once.` : null);

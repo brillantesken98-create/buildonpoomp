@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { HelpDot } from "@/components/ui/HelpDot";
+import { QUESTIONS as P0 } from "@/lib/copy/p0";
 import type { Pose } from "@/components/Logo";
 
 export type Question = {
@@ -49,7 +50,8 @@ export const QUESTIONS: Question[] = [
   },
   {
     id: "fixed", q: "what can’t i change?", verdict: "pump.fun’s rules.", tone: "peach", pose: "looking",
-    a: <>the supply (1,000,000,000, with 6 decimals), the bonding curve, and transfer taxes: there are none and you can&rsquo;t add any. names stop at 32 characters and tickers at 13.</>,
+    // P0.2: pump.fun counts a name and a ticker in UTF-8 bytes, not characters. The sentence is in lib/copy/p0.ts.
+    a: <>the supply (1,000,000,000, with 6 decimals), the bonding curve, and transfer taxes: there are none and you can&rsquo;t add any. {P0.bytes}</>,
   },
   {
     id: "firstblock", q: "what is the first-block fee?", verdict: "pump.fun’s, not ours.", tone: "butter", pose: "looking",

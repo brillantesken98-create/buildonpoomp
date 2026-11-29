@@ -60,7 +60,56 @@ export type Coin = {
   teamSize?: number;
   /** Lifetime counters read from the vault. Absent on the example coin, whose totals are summed from its events. */
   totals?: VaultTotals & { boughtTokens: number };
+  /**
+   * Creator fees pump.fun is holding for this coin that the vault has not collected yet, in the quote token's
+   * smallest units (P0). Absent on a row the keeper has not written since the column was added.
+   */
+  pendingCreatorFee?: number;
 };
+
+// ---- pump.fun compatibility (P0) ------------------------------------------------------------------------------------
+/**
+ * What the keeper last saw of pump.fun's own programs, from `upstream_programs`. `changed` means a program was
+ * deployed again since an operator last confirmed this build works against it; `configChanged` means a setting did
+ * (a rate, an enable flag, the fee config). Both only ever add a note and a chip: nothing here can stop a trade or a
+ * launch, because the flag lives in our database and the only thing that pauses the site is a live read (`PumpGate`).
+ */
+export type UpstreamFlags = { changed: boolean; configChanged: boolean; checkedAt: string | null };
+export const NO_UPSTREAM: UpstreamFlags = { changed: false, configChanged: false, checkedAt: null };
+/** True when either flag is set: the status line shows its third chip and the buttons carry a note. */
+export const upstreamFlagged = (f: UpstreamFlags | null): boolean => Boolean(f && (f.changed || f.configChanged));
+
+/** One of pump.fun's features on the cluster this site reads: true it is there, false it is not, null nobody measured. */
+export type PumpCapState = boolean | null;
+/**
+ * The capabilities the site gates on, as `checkPumpCompat().caps` reports them for the cluster the site itself reads.
+ *   usdc           the USDC mint this build pins is listed as a quote, so a USDC launch is possible here
+ *   block0Tax      pump.fun's first-slot fee field exists, so a rate above 0 can be read and quoted
+ *   createdAtSlot  `BondingCurve.created_at_slot` exists. Changes nothing for the early rule (the create
+ *                  transaction's slot is used instead); it is only noted in the published window file.
+ */
+export type PumpCaps = { usdc: PumpCapState; block0Tax: PumpCapState; createdAtSlot: PumpCapState };
+/** What one live compatibility read came to. `null` anywhere means the read has not happened or did not finish. */
+export type PumpGate = { ok: boolean; caps: PumpCaps; problems: string[]; upstreamChanged: boolean };
+
+/** A capability is only gated OFF when the read said so. An unmeasured capability (null) changes nothing. */
+export const capOff = (cap: PumpCapState): boolean => cap === false;
+/**
+ * The one rule that stops this site building or signing anything: a live read of pump.fun's programs on the cluster
+ * this site points at said `ok: false`. A read that has not happened, failed, or only warned never pauses anything.
+ */
+export const pumpPaused = (gate: PumpGate | null): boolean => gate?.ok === false;
+/**
+ * Whether the launch form may offer a USDC pair at all. Off only when a read said this cluster's pump.fun does not
+ * list the USDC mint this build pins. The platform's own switch is a second gate, read with the launch facts
+ * (`readLaunchFacts` in lib/chain/launch.ts): USDC needs both.
+ */
+export const usdcOffered = (gate: PumpGate | null): boolean => !capOff(gate?.caps.usdc ?? null);
+/**
+ * Whether to print pump.fun's first-slot fee. `applies` is the quote's own answer for this trade and this wallet; a
+ * cluster whose pump.fun has no such field cannot charge it, so the row stays hidden there whatever a quote says.
+ */
+export const firstSlotShown = (gate: PumpGate | null, applies: boolean): boolean => applies && !capOff(gate?.caps.block0Tax ?? null);
 export type VaultEventKind = "collect" | "buyback" | "burn" | "holder_epoch" | "creator_payout" | "platform_fee";
 /** `key` tells apart two rows that share one transaction (a buyback and its burn). */
 export type VaultEvent = { kind: VaultEventKind; lamports: number | null; tokens: number | null; signature: string; at: string; key?: string };
@@ -78,6 +127,8 @@ export const EXAMPLE_COIN: Coin = {
   rules: { buybackBurnBps: 6000, holderRewardsBps: 2500, creatorPayoutBps: 1500, locked: true },
   platformFeeBps: null, active: true, quote: SOL_UNIT, graduated: false,
   devLock: { tokens: 20_000_000, cliffSeconds: 30 * 86400, vestSeconds: 180 * 86400, startedAt: "2026-11-28T09:00:00Z" },
+  // Made-up like the rest of the example coin, and labelled "example" wherever it is printed.
+  pendingCreatorFee: 210_000_000,
   isExample: true,
 };
 // Example vault activity for EXAMPLE_COIN. The amounts add up: 4.20 SOL collected, split 60/25/15.

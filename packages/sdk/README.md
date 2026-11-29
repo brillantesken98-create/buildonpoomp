@@ -1,6 +1,6 @@
 # @bop/sdk
 
-TypeScript client for the `bop_vault` program, version 2: launch transactions for SOL, USDC and custom pairs, vault state, milestones, fee quotes, holder-reward epochs with their published inputs, one builder per instruction, and trading helpers for an ordinary wallet on the bonding curve and on PumpSwap. ESM, strict types, no Node-only APIs in the entry (it bundles for the browser with nothing left external; about 3.1 MB unminified, mostly pump.fun's own SDKs).
+TypeScript client for the `bop_vault` program, version 3: launch transactions for SOL, USDC and custom pairs, vault state, milestones, fee quotes, holder-reward epochs with their published inputs, one builder per instruction, and trading helpers for an ordinary wallet on the bonding curve and on PumpSwap. ESM, strict types, no Node-only APIs in the entry (it bundles for the browser with nothing left external; about 3.1 MB unminified, mostly pump.fun's own SDKs).
 
 The RPC endpoint and the vault program id are always passed in. Nothing here defaults to a cluster. pump.fun's three program ids are constants because the vault program has them compiled in.
 
@@ -20,8 +20,9 @@ Everything builds instructions or unsigned transactions. Nothing in this package
 8. [Instruction builders](#instruction-builders)
 9. [Events](#events)
 10. [PDAs, quotes and constants](#pdas-quotes-and-constants)
-11. [pump.fun compatibility (P0)](#pumpfun-compatibility-p0)
-12. [Types](#types)
+11. [Version 3: the new rules](#version-3-the-new-rules)
+12. [pump.fun compatibility (P0)](#pumpfun-compatibility-p0)
+13. [Types](#types)
 
 ## Use it from another package
 
@@ -35,7 +36,7 @@ In the consumer (`apps/web`, `apps/keeper`): depend on `"@bop/sdk": "file:../../
 |---|---|
 | `npm run build` | regenerate `src/generated` from `idl/`, compile to `dist/` |
 | `npm run typecheck` | `tsc --noEmit` over `src` and `test` |
-| `npm test` | build, then the unit tests (80) |
+| `npm test` | build, then the unit tests (112) |
 
 The typed client is generated from `idl/bop_vault.json` and `idl/bop_vault.ts`, which `scripts/test-vault.sh` copies from `target/` after `anchor build` (51 instructions, 5 account types, 45 events, 124 errors). Version 3 appends: the 42 version 2 instructions keep their discriminators and account lists, and error codes 6000 to 6102 never move.
 
@@ -264,6 +265,7 @@ Rules the builders follow:
 | dev lock (F5) | `devCliffSecs`, `devVestingSecs`, `devBuyDone`, `devLockStartTs`, `devLockedTokens`, `devReleasedTokens` (to the creator), `devHasShares`, `devHolderAllocTokens`, `devCreatorPortionTokens`, `devDistPendingTokens`, `devDistReservedTokens`, `devDistClaimedTokens`, `devDistBurnedTokens`, `nextDevEpoch`, `lastDevEpochPostedAt` |
 | sampling | `sampleCommitment`, `samplePeriodOpen`, `samplePeriodIndex`, `samplePeriodStartSlot`, `samplePeriodSlots`, `samplePeriodsRevealed`, `lastRevealedEndSlot` |
 | milestones | `hasMilestones`, `msFirstThreshold`, `msMinDevThreshold` |
+| version 3 (F1, F3, F5, F6, F7) | `rewardsStallSecs` and `rewardsDueSince` (the stall clock; read them through `rewardsStallAt`), `stallAnchorTs` (the notice anchor), `sniperWindowSlots` (F3; nothing on chain acts on it), `devVestStart` (F6), `trialSecs`, `trialState`, `trialEndTs`, `trialEscrowAmount` (F5; read them through `trialStatus`), `heldExpired` (F7; bit i is set when slot i's claim link expired). **All of them are 0 on a vault made by version 2 code, and 0 means the feature is off**, so a version 2 vault reads as a version 3 vault with nothing switched on. `accountedAmount` counts `trialEscrowAmount` as a bucket. |
 
 `listVaults` and `listCoins` scan the chain. A production site should page from the keeper's database (`packages/db`: `coins`, `team_members`, `milestones`, `vault_events`, `reward_epochs`, `reward_claims`, `trades`, `candles_1m`).
 
@@ -271,7 +273,7 @@ Rules the builders follow:
 
 | Export | Purpose |
 |---|---|
-| `splitFees(fresh, { platformFeeBps, split, teamBps?, reserveCumBps? })` | `FeeSplit`: what the program books for `fresh` quote units: `platform`, `buyback`, `holders`, `creator`, `team[]`, `reserve`, `reserveToBuyback`, `dust`, `booked` (`SplitRules`, `Split`) |
+| `splitFees(fresh, { platformFeeBps, split, teamBps?, reserveCumBps?, trialState?, heldExpired? })` | `FeeSplit`: what the program books for `fresh` quote units: `platform`, `buyback`, `holders`, `creator`, `team[]`, `reserve`, `reserveToBuyback`, `toTrialEscrow`, `creatorRedirected`, `dust`, `booked` (`SplitRules`, `Split`). The last two are version 3's routing of the creator share; left out, the state reads as off and the numbers are version 2's. |
 | `effectiveShares(rules)` | each share as basis points of the whole |
 | `quoteVolumeSplit(volume, creatorFeeBps, rules)` | creator fees a trade volume produces and how they split |
 | `fetchPumpFees(connection, { configProgram, marketCap, payer, quoteMint? })` | `PumpFees`: pump.fun's SCHEDULE rates for a market cap and quote, by simulating its fee program (`FetchPumpFeesParams`; `payer` must be a funded account). A custom pair's own creator rate is not in it: read `curve.creatorFeeBps` / `pool.creatorFeeBps`, or use `getTradeState().fees` for the rates in force. |
@@ -319,11 +321,13 @@ To show a holder what they can claim: read `reward_claims` (database) for the wa
 
 | Who | Builders |
 |---|---|
-| Launcher (vault authority) | `initVaultInstruction` (`InitVaultParams`, `VaultRules`, `SplitInput`, `TeamMemberInput`, `MilestoneArgsInput`), `devBuyInstruction` (`DevBuyParams`), `cancelDevBuyInstruction`, `updateRulesInstruction`, `raiseBuybackSlippageInstruction`, `closeUnboundVaultInstruction`, and `activateInstruction` (`ActivateParams`) on a custom pair |
-| Anyone (cranks) | `activateInstruction` (SOL and USDC coins), `collectInstruction`, `collectAmmInstruction`, `syncInstruction`, `unwrapQuoteInstruction` (SOL coins), `sweepInboxLamportsInstruction` (token-quote coins), `noteCompletionInstruction`, `latchGraduationInstruction`, `checkBindingInstruction`, `buybackAndBurnInstruction`, `buybackAndBurnAmmInstruction` (`BuybackParams`), `payTeamMemberInstruction` (`PayTeamMemberParams`), `payPlatformInstruction`, `releaseDevTokensInstruction`, `observeMarketInstruction`, `fireMilestoneInstruction`, `releaseReserveInstruction`, `claimRewardInstruction` (`ClaimRewardParams`), `claimDevTokensInstruction` (`ClaimDevTokensParams`), `expireRewardsEpochInstruction`, `expireDevEpochInstruction`, `applyRewardsAuthorityInstruction` |
+| Launcher (vault authority) | `initVaultInstruction` (`InitVaultParams`, `VaultRules`, `SplitInput`, `TeamMemberInput`, `MilestoneArgsInput`), `devBuyInstruction` (`DevBuyParams`), `cancelDevBuyInstruction`, `updateRulesInstruction`, `raiseBuybackSlippageInstruction`, `closeUnboundVaultInstruction`, and `activateInstruction` (`ActivateParams`) on a custom pair. Version 3: `commitTrialInstruction` and `walkAwayInstruction` (F5), `registerHeldShareInstruction` (F7, which the coin's mint keypair signs too, before the vault exists) |
+| Anyone (cranks) | `activateInstruction` (SOL and USDC coins), `collectInstruction`, `collectAmmInstruction`, `syncInstruction`, `unwrapQuoteInstruction` (SOL coins), `sweepInboxLamportsInstruction` (token-quote coins), `noteCompletionInstruction`, `latchGraduationInstruction`, `checkBindingInstruction`, `buybackAndBurnInstruction`, `buybackAndBurnAmmInstruction` (`BuybackParams`), `payTeamMemberInstruction` (`PayTeamMemberParams`), `payPlatformInstruction`, `releaseDevTokensInstruction`, `observeMarketInstruction`, `fireMilestoneInstruction`, `releaseReserveInstruction`, `claimRewardInstruction` (`ClaimRewardParams`), `claimDevTokensInstruction` (`ClaimDevTokensParams`), `expireRewardsEpochInstruction`, `expireDevEpochInstruction`, `applyRewardsAuthorityInstruction`. Version 3: `releaseStalledRewardsInstruction` and `burnStalledDevTokensInstruction` (F1), `settleTrialInstruction` (F5), `expireHeldShareInstruction` (F7) |
 | Rewards authority | `postRewardsEpochInstruction` (`PostRewardsEpochParams`), `postDevEpochInstruction` (`PostDevEpochParams`), `commitSamplesInstruction`, `revealSamplesInstruction`, `rollSamplesInstruction`, `abandonSamplesInstruction` (after a grace) |
 | Guardian | `cancelRewardsEpochInstruction`, `cancelDevEpochInstruction` (both only before the epoch expires), `abandonSamplesInstruction`, `vetoRewardsAuthorityInstruction`, `setGuardianInstruction` |
 | Admin | `updatePlatformInstruction` (`UpdatePlatformParams`, including `allowedQuoteKinds`), `acceptAdminInstruction` (the pending admin) |
+| A claim link's own key | `claimHeldShareInstruction` (F7): the key inside the link signs, and nothing else has to |
+| Whoever paid a HeldShare's rent | `closeHeldShareInstruction` (F7), once that slot is claimed or expired, or the vault never came to exist |
 | Upgrade authority, once | `initializePlatformInstruction` (`InitializePlatformParams`; admin, guardian, treasury, rewards authority and fee are all arguments; only SOL launches are allowed until the admin switches other quotes on) |
 
 Notes:
@@ -331,13 +335,14 @@ Notes:
 - `observeMarketInstruction` must be alone in its transaction (compute-budget instructions aside).
 - `payTeamMemberInstruction`, `claimRewardInstruction` (token quote) and `claimDevTokensInstruction` take `createIfMissing`. With `false` (the default, and what the keeper sends) they fail with `RecipientAccountMissing` when the recipient has no token account.
 - `collectInstruction` on a complete curve sets the graduation latch; `collectAmmInstruction` and `buybackAndBurnAmmInstruction` need the latch.
+- `registerHeldShareInstruction` must run BEFORE `init_vault` and in the same transaction: it refuses once the vault exists, which is also why a held share can never be made for a coin that already trades. `buildLaunchTransaction` puts them in that order for you.
 - A buyback or a SOL dev buy needs 0.01 SOL spare on the signer: it is lent to the inbox for pump.fun's rent and returned in the same instruction.
 
 Account sets for pump.fun's side, for any quote: `pumpBuyAccounts` (`PumpBuyAccounts`), `collectAccounts` (`CollectAccounts`), `collectAmmAccounts` (`CollectAmmAccounts`), `buybackAmmAccounts` (`BuybackAmmAccounts`), `feeRecipientRemainingAccounts`, `tokenAta`. They are read from the instructions pump.fun's SDK builds where it offers one, and throw if its account layout changes.
 
 ## Events
 
-`parseVaultEvents(programId, logs)` returns `VaultEvent[]` (`{ name, index, data }`) with camelCase fields, `bigint` amounts, `PublicKey` keys and nested objects for structs and lists (`VaultEventValue`). `eventDataToJson(data)` makes it JSON-safe (`JsonValue`). `VaultEventName` is a string; the 35 names are in `VAULT_EVENT_NAMES`.
+`parseVaultEvents(programId, logs)` returns `VaultEvent[]` (`{ name, index, data }`) with camelCase fields, `bigint` amounts, `PublicKey` keys and nested objects for structs and lists (`VaultEventValue`). `eventDataToJson(data)` makes it JSON-safe (`JsonValue`). `VaultEventName` is a string; the 45 names are in `VAULT_EVENT_NAMES`, read from the IDL itself.
 
 New in version 2: `Graduated`, `CompletionNoted`, `VaultDetached`, `TeamMemberPaid` (replaces `CreatorPaid`), `MarketObserved`, `MilestoneArmed`, `MilestoneConfirmed`, `MilestoneDisarmed` (`reason` 0 below, 1 unwatched, 2 expired), `MilestoneFired`, `ReserveReleased`, `SamplesCommitted`, `SamplesRevealed`, `SamplesAbandoned`, `DevEpochPosted`, `DevTokensClaimed`, `DevEpochExpired`, `DevEpochCancelled`, `RentRefunded`, `InboxLamportsSwept`. Changed: `FeesCollected` (`quoteMint`, `phase` 0 bonding or 1 graduated, `toReserve`, `reserveToBuyback`, `pumpCalled`), `BuybackBurned` (`quoteSpent`, `buybackLeft`, `impactCapCentiBps`), `RewardsEpochPosted` (`totalAmount`, `minLeafAmount`, `commitment`, `weighting`, `asset`), `VaultInitialized` and `RulesUpdated` (`splits`, `team`, loyalty settings, `reserveDeadlineTs`), `VaultActivated` (`quoteMint`, `quoteKind`, `quoteDecimals`, `seed`, `gradCap`, `pumpCreatorFeeBpsAtLaunch`), `DevBuyExecuted` (`holderAllocTokens`, `creatorPortionTokens`), `VaultClosed` (`leftLamports`, `leftQuoteTokens`).
 
@@ -354,6 +359,80 @@ Constants that mirror `programs/vault/src/constants.rs` (a test fails if they dr
 Others: `PUMP_PROGRAM_ID`, `PUMP_AMM_PROGRAM_ID`, `PUMP_FEE_PROGRAM_ID`, `WSOL_MINT`, `USDC_MINT`, `BPF_UPGRADEABLE_LOADER_ID`, `INBOX_RESERVE_LAMPORTS`, `TOKEN_ACCOUNT_RENT_LAMPORTS`, `CURVE_MARKET_CAP_SUPPLY`, `LAMPORTS_PER_SOL`, `MAX_TRANSACTION_BYTES`, `SAMPLES_PER_PERIOD`, `DEFAULT_BUYBACK_MAX_SPEND_LAMPORTS`, `DEFAULT_BUYBACK_MIN_INTERVAL_SECS`, `DEFAULT_BUYBACK_MAX_SLIPPAGE_BPS`, `DEFAULT_CURVE_SLIPPAGE_BPS`, `DEFAULT_POOL_SLIPPAGE_BPS`, `MIN_TRADE_SLIPPAGE_BPS`, `MAX_TRADE_SLIPPAGE_BPS`, `HIGH_TRADE_SLIPPAGE_BPS`, `BURN_ADDRESSES`.
 
 pump.fun's first-block fee (unchanged from version 1): `getBlock0Tax`, `decodeBlock0TaxBps`, `decodeCurveBlock0`, `block0Applies`, `block0AppliesAtLaunch`, `block0BuyFees`, `describeBlock0`, `GLOBAL_BLOCK0_TAX_OFFSET`, `CURVE_CREATED_AT_SLOT_OFFSET`, `CURVE_TAX_EXEMPT_CREATOR_OFFSET`, `MAX_BLOCK0_TAX_BPS`, with the types `Block0Tax`, `CurveBlock0`, `Block0AppliesParams`, `Block0AtLaunchParams`, `Block0BuyParams`, `Block0BuySide`, `Block0BuyFees`, `Block0Description`.
+
+## Version 3: the new rules
+
+Version 3 adds five options to a launch and nine instructions to the program. **Every one of them is off unless the launch asks for it**, and with all of them off a launch is byte for byte the one version 2 sent, apart from four appended arguments that encode as zero. The `extras` block of `LaunchPlan` is what a review screen should show and digest.
+
+| Option | `BuildLaunchParams` | What it does |
+|---|---|---|
+| F1 the holder-reward fallback | `rules.rewardsStallSeconds` | After this long with the holder bucket unpaid, anyone may move it to buy and burn (`releaseStalledRewardsInstruction`) and burn a stalled dev tranche (`burnStalledDevTokensInstruction`). 0 (the default) is off; otherwise `MIN_REWARDS_STALL_SECS` to `MAX_REWARDS_STALL_SECS` (14 to 365 days). The creator may still change it while the vault is unlocked, and every change restarts the clock. |
+| F3 the early-buy window | `earlyRule: { windowSlots }` | Coins bought in the first N slots after the create never count for rewards, and only coins a wallet bought itself after that do. 1 to `MAX_SNIPER_WINDOW_SLOTS` (150). The program records the number and nothing else: the rule is applied by whoever posts the rounds. |
+| F5 the creator holds its share first | `trial: { seconds }` | The creator's fee share waits in the vault for this long (`MIN_TRIAL_SECS` to `MAX_TRIAL_SECS`, 3 to 90 days), then there are `TRIAL_COMMIT_WINDOW_SECS` (14 days) to collect it (`commitTrialInstruction`) or give it up (`walkAwayInstruction`); miss them and it goes to buy and burn and the rules lock (`settleTrialInstruction`). SOL and USDC coins with a creator share and no dev-token milestones only. The clock starts at binding, which is in the launch transaction, so a launch with a hold is never split in two. |
+| F6 vesting from graduation | `devBuy.vestStart: "graduation"` | The dev lock's cliff and vesting clock starts at the graduation latch instead of at the dev buy. Needs a dev buy and cliff plus vesting of at least `MIN_GRAD_VEST_SECS` (7 days). Nothing vests at all until the coin graduates. |
+| F7 claim-link team shares | a `team` row `{ held: { claimKey, deadline }, bps }` | That slot's share waits in the vault at its own `heldSharePda` address until the claim link points it at a wallet (`claimHeldShareInstruction`), with a deadline `MIN_HELD_DEADLINE_SECS` to `MAX_HELD_DEADLINE_SECS` (30 to 730 days) away. After the deadline anyone may close it off (`expireHeldShareInstruction`) and the share books to buy and burn from then on. |
+
+### F7: claim keys and claim links (`held.ts`)
+
+```ts
+const key = newClaimKey();                                  // random, one per row
+const link = claimLink(site, mint, slot, key);              // <site>/coins/<mint>#claim-<slot>-<secret>
+// ... later, in the browser the link opened:
+const f = parseClaimFragment(location.hash);                // { slot, secret } | null
+const signer = claimKeyFromSecret(f.secret);                // signs claim_held_share
+```
+
+| Export | What it is |
+|---|---|
+| `newClaimKey()` | a fresh random `Keypair` from `crypto.getRandomValues`. Never derived from a wallet signature: one leaked signature would otherwise open every slot of a coin, and some wallets do not sign the same message twice the same way. |
+| `claimSecret(key)` | the key's 32-byte seed in base58. This is the whole secret. |
+| `claimKeyFromSecret(secret)` | the signer back from that text; throws on anything that is not a 32-byte base58 seed. |
+| `claimLink(site, mint, slot, secret)` | the link. The secret sits after the `#`, which browsers never send to a server. This string is the only copy: show it once, say so, and store nothing. |
+| `parseClaimFragment(hash)` (`ClaimFragment`), `CLAIM_FRAGMENT_PREFIX` | reads `#claim-<slot>-<secret>` out of a fragment or a whole link; null for anything else, a mistyped secret included. |
+| `validateHeldShare(input, now)` (`HeldShareInput`) | the checks `register_held_share` makes, before anything is signed: slot 0 to 7, a real claim key, deadline 30 to 730 days out. |
+| `heldSharePda(programId, mint, slot)`, `heldSharePdaWithBump` | the address a held slot waits on: `["held", mint, [slot]]`, canonical bump. `HELD_SEED` is the seed. |
+| `getHeldShare`, `getHeldShares`, `decodeHeldShare` (`HeldShareState`) | reading them back. `HELD_SHARE_SIZE` is 260 bytes, `HELD_KIND_LINK` the only kind, `HELD_STATUS` the status byte (0 open, 2 claimed, 3 expired; 1 is deliberately unused). |
+
+### The version 3 readings (`math.ts`)
+
+| Export | What it answers |
+|---|---|
+| `rewardsStallFloor(vault)` | how much the holder bucket must hold before the stall clock runs at all: `REWARDS_STALL_FLOOR_LAMPORTS` for a SOL coin, `seed / REWARDS_STALL_FLOOR_SEED_DIVISOR` (never 0) for a token quote. Dust can never open the fallback. |
+| `rewardsStallAt(vault)` | the unix second from which anyone may release the bucket, or null when nobody can. The clock is `rewardsDueSince` alone, so a claim never moves it. |
+| `stallResetByRound(bucketBefore, amount)` | whether a reward round restarts that clock: only one taking at least `1 / STALL_RESET_DIVISOR` of the bucket does. |
+| `devStallAt(vault, tranche)` | the same for a fired dev tranche, counted from the latest of the firing, the last dev round and `stallAnchorTs` (the notice anchor), so a cancelled round can never be burned in the same breath. |
+| `trialStatus(vault, now)` (`TrialStatus`) | where a hold stands: `off`, `not-started`, `running`, `commit-window`, `committed`, `walked`, `lapsed-unsettled` (the window closed and nothing has settled it yet) or `lapsed`. `destination` is always `buyback`. `TRIAL_STATE` is the state byte and `FORFEIT_REASON` the one in `TrialForfeited`. |
+| `devClockStart(lock)`, `devLockStatus(lock, now)` (`DevLockStatus`) | when the dev lock's clock starts (null while it has not), and the phase: `none`, `waiting-graduation`, `cliff`, `unlocking`, `done`. `DEV_VEST_START` is the mode byte. One function so the site and the keeper never disagree. |
+| `validateRules`, `validateRewardsStall`, `validateEarlyRule`, `validateTrial`, `validateDevLock`, `validateTeam` | the program's own checks, before anything is signed. `splitFees` and `effectiveShares` take the hold's state and `heldExpired` and route the creator share exactly as `allocate` does, down to the rounding. |
+| `LAUNCH_SLOT_SPAN`, `SNIPER_DISPLAY_SLOTS` | the slot the create lands in, and the fixed first-slots window the holders figures show on every coin, rule or no rule. |
+
+`TeamMemberInput` is now `{ wallet, bps } | { held: HeldClaimInput, bps }`; `isHeldTeamMember(row)` tells them apart and `teamWalletOf(programId, mint, row, index)` gives the address a row carries on the wire. `RegisterHeldShareParams` is `registerHeldShareInstruction`'s own.
+
+### Reward-round files (`epoch-file.ts`)
+
+The published inputs of a round are one settled type, so the planner, the verifier and the keeper cannot drift: `EpochFile` with `version: 1 | 2`, `EpochFileSample`, `EpochFilePeriod`, `EpochFileWeight`, `EpochFileEarly` (version 2: the early rule as it was applied, and how far the trade history reached), `EpochFileReset` (what emptied the bucket since the last round), `EPOCH_FILE_VERSIONS`, `isEpochFileV2(file)` and `epochFileVersion(value)`, which returns null for a version this build does not know, so a caller refuses the file rather than guessing.
+
+### Events
+
+`VAULT_V3_EVENT_NAMES` is the ten names version 3 adds: `StalledRewardsReleased`, `StalledDevTokensBurned`, `TrialStarted`, `TrialCommitted`, `TrialForfeited`, `DevVestingStarted`, `HeldShareRegistered`, `HeldShareClaimed`, `HeldShareExpired`, `HeldShareClosed`. `FeesCollected` gains `toTrialEscrow` and `creatorRedirected`, and `feesCollectedIdentity(data)` checks the identity the program keeps: `amount` is exactly the sum of the eight parts, `dust` apart. `VaultInitialized` gains `rewardsStallSecs`, `sniperWindowSlots`, `devVestStart` and `trialSecs`; `RulesUpdated` gains `rewardsStallSecs`; `DevBuyExecuted` gains `vestStart`.
+
+### What a version 2 caller has to change
+
+Nothing, unless it touches one of these. Every addition is optional and every default is version 2's behaviour.
+
+| Changed | Why |
+|---|---|
+| `TeamMemberInput` is `{ wallet, bps } \| { held: HeldClaimInput, bps }` | a team row can now be a held slot. `{ wallet, bps }` still compiles; code that reads `.wallet` off a row without narrowing does not. Use `isHeldTeamMember` or `teamWalletOf`. |
+| `FeeSplit` gains `toTrialEscrow` and `creatorRedirected`; `effectiveShares` gains `heldBps` | the creator share has somewhere else to go. Both read 0 on a vault with no hold and no expired slot. |
+| `LaunchPlan` gains `extras`; `LaunchCost` gains `heldShareRent` | the version 3 options as sent, for a review screen's digest, and the HeldShare rent as its own line. |
+| `validateDevLock(cliff, vesting, { vestStart?, hasDevBuy? })` | a third, optional argument for F6's floor. |
+| `validateTeam` rows are `{ wallet?, held?, bps }` | a held row carries no wallet. |
+| `EpochFile.version` is `1 \| 2`, and the epoch-file types come from `epoch-file.ts` | one settled shape for the planner, the verifier and the keeper. Version 1 files are unchanged. |
+| `VaultState` gains ten fields | all 0 on a version 2 vault; `accountedAmount` now counts `trialEscrowAmount`. |
+
+### Still empty
+
+`crank.ts` (F1's planner), `disclosure.ts` (F2's panel) and `early.ts` (F3's figures) are exported from the entry and hold nothing yet. They are created here so the module paths are settled before the packages that fill them in.
 
 ## pump.fun compatibility (P0)
 
@@ -490,16 +569,18 @@ calls still bring those in.
 
 Launch: `BuildLaunchParams`, `LaunchQuote`, `LaunchRules`, `LaunchSplit`, `LaunchBuybackLimits`, `LaunchDevBuy`, `LaunchLoyalty`, `LaunchMilestone`, `LaunchMilestones`, `LaunchPlan`, `LaunchTransaction`, `LaunchCost`, `CreatorFeeLimits`, `ResolvedLaunchQuote`, `UnsignedTransactionParams`.
 
-State: `VaultState`, `SplitState`, `TeamMemberState`, `PlatformState`, `RewardEpochState`, `EpochAsset`, `MilestonesState`, `MilestoneState`, `MarketObservation`, `CoinMarket`, `Venue`, `CoinListing`, `CoinMetadata`, `CurveState`, `PoolState`, `ListVaultsOptions`, `ProgramRef`, `QuoteRef`, `QuoteKind`.
+State: `VaultState`, `SplitState`, `TeamMemberState`, `HeldShareState`, `PlatformState`, `RewardEpochState`, `EpochAsset`, `MilestonesState`, `MilestoneState`, `MarketObservation`, `CoinMarket`, `Venue`, `CoinListing`, `CoinMetadata`, `CurveState`, `PoolState`, `ListVaultsOptions`, `ProgramRef`, `QuoteRef`, `QuoteKind`.
 
-Instructions: `Ctx`, `VaultRules`, `SplitInput`, `TeamMemberInput`, `MilestoneArgsInput`, `InitVaultParams`, `InitializePlatformParams`, `UpdatePlatformParams`, `ActivateParams`, `DevBuyParams`, `BuybackParams`, `PayTeamMemberParams`, `PostRewardsEpochParams`, `PostDevEpochParams`, `ClaimRewardParams`, `ClaimDevTokensParams`.
+Instructions: `Ctx`, `VaultRules`, `SplitInput`, `TeamMemberInput`, `HeldClaimInput`, `RegisterHeldShareParams`, `MilestoneArgsInput`, `InitVaultParams`, `InitializePlatformParams`, `UpdatePlatformParams`, `ActivateParams`, `DevBuyParams`, `BuybackParams`, `PayTeamMemberParams`, `PostRewardsEpochParams`, `PostDevEpochParams`, `ClaimRewardParams`, `ClaimDevTokensParams`.
 
-Arithmetic: `Split`, `SplitRules`, `FeeSplit`, `RulesInput`, `LoyaltyInput`, `MilestoneInput`, `MilestoneTableInput`, `PumpFees`, `FetchPumpFeesParams`, `CurveReserves`, `BuybackLimits`, `BuybackPlan`, `DevLock`.
+Arithmetic: `Split`, `SplitRules`, `FeeSplit`, `RulesInput`, `LoyaltyInput`, `MilestoneInput`, `MilestoneTableInput`, `PumpFees`, `FetchPumpFeesParams`, `CurveReserves`, `BuybackLimits`, `BuybackPlan`, `DevLock`, `DevLockStatus`, `TrialStatus`.
 
-Rewards: `RewardLeaf`, `RewardTree`, `EpochPlanInput`, `EpochPlan`, `PlannedLeaf`, `DevEpochPlan`, `HolderWeight`, `EpochFile`, `EpochFilePeriod`, `EpochFileSample`, `VerifyEpochFileOptions`.
+Rewards: `RewardLeaf`, `RewardTree`, `EpochPlanInput`, `EpochPlan`, `PlannedLeaf`, `DevEpochPlan`, `HolderWeight`, `VerifyEpochFileOptions`, and, from `epoch-file.ts`, `EpochFile`, `EpochFilePeriod`, `EpochFileSample`, `EpochFileWeight`, `EpochFileEarly`, `EpochFileReset`.
 
 Trading: `TradeState`, `TradeStateOptions`, `TradeBlock0`, `TradeFees`, `TradeQuoteBase`, `BuyQuote`, `SellQuote`, `BuildTradeParams`, `BuiltTrade`, `CurveProgress`, `MarketCap`, `GraduationStatus`, `TopHolders`, `TopHolder`, `HolderLabel`, `TradeRecord`, `ParseTradeFilter`, `FetchTradesResult`.
 
 pump.fun compatibility: `PumpError`, `PumpProgramName`, `TradeFailure`, `PumpCompatReport`, `CheckPumpCompatOptions`, `PumpCaps`, `PumpCapState`, `PumpProgramStatus`, `PumpClusterCaps`, `PumpField`, `PendingCreatorFees`, `CoinTextProblem`, `Block0FeeConfig`, `Block0Global`.
 
-Events and program: `VaultEvent`, `VaultEventName`, `VaultEventValue`, `JsonValue`, `BopVault`, `BopVaultProgram`, `RawVaultAccount`, `RawPlatformAccount`, `RawRewardEpochAccount`, `RawMilestonesAccount`, `RawRulesArgs`, `RawInitVaultArgs`, `RawVaultEvents`, `PumpBuyAccounts`, `CollectAccounts`, `CollectAmmAccounts`, `BuybackAmmAccounts`.
+F7 links: `ClaimFragment`, `HeldShareInput`.
+
+Events and program: `VaultEvent`, `VaultEventName`, `VaultEventValue`, `JsonValue`, `BopVault`, `BopVaultProgram`, `RawVaultAccount`, `RawPlatformAccount`, `RawRewardEpochAccount`, `RawMilestonesAccount`, `RawHeldShareAccount`, `RawRulesArgs`, `RawInitVaultArgs`, `RawVaultEvents`, `PumpBuyAccounts`, `CollectAccounts`, `CollectAmmAccounts`, `BuybackAmmAccounts`.

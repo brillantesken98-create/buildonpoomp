@@ -19,7 +19,7 @@ export interface Config {
   dryRun: boolean;
   port: number;
   logLevel: Level;
-  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number; trades: number; sampling: number; milestones: number };
+  intervals: { discover: number; collect: number; buyback: number; payout: number; rewards: number; index: number; claims: number; trades: number; sampling: number; milestones: number; upstream: number };
   /** Up to this many extra seconds, chosen at random, are added to a coin's pause between two buybacks. */
   buybackJitterSecs: number;
   /** Tolerance below the fee-adjusted spot quote; clamped to each vault's own maximum. */
@@ -60,6 +60,21 @@ export interface Config {
   confirmPollMs: number;
   /** Trades indexer: most transactions read per coin, venue and tick (the rest waits for the next tick). */
   maxTradeTxPerTick: number;
+  // ---- version 3 (P0) ----
+  /** P0.7: coins whose fees waiting at pump.fun are read per `index` tick, longest-unrefreshed first. 0 turns the figure off. */
+  maxPendingFeeCoinsPerTick: number;
+  /**
+   * P0.12b: a coin of this cluster whose bonding curve the hourly upstream
+   * check measures (the only way to tell whether `created_at_slot` is there).
+   * Null: the first coin the keeper knows, by address.
+   */
+  upstreamSampleMint: PublicKey | null;
+}
+
+/** What `ack-upstream` needs: the database, nothing else. No key, no RPC. */
+export interface DbConfig {
+  databaseUrl: string;
+  databaseSsl: false | { rejectUnauthorized: boolean };
 }
 
 type Env = Record<string, string | undefined>;
@@ -183,6 +198,7 @@ export function loadConfig(env: Env = process.env): Config {
       trades: int(env, "TRADES_INTERVAL_SECS", 10, 1),
       sampling: int(env, "SAMPLING_INTERVAL_SECS", 20, 1),
       milestones: int(env, "MILESTONES_INTERVAL_SECS", 15, 1),
+      upstream: int(env, "UPSTREAM_INTERVAL_SECS", 3600, 1),
     },
     buybackJitterSecs: int(env, "BUYBACK_JITTER_SECS", 45, 0, 86_400),
     buybackSlippageBps: int(env, "BUYBACK_SLIPPAGE_BPS", 100, 1, 1000),
@@ -209,6 +225,19 @@ export function loadConfig(env: Env = process.env): Config {
     rearmCooldownSecs: int(env, "REARM_COOLDOWN_SECS", MILESTONE_REARM_COOLDOWN_SECS, 0),
     confirmPollMs: int(env, "CONFIRM_POLL_MS", 400, 50, 10_000),
     maxTradeTxPerTick: int(env, "MAX_TRADE_TX_PER_TICK", 500, 1, 100_000),
+    maxPendingFeeCoinsPerTick: int(env, "MAX_PENDING_FEE_COINS_PER_TICK", 100, 0, 10_000),
+    upstreamSampleMint: env.UPSTREAM_SAMPLE_MINT?.trim() ? pubkey(env, "UPSTREAM_SAMPLE_MINT") : null,
+  };
+}
+
+/**
+ * The database alone, for `ack-upstream`: that CLI reads no key, talks to no
+ * cluster and needs neither `RPC_URL` nor a program id.
+ */
+export function loadDbConfig(env: Env = process.env): DbConfig {
+  return {
+    databaseUrl: need(env, "DATABASE_URL"),
+    databaseSsl: bool(env, "DATABASE_SSL", false) ? { rejectUnauthorized: bool(env, "DATABASE_SSL_REJECT_UNAUTHORIZED", true) } : false,
   };
 }
 
@@ -242,5 +271,7 @@ export function describeConfig(c: Config): Record<string, unknown> {
     samplePeriodSlots: c.samplePeriodSlots,
     minWindowSamples: c.minWindowSamples,
     observeDelaySecs: [c.observeMinDelaySecs, c.observeMaxDelaySecs],
+    maxPendingFeeCoinsPerTick: c.maxPendingFeeCoinsPerTick,
+    upstreamSampleMint: c.upstreamSampleMint?.toBase58() ?? null,
   };
 }

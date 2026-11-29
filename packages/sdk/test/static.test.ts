@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { AddressLookupTableAccount, Keypair, PublicKey } from "@solana/web3.js";
 import { AMM_GLOBAL_PDA, GLOBAL_PDA, PUMP_SDK, ammCreatorVaultPda, boostVaultAuthorityPda, canonicalPumpPoolPda, canonicalPumpPoolPdaWithQuote } from "@pump-fun/pump-sdk";
 import BN from "bn.js";
 import * as sdk from "../src/index.js";
@@ -98,11 +98,58 @@ test("constants mirror programs/vault/src/constants.rs", (t) => {
     ["MAX_SAMPLE_AGE_SLOTS", sdk.MAX_SAMPLE_AGE_SLOTS, "prod"],
     ["MIN_SAMPLE_PERIOD_SLOTS", sdk.MIN_SAMPLE_PERIOD_SLOTS, "prod"],
     ["MIN_RESERVE_DEADLINE_SECS", sdk.MIN_RESERVE_DEADLINE_SECS, "prod"],
+    // ---- version 3 ----
+    ["REWARDS_STALL_FLOOR_LAMPORTS", sdk.REWARDS_STALL_FLOOR_LAMPORTS],
+    ["REWARDS_STALL_FLOOR_SEED_DIVISOR", sdk.REWARDS_STALL_FLOOR_SEED_DIVISOR],
+    ["MAX_REWARDS_STALL_SECS", sdk.MAX_REWARDS_STALL_SECS],
+    ["STALL_RESET_DIVISOR", sdk.STALL_RESET_DIVISOR],
+    ["MAX_SNIPER_WINDOW_SLOTS", sdk.MAX_SNIPER_WINDOW_SLOTS],
+    ["MAX_TRIAL_SECS", sdk.MAX_TRIAL_SECS],
+    ["TRIAL_OFF", sdk.TRIAL_STATE.off],
+    ["TRIAL_RUNNING", sdk.TRIAL_STATE.running],
+    ["TRIAL_COLLECTED", sdk.TRIAL_STATE.collected],
+    ["TRIAL_WALKED", sdk.TRIAL_STATE.walked],
+    ["TRIAL_LAPSED", sdk.TRIAL_STATE.lapsed],
+    ["FORFEIT_WALKED", sdk.FORFEIT_REASON.walked],
+    ["FORFEIT_LAPSED", sdk.FORFEIT_REASON.lapsed],
+    ["DEV_VEST_FROM_BUY", sdk.DEV_VEST_START.buy],
+    ["DEV_VEST_FROM_GRADUATION", sdk.DEV_VEST_START.graduation],
+    ["MAX_HELD_DEADLINE_SECS", sdk.MAX_HELD_DEADLINE_SECS],
+    ["HELD_KIND_LINK", sdk.HELD_KIND_LINK],
+    ["HELD_STATUS_OPEN", sdk.HELD_STATUS.open],
+    ["HELD_STATUS_CLAIMED", sdk.HELD_STATUS.claimed],
+    ["HELD_STATUS_EXPIRED", sdk.HELD_STATUS.expired],
+    // the five version 3 time locks a test build shortens
+    ["MIN_REWARDS_STALL_SECS", sdk.MIN_REWARDS_STALL_SECS, "prod"],
+    ["MIN_TRIAL_SECS", sdk.MIN_TRIAL_SECS, "prod"],
+    ["TRIAL_COMMIT_WINDOW_SECS", sdk.TRIAL_COMMIT_WINDOW_SECS, "prod"],
+    ["MIN_GRAD_VEST_SECS", sdk.MIN_GRAD_VEST_SECS, "prod"],
+    ["MIN_HELD_DEADLINE_SECS", sdk.MIN_HELD_DEADLINE_SECS, "prod"],
   ];
   for (const [name, value, feature] of pairs) assert.equal(BigInt(value), rust(name, feature ?? "any"), name);
   assert.match(src, /WSOL_MINT: Pubkey = pubkey!\("So11111111111111111111111111111111111111112"\)/);
   assert.match(src, new RegExp(`USDC_MINT: Pubkey = pubkey!\\("${sdk.USDC_MINT.toBase58()}"\\)`));
   assert.equal(sdk.MAX_CONFIRM_SECS, 2016 * sdk.MILESTONE_INTERVAL_SECS);
+  assert.match(src, new RegExp(`HELD_SEED: &\\[u8\\] = b"${sdk.HELD_SEED}"`), "the HeldShare seed is the one the program derives with");
+});
+
+// PLAN 4.4: the production limits are the figures the site prints. If one of
+// these changes, the copy has to change with it, and this test is what says so.
+test("version 3: the limits the site prints are the program's own", () => {
+  const day = 86_400;
+  assert.equal(sdk.TRIAL_COMMIT_WINDOW_SECS, 14 * day, "copy: 14 days to collect the held share");
+  assert.deepEqual([sdk.MIN_HELD_DEADLINE_SECS, sdk.MAX_HELD_DEADLINE_SECS], [30 * day, 730 * day], "copy: a claim link lasts 30 to 730 days");
+  assert.equal(sdk.MIN_GRAD_VEST_SECS, 7 * day, "copy: at least 7 days of cliff plus vesting from graduation");
+  assert.deepEqual([sdk.MIN_REWARDS_STALL_SECS, sdk.MAX_REWARDS_STALL_SECS], [14 * day, 365 * day], "copy: the holder-reward fallback is 14 to 365 days");
+  assert.deepEqual([sdk.MIN_TRIAL_SECS, sdk.MAX_TRIAL_SECS], [3 * day, 90 * day], "copy: a hold is 3 to 90 days");
+  assert.equal(sdk.MAX_SNIPER_WINDOW_SLOTS, 150, "copy: the early-buy window is at most 150 slots");
+  // the display window the holders figures use is not a program limit, and is smaller than one
+  assert.ok(sdk.SNIPER_DISPLAY_SLOTS < sdk.MAX_SNIPER_WINDOW_SLOTS);
+  assert.deepEqual([sdk.LAUNCH_SLOT_SPAN, sdk.SNIPER_DISPLAY_SLOTS], [1, 10]);
+  // every state byte has a name, and 1 is deliberately missing from HELD_STATUS
+  assert.deepEqual(Object.values(sdk.TRIAL_STATE), [0, 1, 2, 3, 4]);
+  assert.deepEqual(Object.values(sdk.HELD_STATUS), [0, 2, 3]);
+  assert.equal(sdk.HELD_SHARE_SIZE, 260);
 });
 
 test("PDAs: seeds match the program and pump.fun's own SDK", async () => {
@@ -119,6 +166,11 @@ test("PDAs: seeds match the program and pump.fun's own SDK", async () => {
   assert.ok(sdk.epochPda(programId, vault, 258).equals(find([Buffer.from("epoch"), vault.toBuffer(), id], programId)));
   assert.ok(sdk.epochPda(programId, vault, 258n).equals(sdk.epochPda(programId, vault, 258)));
   assert.ok(!sdk.vaultPda(programId, mint).equals(sdk.vaultPda(Keypair.generate().publicKey, mint)), "PDAs depend on the program id passed in");
+  // version 3: the HeldShare PDA, seeds ["held", mint, [slot]], canonical bump
+  for (let slot = 0; slot < sdk.MAX_TEAM; slot++) {
+    assert.ok(sdk.heldSharePda(programId, mint, slot).equals(find([Buffer.from("held"), mint.toBuffer(), Buffer.from([slot])], programId)), `held slot ${slot}`);
+  }
+  assert.ok(!sdk.heldSharePda(programId, mint, 0).equals(sdk.heldSharePda(Keypair.generate().publicKey, mint, 0)), "a held share depends on the program id too");
   // version 2
   assert.ok(sdk.milestonesPda(programId, mint).equals(find([Buffer.from("milestones"), mint.toBuffer()], programId)));
   assert.ok(sdk.devEpochPda(programId, vault, 258).equals(find([Buffer.from("dev_epoch"), vault.toBuffer(), id], programId)));
@@ -205,12 +257,15 @@ test("decodeCurve / decodePool read the offsets the program reads", () => {
 });
 
 test("accounting helpers and the claimed bitmap", () => {
-  const v = { buybackAmount: 1n, rewardsAmount: 2n, rewardsReservedAmount: 3n, teamOwedTotal: 4n, platformAmount: 5n, devBuyPendingAmount: 6n, reserveAmount: 7n, quote: sdk.SOL_QUOTE } as sdk.VaultState;
+  const v = { buybackAmount: 1n, rewardsAmount: 2n, rewardsReservedAmount: 3n, teamOwedTotal: 4n, platformAmount: 5n, devBuyPendingAmount: 6n, reserveAmount: 7n, trialEscrowAmount: 0n, quote: sdk.SOL_QUOTE } as sdk.VaultState;
   assert.equal(sdk.accountedAmount(v), 28n);
   assert.equal(sdk.unbookedAmount(890_880n + 28n + 7n, v), 7n);
   assert.equal(sdk.unbookedAmount(10n, v), 0n);
   // a token quote: `held` is the inbox quote account's balance, with no rent reserve in it
   assert.equal(sdk.unbookedAmount(28n + 7n, { ...v, quote: sdk.USDC_QUOTE }), 7n);
+  // F5: a running hold's escrow is a bucket too, so it counts as accounted
+  assert.equal(sdk.accountedAmount({ ...v, trialEscrowAmount: 14n }), 42n);
+  assert.equal(sdk.unbookedAmount(890_880n + 42n + 7n, { ...v, trialEscrowAmount: 14n }), 7n);
   const e = { claimedBitmap: Uint8Array.from([0b0000_0101, 0b1000_0000]) };
   assert.deepEqual([0, 1, 2, 15, 14].map((i) => sdk.isRewardClaimed(e, i)), [true, false, true, true, false]);
   assert.equal(sdk.isRewardClaimed(e, 16), true, "out of range counts as claimed, like on-chain");
@@ -276,7 +331,7 @@ test("pendingCreatorFeesFrom adds up the five places fees can sit", () => {
   const programId = Keypair.generate().publicKey;
   const mint = Keypair.generate().publicKey;
   const inbox = sdk.inboxPda(programId, mint);
-  const vault = { inbox, mint, quote: sdk.SOL_QUOTE, buybackAmount: 0n, rewardsAmount: 0n, rewardsReservedAmount: 0n, platformAmount: 0n, devBuyPendingAmount: 0n, reserveAmount: 0n, teamOwedTotal: 0n } as sdk.VaultState;
+  const vault = { inbox, mint, quote: sdk.SOL_QUOTE, buybackAmount: 0n, rewardsAmount: 0n, rewardsReservedAmount: 0n, platformAmount: 0n, devBuyPendingAmount: 0n, reserveAmount: 0n, trialEscrowAmount: 0n, teamOwedTotal: 0n } as sdk.VaultState;
   const curve = { creator: inbox, creatorFeeWaiting: 100n } as sdk.CurveState;
   const pool = { coinCreator: inbox, creatorFeesWaiting: 200n } as sdk.PoolState;
   const parts = {
@@ -533,4 +588,375 @@ test("init_vault and update_rules carry the version 3 args, and every option off
 
   const changed = decode((await sdk.updateRulesInstruction({ connection: conn, programId }, { mint, authority: Keypair.generate().publicKey, rules: { ...rules, rewardsStallSecs: 777_600 } })).data).args as Record<string, unknown>;
   assert.equal(String(changed.rewardsStallSecs), "777600");
+});
+
+// ---------------------------------------------------------------------------
+// F7: reading a HeldShare back
+// ---------------------------------------------------------------------------
+test("HeldShare: 260 bytes, decoded by slot, and the status byte read out", async () => {
+  const conn = {} as never;
+  const programId = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const program = sdk.getProgram(conn, programId);
+  assert.equal(program.account.heldShare.size, sdk.HELD_SHARE_SIZE, "the IDL's HeldShare is the 260 bytes the plan computed");
+
+  const payer = Keypair.generate().publicKey;
+  const claimKey = sdk.newClaimKey().publicKey;
+  const slot = 3;
+  const address = sdk.heldSharePda(programId, mint, slot);
+  const raw = {
+    vault: sdk.vaultPda(programId, mint),
+    mint,
+    payer,
+    claimKey,
+    wallet: PublicKey.default,
+    slot,
+    bump: 254,
+    kind: sdk.HELD_KIND_LINK,
+    status: sdk.HELD_STATUS.open,
+    deadlineTs: new BN(1_900_000_000),
+    createdAt: new BN(1_800_000_000),
+    claimedAt: new BN(0),
+    _reserved: Array(64).fill(0),
+  };
+  const data = await program.coder.accounts.encode("heldShare", raw);
+  assert.equal(data.length, sdk.HELD_SHARE_SIZE);
+  const open = sdk.decodeHeldShare(conn, programId, address, data);
+  assert.deepEqual(
+    [open.address.toBase58(), open.slot, open.kind, open.status, open.open, open.claimed, open.expired],
+    [address.toBase58(), slot, sdk.HELD_KIND_LINK, sdk.HELD_STATUS.open, true, false, false],
+  );
+  assert.ok(open.claimKey.equals(claimKey) && open.payer.equals(payer) && open.mint.equals(mint));
+  assert.ok(open.wallet.equals(PublicKey.default), "no wallet until the link is used");
+  assert.deepEqual([open.deadlineTs, open.createdAt, open.claimedAt], [1_900_000_000n, 1_800_000_000n, 0n]);
+
+  const wallet = Keypair.generate().publicKey;
+  const claimed = sdk.decodeHeldShare(
+    conn,
+    programId,
+    address,
+    await program.coder.accounts.encode("heldShare", { ...raw, wallet, status: sdk.HELD_STATUS.claimed, claimedAt: new BN(1_850_000_000) }),
+  );
+  assert.deepEqual([claimed.open, claimed.claimed, claimed.expired], [false, true, false]);
+  assert.ok(claimed.wallet.equals(wallet));
+  assert.equal(claimed.claimedAt, 1_850_000_000n);
+
+  const expired = sdk.decodeHeldShare(conn, programId, address, await program.coder.accounts.encode("heldShare", { ...raw, status: sdk.HELD_STATUS.expired }));
+  assert.deepEqual([expired.open, expired.claimed, expired.expired], [false, false, true]);
+
+  // bytes that are not a HeldShare are refused, discriminator and all
+  assert.throws(() => sdk.decodeHeldShare(conn, programId, address, Buffer.alloc(sdk.HELD_SHARE_SIZE)));
+  const vaultBytes = Buffer.alloc(1_030);
+  (sdk.BOP_VAULT_IDL_JSON as { accounts: { name: string; discriminator: number[] }[] }).accounts
+    .filter((a) => a.name === "Vault")
+    .forEach((a) => Buffer.from(a.discriminator).copy(vaultBytes, 0));
+  assert.throws(() => sdk.decodeHeldShare(conn, programId, address, vaultBytes), /Invalid account discriminator|Unable to find account/);
+});
+
+// ---------------------------------------------------------------------------
+// The launch: instruction order, and that nothing new changes a plain launch
+// ---------------------------------------------------------------------------
+const globalBuffer = () => {
+  const d = Buffer.alloc(sdk.PUMP_LAYOUT.global.size);
+  const f = sdk.PUMP_FIELDS.global;
+  Buffer.from(sdk.PUMP_DISCRIMINATORS.pump.accounts.Global).copy(d, 0);
+  d[f.initialized.offset] = 1;
+  d[f.create_v2_enabled.offset] = 1;
+  d.writeBigUInt64LE(1_073_000_000_000_000n, f.initial_virtual_token_reserves.offset);
+  d.writeBigUInt64LE(30_000_000_000n, f.initial_virtual_sol_reserves.offset);
+  d.writeBigUInt64LE(793_100_000_000_000n, f.initial_real_token_reserves.offset);
+  sdk.USDC_MINT.toBuffer().copy(d, f.whitelisted_quote_mints.offset);
+  return d;
+};
+
+/**
+ * Just enough of a node for `buildLaunchTransaction` on a SOL coin: the
+ * platform config, pump.fun's Global and rent. Nothing is sent, and the
+ * blockhash is passed in, so no other call is made.
+ */
+async function launchConn(programId: PublicKey) {
+  const rows = new Map<string, { data: Buffer; owner: PublicKey; executable: boolean; lamports: number; rentEpoch: number }>();
+  const conn = {
+    getAccountInfo: async (k: PublicKey) => rows.get(k.toBase58()) ?? null,
+    getAccountInfoAndContext: async (k: PublicKey) => ({ context: { slot: 1 }, value: rows.get(k.toBase58()) ?? null }),
+    getMinimumBalanceForRentExemption: async (size: number) => 890_880 + size * 6_960,
+  } as unknown as Parameters<typeof sdk.buildLaunchTransaction>[0]["connection"];
+  const admin = Keypair.generate().publicKey;
+  const platform = await sdk.getProgram(conn, programId).coder.accounts.encode("platform", {
+    admin,
+    treasury: admin,
+    rewardsAuthority: admin,
+    platformFeeBps: 100,
+    minClaimWindowSecs: new BN(259_200),
+    bump: 255,
+    pendingAdmin: PublicKey.default,
+    guardian: Keypair.generate().publicKey,
+    pendingRewardsAuthority: PublicKey.default,
+    rewardsAuthorityEffectiveAt: new BN(0),
+    allowedQuoteKinds: 0b1111,
+    _reserved: Array(63).fill(0),
+  });
+  const acct = (data: Buffer, owner: PublicKey) => ({ data, owner, executable: false, lamports: 1, rentEpoch: 0 });
+  rows.set(sdk.platformPda(programId).toBase58(), acct(platform, programId));
+  rows.set(sdk.pumpGlobalPda().toBase58(), acct(globalBuffer(), sdk.PUMP_PROGRAM_ID));
+  return conn;
+}
+
+/** The instructions of a compiled transaction, in order, named as the program names them. */
+function instructionOrder(programId: PublicKey, tx: { message: { compiledInstructions: { programIdIndex: number; data: Uint8Array }[]; staticAccountKeys: PublicKey[] } }): string[] {
+  const m = tx.message;
+  const coder = sdk.getProgram({} as never, programId).coder.instruction as unknown as { decode(d: Buffer): { name: string } | null };
+  return m.compiledInstructions.map((ci) => {
+    const pid = m.staticAccountKeys[ci.programIdIndex]!;
+    if (pid.equals(programId)) return coder.decode(Buffer.from(ci.data))?.name ?? "unknown bop_vault instruction";
+    if (pid.equals(sdk.PUMP_PROGRAM_ID)) return "pump:create_v2";
+    if (pid.toBase58() === "ComputeBudget111111111111111111111111111111") return "budget";
+    return pid.toBase58();
+  });
+}
+
+/** A lookup table holding every static key that is neither a signer nor a program id, so a bigger launch still fits. */
+function tableFor(programId: PublicKey, tx: { message: { compiledInstructions: { programIdIndex: number }[]; staticAccountKeys: PublicKey[]; header: { numRequiredSignatures: number } } }): AddressLookupTableAccount {
+  const m = tx.message;
+  const programIds = new Set(m.compiledInstructions.map((ci) => m.staticAccountKeys[ci.programIdIndex]!.toBase58()));
+  const addresses = m.staticAccountKeys.filter((k, i) => i >= m.header.numRequiredSignatures && !programIds.has(k.toBase58()));
+  return new AddressLookupTableAccount({
+    key: Keypair.generate().publicKey,
+    state: { deactivationSlot: BigInt("18446744073709551615"), lastExtendedSlot: 1, lastExtendedSlotStartIndex: 0, authority: undefined, addresses },
+  });
+}
+
+const LAUNCH_SPLIT = { buybackBurnBps: 5_000, holderRewardsBps: 3_000, creatorPayoutBps: 2_000 };
+
+test("launch: with nothing new it is version 2's transaction, and the appended args are zero", async () => {
+  const programId = Keypair.generate().publicKey;
+  const connection = await launchConn(programId);
+  const launcher = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const base = {
+    connection,
+    programId,
+    launcher,
+    mint,
+    name: "Brick",
+    symbol: "BRICK",
+    uri: "ipfs://brick",
+    mayhemMode: false,
+    rules: { bonding: LAUNCH_SPLIT, locked: false },
+    creatorPayoutWallet: Keypair.generate().publicKey,
+    recentBlockhash: "11111111111111111111111111111111",
+  };
+  const plan = await sdk.buildLaunchTransaction(base);
+  assert.equal(plan.atomic, true);
+  assert.equal(plan.transactions.length, 1);
+  assert.equal(plan.binding, "activate");
+  assert.deepEqual(instructionOrder(programId, plan.transactions[0]!.transaction), ["budget", "initVault", "pump:create_v2", "activate"]);
+  // rule 8: every version 3 option is off
+  assert.deepEqual(plan.extras, { sniperWindowSlots: 0, devVestStart: 0, trialSecs: 0, heldSlots: [] });
+  assert.equal(plan.rules.rewardsStallSecs, 0);
+  assert.equal(plan.cost.heldShareRent, 0n, "no HeldShare, no rent for one");
+
+  // and the only difference from version 2's instruction data is the four
+  // zero fields: the last six bytes are sniper_window_slots, dev_vest_start
+  // and trial_secs, and rewards_stall_secs is four zeroes inside the rules.
+  const init = plan.transactions[0]!.transaction.message.compiledInstructions[1]!;
+  const data = Buffer.from(init.data);
+  assert.deepEqual(Array.from(data.subarray(data.length - 6)), [0, 0, 0, 0, 0, 0], "the three appended args encode as zero");
+  const coder = sdk.getProgram({} as never, programId).coder.instruction as unknown as { decode(d: Buffer): { name: string; data: { args: Record<string, unknown> } } | null };
+  const args = coder.decode(data)!.data.args;
+  assert.deepEqual([args.sniperWindowSlots, args.devVestStart, args.trialSecs], [0, 0, 0]);
+  assert.equal(String((args.rules as Record<string, unknown>).rewardsStallSecs), "0");
+});
+
+test("launch: a hold starts in the launch transaction, with activate in it", async () => {
+  const programId = Keypair.generate().publicKey;
+  const connection = await launchConn(programId);
+  const launcher = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const base = {
+    connection,
+    programId,
+    launcher,
+    mint,
+    name: "B",
+    symbol: "B",
+    uri: "ipfs://b",
+    mayhemMode: false,
+    rules: { bonding: LAUNCH_SPLIT, locked: false },
+    creatorPayoutWallet: Keypair.generate().publicKey,
+    recentBlockhash: "11111111111111111111111111111111",
+  };
+  const plan = await sdk.buildLaunchTransaction({ ...base, trial: { seconds: sdk.MIN_TRIAL_SECS }, rules: { bonding: LAUNCH_SPLIT, locked: false, rewardsStallSeconds: sdk.MIN_REWARDS_STALL_SECS }, earlyRule: { windowSlots: 150 } });
+  assert.equal(plan.atomic, true, "a hold has to be atomic: the binding starts the clock");
+  assert.equal(plan.binding, "activate");
+  const order = instructionOrder(programId, plan.transactions[0]!.transaction);
+  assert.deepEqual(order, ["budget", "initVault", "pump:create_v2", "activate"]);
+  assert.equal(order[order.length - 1], "activate", "activate is in transaction 1");
+  assert.deepEqual([plan.extras.trialSecs, plan.extras.sniperWindowSlots], [sdk.MIN_TRIAL_SECS, 150]);
+  assert.equal(plan.rules.rewardsStallSecs, sdk.MIN_REWARDS_STALL_SECS);
+
+  // a hold needs a creator share, a SOL or USDC pair, and no dev-token milestones
+  await assert.rejects(
+    sdk.buildLaunchTransaction({ ...base, trial: { seconds: sdk.MIN_TRIAL_SECS }, rules: { bonding: { buybackBurnBps: 7_000, holderRewardsBps: 3_000, creatorPayoutBps: 0 }, locked: false } }),
+    /nothing to hold/,
+  );
+  await assert.rejects(sdk.buildLaunchTransaction({ ...base, trial: { seconds: sdk.MIN_TRIAL_SECS - 1 } }), /a hold must be 0 \(off\) or/);
+  // one that cannot fit refuses rather than splitting into two transactions
+  await assert.rejects(
+    sdk.buildLaunchTransaction({ ...base, name: "x".repeat(32), symbol: "y".repeat(13), uri: `ipfs://${"z".repeat(180)}`, trial: { seconds: sdk.MIN_TRIAL_SECS } }),
+    /must fit in one transaction, so the hold starts in it/,
+  );
+});
+
+test("launch: a held team slot is registered before init_vault, one instruction per slot", async () => {
+  const programId = Keypair.generate().publicKey;
+  const connection = await launchConn(programId);
+  const launcher = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const now = Math.floor(Date.now() / 1000);
+  const keys = [sdk.newClaimKey(), sdk.newClaimKey()];
+  const deadline = now + sdk.MIN_HELD_DEADLINE_SECS + 600;
+  const base = {
+    connection,
+    programId,
+    launcher,
+    mint,
+    name: "B",
+    symbol: "B",
+    uri: "ipfs://b",
+    mayhemMode: false,
+    rules: { bonding: LAUNCH_SPLIT, locked: false },
+    creatorPayoutWallet: Keypair.generate().publicKey,
+    recentBlockhash: "11111111111111111111111111111111",
+    team: [
+      { held: { claimKey: keys[0]!.publicKey, deadline }, bps: 6_000 },
+      { held: { claimKey: keys[1]!.publicKey, deadline }, bps: 4_000 },
+    ],
+  };
+  // without a table the extra accounts do not fit, which is what the platform table is for
+  const sized = await sdk.buildLaunchTransaction({ ...base, team: undefined });
+  const plan = await sdk.buildLaunchTransaction({ ...base, lookupTables: [tableFor(programId, sized.transactions[0]!.transaction)] });
+  assert.deepEqual(instructionOrder(programId, plan.transactions[0]!.transaction), [
+    "budget",
+    "registerHeldShare",
+    "registerHeldShare",
+    "initVault",
+    "pump:create_v2",
+    "activate",
+  ]);
+  assert.deepEqual(
+    plan.extras.heldSlots.map((h) => [h.slot, h.heldShare.toBase58(), h.claimKey.toBase58(), h.deadline]),
+    [0, 1].map((slot) => [slot, sdk.heldSharePda(programId, mint, slot).toBase58(), keys[slot]!.publicKey.toBase58(), deadline]),
+  );
+  // the team wallets on the wire are the two HeldShare addresses, in slot order
+  const coder = sdk.getProgram({} as never, programId).coder.instruction as unknown as { decode(d: Buffer): { name: string; data: { args: { rules: { teamBps: number[] } } } } | null };
+  const init = plan.transactions[0]!.transaction.message.compiledInstructions[3]!;
+  assert.deepEqual(coder.decode(Buffer.from(init.data))!.data.args.rules.teamBps, [6_000, 4_000]);
+  // the rent of both HeldShare accounts is its own line in the cost
+  assert.equal(plan.cost.heldShareRent, 2n * BigInt(890_880 + sdk.HELD_SHARE_SIZE * 6_960));
+  assert.equal(plan.cost.totalLamports - sized.cost.totalLamports, plan.cost.heldShareRent);
+
+  // a deadline outside 30 to 730 days is refused before anything is built
+  await assert.rejects(
+    sdk.buildLaunchTransaction({ ...base, team: [{ held: { claimKey: keys[0]!.publicKey, deadline: now + 10 }, bps: 10_000 }] }),
+    /team slot 1: the claim deadline must be/,
+  );
+});
+
+test("launch: the dev lock's clock can start at graduation, and only with a dev buy", async () => {
+  const programId = Keypair.generate().publicKey;
+  const connection = await launchConn(programId);
+  const base = {
+    connection,
+    programId,
+    launcher: Keypair.generate().publicKey,
+    mint: Keypair.generate().publicKey,
+    name: "B",
+    symbol: "B",
+    uri: "ipfs://b",
+    mayhemMode: false,
+    rules: { bonding: LAUNCH_SPLIT, locked: false },
+    creatorPayoutWallet: Keypair.generate().publicKey,
+    recentBlockhash: "11111111111111111111111111111111",
+  };
+  await assert.rejects(
+    sdk.buildLaunchTransaction({ ...base, devBuy: { solAmount: "0.5", slippageBps: 300, cliffSeconds: 0, vestSeconds: 0, vestStart: "graduation" } }),
+    /cliff plus vesting must be at least/,
+  );
+  await assert.rejects(
+    sdk.buildLaunchTransaction({ ...base, earlyRule: { windowSlots: 151 } }),
+    /0 \(no rule\) or 1 to 150 slots/,
+  );
+  // there has to be something to vest: mode 1 with a dev buy of nothing is refused
+  await assert.rejects(
+    sdk.buildLaunchTransaction({ ...base, devBuy: { solAmount: "0", slippageBps: 300, cliffSeconds: 0, vestSeconds: 0, vestStart: "graduation" } }),
+    /dev buy must be more than 0/,
+  );
+  // `vestStart` lives inside `devBuy`, so "mode 1 without a dev buy" cannot be
+  // typed at all; `validateDevLock(..., { hasDevBuy: false })` covers the rule
+  // itself in math.test.ts, and the builder keeps the same guard for a
+  // JavaScript caller.
+});
+
+test("the nine version 3 builders match the IDL, account for account", async () => {
+  const conn = {} as never;
+  const programId = Keypair.generate().publicKey;
+  const mint = Keypair.generate().publicKey;
+  const ctx = { connection: conn, programId };
+  const authority = Keypair.generate().publicKey;
+  const claimKey = sdk.newClaimKey().publicKey;
+  const json = sdk.BOP_VAULT_IDL_JSON as {
+    instructions: { name: string; discriminator: number[]; accounts: { name: string; writable?: boolean; signer?: boolean }[]; args: { name: string }[] }[];
+  };
+  const vault = sdk.vaultPda(programId, mint);
+  const held = (slot: number) => sdk.heldSharePda(programId, mint, slot);
+
+  const cases: [string, Promise<{ programId: PublicKey; keys: { pubkey: PublicKey; isSigner: boolean; isWritable: boolean }[]; data: Buffer }>, PublicKey[]][] = [
+    ["release_stalled_rewards", sdk.releaseStalledRewardsInstruction(ctx, { mint }), [vault]],
+    [
+      "burn_stalled_dev_tokens",
+      sdk.burnStalledDevTokensInstruction(ctx, { mint, milestoneIndex: 2 }),
+      [vault, sdk.milestonesPda(programId, mint), sdk.inboxPda(programId, mint), mint, sdk.devLockPda(programId, mint), new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")],
+    ],
+    ["commit_trial", sdk.commitTrialInstruction(ctx, { mint, authority }), [authority, vault]],
+    ["walk_away", sdk.walkAwayInstruction(ctx, { mint, authority }), [authority, vault]],
+    ["settle_trial", sdk.settleTrialInstruction(ctx, { mint }), [vault]],
+    [
+      "register_held_share",
+      sdk.registerHeldShareInstruction(ctx, { mint, slot: 1, payer: authority, claimKey, deadlineTs: 1_900_000_000 }),
+      [authority, mint, vault, held(1), PublicKey.default],
+    ],
+    ["claim_held_share", sdk.claimHeldShareInstruction(ctx, { mint, slot: 1, claimKey, newWallet: authority }), [claimKey, vault, held(1), authority]],
+    ["expire_held_share", sdk.expireHeldShareInstruction(ctx, { mint, slot: 1 }), [vault, held(1)]],
+    ["close_held_share", sdk.closeHeldShareInstruction(ctx, { mint, slot: 1, payer: authority }), [authority, vault, held(1)]],
+  ];
+
+  for (const [name, promise, expected] of cases) {
+    const ix = await promise;
+    const idl = json.instructions.find((i) => i.name === name);
+    assert.ok(idl, `the IDL has no instruction ${name}`);
+    assert.ok(ix.programId.equals(programId), `${name}: the program id comes from the caller`);
+    assert.deepEqual(Array.from(ix.data.subarray(0, 8)), idl.discriminator, `${name}: discriminator`);
+    assert.equal(ix.keys.length, idl.accounts.length, `${name}: ${ix.keys.length} accounts, the IDL declares ${idl.accounts.length}`);
+    assert.deepEqual(
+      ix.keys.map((k) => k.pubkey.toBase58()),
+      expected.map((k) => k.toBase58()),
+      `${name}: accounts, in the IDL's order`,
+    );
+    assert.deepEqual(
+      ix.keys.map((k) => [k.isSigner, k.isWritable]),
+      idl.accounts.map((a) => [!!a.signer, !!a.writable]),
+      `${name}: who signs and what is writable`,
+    );
+  }
+  // the args reach the wire
+  const coder = sdk.getProgram(conn, programId).coder.instruction as unknown as { decode(d: Buffer): { name: string; data: Record<string, unknown> } | null };
+  const reg = coder.decode((await sdk.registerHeldShareInstruction(ctx, { mint, slot: 5, payer: authority, claimKey, deadlineTs: 1_900_000_000 })).data)!;
+  assert.equal(reg.name, "registerHeldShare");
+  assert.equal(reg.data.slot, 5);
+  assert.ok((reg.data.claimKey as PublicKey).equals(claimKey));
+  assert.equal(String(reg.data.deadlineTs), "1900000000");
+  assert.equal(coder.decode((await sdk.burnStalledDevTokensInstruction(ctx, { mint, milestoneIndex: 7 })).data)!.data.milestoneIndex, 7);
+  // and a slot outside the team is refused before anything is built
+  assert.throws(() => sdk.registerHeldShareInstruction(ctx, { mint, slot: 8, payer: authority, claimKey, deadlineTs: 1_900_000_000 }), /held team slot/);
 });

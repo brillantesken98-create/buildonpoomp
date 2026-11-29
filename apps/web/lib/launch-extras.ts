@@ -536,12 +536,16 @@ export function extrasFacts(input: MappedInput): string[] {
 /**
  * Everything about the vault's rules that the review showed, as one string. The launch that is about to be signed
  * must produce the same string, or it is refused as changed since it was priced.
+ *
+ * A team row is a wallet or, since version 3 of the SDK, a held slot (a share that waits for a claim link). This form
+ * sends no held slot yet; one that arrived anyway is part of the string (its claim key and its deadline), so two
+ * launches that differ in it can never pass as the same.
  */
 export function rulesDigest(plan: {
   quote: { kind: number };
   rules: {
     creatorWallet: { toBase58(): string }; splits: readonly { buybackBps: number; holdersBps: number; creatorBps: number; reserveBps: number }[];
-    team: readonly { wallet: { toBase58(): string }; bps: number }[]; buybackMaxSpend: bigint; buybackMinIntervalSecs: number; buybackMaxSlippageBps: number;
+    team: readonly ({ wallet: { toBase58(): string }; bps: number } | { held: { claimKey: { toBase58(): string }; deadline: number }; bps: number })[]; buybackMaxSpend: bigint; buybackMinIntervalSecs: number; buybackMaxSlippageBps: number;
     loyaltyMode: number; loyaltyBoostBps: number; loyaltyLookbackSecs: number; minEligibleBalance: bigint; reserveDeadlineTs: number; lock: boolean;
   };
   milestoneTable: readonly { threshold: bigint; reserveReleaseBps: number; devReleaseBps: number }[];
@@ -549,7 +553,7 @@ export function rulesDigest(plan: {
 }): string {
   const r = plan.rules;
   return JSON.stringify([
-    plan.quote.kind, r.creatorWallet.toBase58(), r.splits.map((s) => [s.buybackBps, s.holdersBps, s.creatorBps, s.reserveBps]), r.team.map((t) => [t.wallet.toBase58(), t.bps]),
+    plan.quote.kind, r.creatorWallet.toBase58(), r.splits.map((s) => [s.buybackBps, s.holdersBps, s.creatorBps, s.reserveBps]), r.team.map((t) => ("held" in t ? ["held", t.held.claimKey.toBase58(), t.held.deadline, t.bps] : [t.wallet.toBase58(), t.bps])),
     r.buybackMaxSpend.toString(), r.buybackMinIntervalSecs, r.buybackMaxSlippageBps, r.loyaltyMode, r.loyaltyBoostBps, r.loyaltyLookbackSecs, r.minEligibleBalance.toString(), r.reserveDeadlineTs, r.lock,
     plan.milestoneTable.map((m) => [m.threshold.toString(), m.reserveReleaseBps, m.devReleaseBps]), plan.milestoneConfirmSeconds,
   ]);

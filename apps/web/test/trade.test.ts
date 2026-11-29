@@ -5,10 +5,12 @@ import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BUILT_MAX_AGE_MS, BUTTON, CONNECT_TEXT, CROSSES, FATE_UNKNOWN, LANDED_FAILED, MIGRATE_TEXT, MOVED, NEVER_LANDED, SLIPPAGE, SLIPPAGE_PRESETS_BPS, SLIPPAGE_RULE, STAGE_TEXT, TRADE_ENABLED, UNAVAILABLE,
-  accountsLine, ackSentence, balanceProblem, block0Lines, builtIsFresh, busy, canCheck, canEdit, customPairNote, defaultSlippageBps, explainRefusal, feeLines, feeSummary, feeTotal,
-  liveUnavailable, minOut, needsAck, parseSlippage, parseUnits, receiptLines, receiptOf, signed, simulatedLine, slippagePercent, staticUnavailable, step, tradeKey,
+  accountsLine, ackSentence, balanceProblem, builtIsFresh, busy, canCheck, canEdit, customPairNote, defaultSlippageBps, explainRefusal, explainTradeFailure, feeLines, feeSummary, feeTotal,
+  firstSlotFee, firstSlotLines, liveUnavailable, minOut, needsAck, parseSlippage, parseUnits, receiptLines, receiptOf, signed, simulatedLine, slippagePercent, staticUnavailable, step, tradeKey,
   unitsExact, unitsShort, unitsShortUp, unitsToText, venueLine, pairMismatch, type QuoteFigures, type Status, type TradeEvent,
 } from "../lib/trade";
+import { CRANK_OFF, FIRST_SLOT, PAUSED, TRADE_SENTENCE, UPSTREAM, WAITING, upstreamNote } from "../lib/copy/p0";
+import { NO_UPSTREAM, capOff, firstSlotShown, pumpPaused, upstreamFlagged, usdcOffered, type PumpGate } from "../lib/platform-shared";
 
 // @bop/sdk is ESM only and this package's tests run as CommonJS, so it is loaded with import() (as lib/chain does).
 let sdk: typeof import("@bop/sdk");
@@ -122,7 +124,7 @@ test("quote arithmetic: the least a trade may deliver is out x (10000 - bps) / 1
 
 const figures = (over: Partial<QuoteFigures> = {}): QuoteFigures => ({
   side: "buy", slippageBps: 300, pay: B(500_000_000), receive: B("17234567123456"), least: B("16717530109752"),
-  feeProtocol: B(4_690_618), feeCreator: B(1_481_247), feeLp: B(0), protocolBps: B(95), creatorBps: B(30), lpBps: B(0),
+  feeProtocol: B(4_690_618), feeCreator: B(1_481_247), feeLp: B(0), feeBlock0: B(0), protocolBps: B(95), creatorBps: B(30), lpBps: B(0),
   priceImpactBps: 345.67, worstCase: B(15_000_000), crossesGraduation: false, ...over,
 });
 
@@ -147,12 +149,27 @@ test("quote arithmetic: the fee line is the sum of the parts, in the unit, and s
   assert.equal(feeTotal(figures({ feeLp: B(1_000_000) })), B(7_171_865));
 });
 
-test("quote box extras: first-block fee, curve completion, account rent, the simulation", () => {
-  assert.deepEqual(block0Lines(B(500), B(23_809_523)), [
-    "pump.fun's first-block fee: 5%, about 0.02381 SOL of this buy, taken out of what you pay, so you receive fewer coins than shown. This coin was created in this block; the fee ends with it.",
-    "The amounts above do not include it. The trade is refused if that takes it past your limit.",
+// P0.4: since the SDK adds pump.fun's first-slot rate to the protocol rate before it quotes, the fee is INSIDE every
+// figure the quote shows, and each quote reports the amount it charged. The tab prints that amount and says where it
+// sits; it never adds an estimate on top, which is what it did while the quote did not carry the fee.
+test("quote box extras: pump.fun's first-slot fee, curve completion, account rent, the simulation", () => {
+  assert.equal(firstSlotFee(figures()), null, "not in scope: no figure and no line");
+  assert.deepEqual(firstSlotLines(figures(), "SOL", 9), []);
+  const taxed = figures({ feeBlock0: B(23_809_523), feeProtocol: B(28_500_141) });
+  assert.equal(firstSlotFee(taxed), B(23_809_523));
+  assert.deepEqual(firstSlotLines(taxed, "SOL", 9), [
+    "First slot fee (pump.fun): about 0.02381 SOL, part of pump.fun's fee above.",
+    "pump.fun adds this fee to trades in the slot a coin is created. It goes to pump.fun, not to this coin's vault. The vault's locked dev buy does not pay it.",
+    "The amounts above already include it. This coin was created in this slot; after it nobody pays the fee.",
   ]);
-  assert.match(block0Lines(B(125), null)[0], /^pump\.fun's first-block fee: 1\.25%, taken out of what you pay, so you receive fewer coins than shown\. This coin/);
+  // Printed cut UP: a fee shown smaller than it is would understate what the trade costs.
+  assert.match(firstSlotLines(figures({ feeBlock0: B(1) }), "SOL", 9)[0], /about 0\.000000001 SOL/);
+  // In the fee pop-up the three lines sit straight under pump.fun's own fee, which this fee is part of.
+  const help = feeLines(taxed, "SOL", 9, "curve");
+  assert.match(help[0], /^pump\.fun's fee: about 0\.0285 SOL/);
+  assert.deepEqual(help.slice(1, 4), firstSlotLines(taxed, "SOL", 9));
+  assert.match(help[4], /^Creator fee:/);
+  assert.equal(feeLines(figures(), "SOL", 9, "curve").length, help.length - 3);
   assert.equal(CROSSES, "This purchase finishes the bonding curve. Part of it is filled at the price of the pool that opens next.");
   assert.equal(accountsLine(0), null);
   assert.equal(accountsLine(1), "Creates 1 token account for this wallet, about 0.002 SOL each, paid once.");
@@ -251,6 +268,12 @@ test("when nothing can be signed, each state picks its own text", () => {
   assert.equal(liveUnavailable({ error: false, venue: null }), "not-found");
   assert.equal(liveUnavailable({ error: false, venue: "curve" }), null);
   assert.equal(liveUnavailable({ error: false, venue: "pool" }), null);
+  // P0: a cluster whose pump.fun is not the one this build was made for outranks every other reason, because then no
+  // figure on the tab can be trusted. Only a read that said so counts: `paused` false or absent changes nothing.
+  assert.equal(liveUnavailable({ error: false, venue: "curve", paused: true }), "paused");
+  assert.equal(liveUnavailable({ error: true, venue: null, paused: true }), "paused");
+  assert.equal(liveUnavailable({ error: false, venue: "curve", paused: false }), null);
+  assert.equal(liveUnavailable({ error: false, venue: "curve", mismatch: true, paused: true }), "paused");
   assert.deepEqual(UNAVAILABLE, {
     example: "Example coin: it does not exist on any chain, so there is nothing to trade.",
     off: "Trading is not switched on in this preview. Nothing here can be signed.",
@@ -259,6 +282,7 @@ test("when nothing can be signed, each state picks its own text", () => {
     migrating: "The bonding curve is complete and the PumpSwap pool is not open yet. No trade is possible until pump.fun's migration runs.",
     "not-found": "This coin could not be found on pump.fun on this network.",
     mismatch: "The chain and this site's records disagree about what this coin trades in, so no figure here could be trusted. Nothing was built or signed.",
+    paused: "Paused. pump.fun's program on this network does not match what this site was built for, so nothing is sent until it does.",
   });
   assert.equal(CONNECT_TEXT, "Connect a wallet to trade. Until then this tab only reads the chain.");
   assert.equal(MIGRATE_TEXT, "Anyone can send it. It costs the sender about 0.025 SOL of pump.fun's account rents.");
@@ -358,10 +382,65 @@ test("refusal: after sending, the two endings that are certain say what it cost"
   assert.equal(BUTTON.ready, "sign in wallet");
 });
 
+// U10: the SDK reads pump.fun's logs and says which CLASS of failure a trade met; the site owns the sentence for each
+// class. One sentence per class, each distinct, each saying what did not happen, and no class left without one: a
+// class the SDK adds later must fail here rather than reach a page as a blank or as the SDK's own wording.
+test("P0.6: one sentence per class of trade failure, and every one says what did not happen", async () => {
+  const classes = Object.keys(sdk.TRADE_FAILURE_SENTENCES).sort();
+  assert.deepEqual(Object.keys(TRADE_SENTENCE).sort(), classes, "the site has a sentence for exactly the SDK's classes");
+  assert.ok(classes.length >= 9);
+  const said = classes.map((c) => explainTradeFailure(c as keyof typeof TRADE_SENTENCE));
+  assert.equal(new Set(said).size, said.length, "no two classes share a sentence");
+  for (const [i, line] of said.entries()) {
+    assert.match(line, /(Nothing was (traded|sent|signed)\.|Try a smaller amount\.|Try again in a moment\.)$/, classes[i]);
+    assert.ok(!/0x[0-9a-f]|AnchorError|custom program error|Program [1-9A-HJ-NP-Za-km-z]{20}/.test(line), `${classes[i]}: no log text`);
+  }
+  // The wording of the two classes a trade tab shows most, exactly as the spec writes them.
+  assert.equal(explainTradeFailure("slippage"), "The price moved past your slippage setting. Nothing was traded.");
+  assert.equal(explainTradeFailure("paused-buy"), "pump.fun has paused buying on PumpSwap. Selling still works. Nothing was signed.");
+  // Classified from the real logs, keyed on the program that refused: the same number, two programs, two sentences.
+  const failed = (program: string, code: number) => `{"InstructionError":[2,{"Custom":${code}}]}\nProgram ${program} invoke [1]\nProgram ${program} failed: custom program error: 0x${code.toString(16)}`;
+  const POOL = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
+  const CURVE = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+  assert.equal(explainTradeFailure(sdk.tradeFailureOf(failed(POOL, 6040), "pool")), explainTradeFailure("slippage"));
+  assert.notEqual(explainTradeFailure(sdk.tradeFailureOf(failed(CURVE, 6040), "curve")), explainTradeFailure("slippage"));
+  assert.equal(explainTradeFailure(sdk.tradeFailureOf("nothing a program said", "curve")), explainTradeFailure("unknown"));
+});
+
+// The capability gates (9.1). Each is read live from the cluster this site points at; "not measured" (null) gates
+// nothing, and only a reading of false ever hides or stops anything.
+test("P0.12b: the capability gates, and the one reading that pauses the site", () => {
+  const gate = (over: Partial<PumpGate> = {}): PumpGate => ({ ok: true, caps: { usdc: true, block0Tax: true, createdAtSlot: true }, problems: [], upstreamChanged: false, ...over });
+  const caps = (over: Partial<PumpGate["caps"]>) => gate({ caps: { usdc: true, block0Tax: true, createdAtSlot: true, ...over } });
+  assert.deepEqual([capOff(false), capOff(true), capOff(null)], [true, false, false]);
+  // USDC: hidden only when a read said this cluster's pump.fun does not list the mint this build pins.
+  assert.equal(usdcOffered(caps({ usdc: false })), false);
+  assert.deepEqual([usdcOffered(caps({ usdc: true })), usdcOffered(caps({ usdc: null })), usdcOffered(null)], [true, true, true]);
+  // The first-slot fee row: the quote's own answer for this trade, and never on a cluster that has no such field.
+  assert.equal(firstSlotShown(caps({ block0Tax: false }), true), false);
+  assert.deepEqual([firstSlotShown(gate(), true), firstSlotShown(gate(), false), firstSlotShown(null, true), firstSlotShown(caps({ block0Tax: null }), true)], [true, false, true, true]);
+  // Paused: ok false and nothing else. A read that has not happened or did not finish (null) never pauses the site,
+  // and a warning (a longer account, a changed setting) never does either.
+  assert.equal(pumpPaused(gate({ ok: false })), true);
+  assert.deepEqual([pumpPaused(gate()), pumpPaused(null), pumpPaused(gate({ upstreamChanged: true })), pumpPaused(caps({ usdc: false, block0Tax: false }))], [false, false, false, false]);
+  // The keeper's flags only ever add a chip and a note.
+  assert.equal(upstreamFlagged(NO_UPSTREAM), false);
+  assert.equal(upstreamNote(NO_UPSTREAM), null);
+  assert.equal(upstreamNote(null), null);
+  for (const flags of [{ changed: true, configChanged: false, checkedAt: null }, { changed: false, configChanged: true, checkedAt: null }, { changed: true, configChanged: true, checkedAt: null }]) {
+    assert.equal(upstreamFlagged(flags), true);
+    assert.match(upstreamNote(flags) ?? "", /^pump\.fun changed (its program|a setting) recently\. We are rechecking every step\. If something fails, nothing is sent\.$/);
+  }
+  assert.equal(upstreamNote({ changed: false, configChanged: true }), UPSTREAM.settings);
+  assert.equal(UPSTREAM.chip, "pump.fun update: recheck running");
+});
+
 test("copy: no dash, no price talk, no advice in anything the tab can print", () => {
   const all = [
     ...Object.values(UNAVAILABLE), ...Object.values(BUTTON), ...Object.values(STAGE_TEXT), CONNECT_TEXT, MIGRATE_TEXT, MOVED, CROSSES, FATE_UNKNOWN, LANDED_FAILED, NEVER_LANDED, SLIPPAGE_RULE,
-    ackSentence("1", "SOL"), customPairNote("x"), venueLine("curve", 5000), venueLine("pool", null), ...feeLines(figures(), "SOL", 9, "pool"), feeSummary(figures(), "SOL", 9), ...block0Lines(B(500), B(1)),
+    ackSentence("1", "SOL"), customPairNote("x"), venueLine("curve", 5000), venueLine("pool", null), ...feeLines(figures(), "SOL", 9, "pool"), feeSummary(figures(), "SOL", 9),
+    ...firstSlotLines(figures({ feeBlock0: B(1) }), "SOL", 9), ...Object.values(TRADE_SENTENCE), ...Object.values(FIRST_SLOT).map((v) => (typeof v === "function" ? v("1 SOL") : v)),
+    ...Object.values(WAITING), ...Object.values(UPSTREAM), PAUSED, CRANK_OFF,
     accountsLine(2) ?? "", simulatedLine({ sol: B(1), coin: B(1), quote: B(1) }, "X", "SOL", 9, true), ...receiptLines(receiptOf({ sol: B(0), coin: B(0), quote: B(0) }, { sol: B(1), coin: B(1), quote: B(1) }), "X", "SOL", 9),
     balanceProblem({ side: "buy", have: B(0), need: B(1), decimals: 9, name: "SOL", quoteIsSol: true }) ?? "", explainRefusal("x").reason, parseSlippage("x").ok ? "" : "Type a percent from 0.1 to 25, like 2.5.",
   ];

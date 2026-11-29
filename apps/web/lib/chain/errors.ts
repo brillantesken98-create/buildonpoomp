@@ -10,6 +10,13 @@ export type Failure = {
    * an answer. `lastValidBlockHeight` is the block height after which it can no longer land.
    */
   sent?: { signature: string; lastValidBlockHeight: number | null };
+  /**
+   * What the node actually said, when a program was involved: its error value and its logs, unread. Kept so a caller
+   * that knows more than this file (the trade tab knows which venue it traded) can classify the failure from the real
+   * logs instead of reading this file's own prose back with regexes. Never printed: the page shows `reason` and
+   * `detail` only, and `detail` is already cut to a few lines.
+   */
+  raw?: { err: unknown; logs: readonly string[] | null };
 };
 
 export type IdlError = { code: number; name: string; msg?: string };
@@ -139,20 +146,24 @@ export function isInsufficientFunds(err: unknown, logs: readonly string[] | null
   return (logs ?? []).some((l) => /insufficient lamports|insufficient funds/i.test(l));
 }
 
-/** A failed simulation or a failed, confirmed transaction, as one Failure. */
+/**
+ * A failed simulation or a failed, confirmed transaction, as one Failure. Every answer carries `raw` (the node's own
+ * error value and logs) so a caller with more context can classify the failure itself; nothing in `raw` is printed.
+ */
 export function failureFromChain(err: unknown, logs: readonly string[] | null | undefined, opts: Parameters<typeof decodeProgramError>[2] & { stage: string }): Failure {
   const tail = (logs ?? []).filter((l) => !/^Program (\w+) (invoke|success|consumed)|^Program return|^Program data/.test(l)).slice(-4).join(" | ");
+  const raw = { err, logs: logs ?? null };
   if (isInsufficientFunds(err, logs)) {
-    return { kind: "insufficient", reason: `${opts.stage}: the wallet does not hold enough SOL for this. Nothing was sent.`, detail: tail || undefined };
+    return { kind: "insufficient", reason: `${opts.stage}: the wallet does not hold enough SOL for this. Nothing was sent.`, detail: tail || undefined, raw };
   }
   const top = describeTransactionError(err);
   if (top) {
     const expired = err === "BlockhashNotFound";
-    return { kind: expired ? "expired" : "simulation", reason: `${opts.stage}: ${top}${expired ? ", because too much time passed between pricing and signing. Price it again" : ""}.`, detail: tail || undefined };
+    return { kind: expired ? "expired" : "simulation", reason: `${opts.stage}: ${top}${expired ? ", because too much time passed between pricing and signing. Price it again" : ""}.`, detail: tail || undefined, raw };
   }
   const decoded = decodeProgramError(err, logs, opts);
-  if (decoded) return { kind: "simulation", reason: `${opts.stage}: ${describeProgramError(decoded)}`, detail: tail || undefined };
-  return { kind: "simulation", reason: `${opts.stage}: the network refused it and gave this reason: ${safeJson(err)}.`, detail: tail || undefined };
+  if (decoded) return { kind: "simulation", reason: `${opts.stage}: ${describeProgramError(decoded)}`, detail: tail || undefined, raw };
+  return { kind: "simulation", reason: `${opts.stage}: the network refused it and gave this reason: ${safeJson(err)}.`, detail: tail || undefined, raw };
 }
 
 export function safeJson(value: unknown): string {

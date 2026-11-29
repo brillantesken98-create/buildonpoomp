@@ -3,10 +3,10 @@ import { Buffer } from "buffer";
 import type BN from "bn.js";
 import { type AccountInfo, type Connection, PublicKey } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync, getTokenMetadata } from "@solana/spl-token";
-import { FIXED_SUPPLY, INBOX_RESERVE_LAMPORTS, PUMP_AMM_PROGRAM_ID, PUMP_PROGRAM_ID, QUOTE_SOL, WSOL_MINT } from "./constants.js";
+import { FIXED_SUPPLY, HELD_STATUS, INBOX_RESERVE_LAMPORTS, MAX_TEAM, PUMP_AMM_PROGRAM_ID, PUMP_PROGRAM_ID, QUOTE_SOL, WSOL_MINT } from "./constants.js";
 import { PUMP_LAYOUT } from "./generated/pump-layout.js";
-import { ammCreatorVaultAuthorityPda, bondingCurvePda, canonicalPoolPda, devEpochPda, epochPda, inboxPda, milestonesPda, platformPda, pumpCreatorVaultPda, vaultPda } from "./pda.js";
-import { getProgram, type RawPlatformAccount, type RawRewardEpochAccount, type RawVaultAccount, type RawMilestonesAccount } from "./program.js";
+import { ammCreatorVaultAuthorityPda, bondingCurvePda, canonicalPoolPda, devEpochPda, epochPda, heldSharePda, inboxPda, milestonesPda, platformPda, pumpCreatorVaultPda, vaultPda } from "./pda.js";
+import { getProgram, type BopVault, type RawPlatformAccount, type RawRewardEpochAccount, type RawVaultAccount, type RawMilestonesAccount, type RawHeldShareAccount } from "./program.js";
 import { normalizeQuoteMint, type QuoteKind, type QuoteRef } from "./quote.js";
 
 const big = (b: BN) => BigInt(b.toString());
@@ -135,6 +135,27 @@ export interface VaultState {
   hasMilestones: boolean;
   msFirstThreshold: bigint;
   msMinDevThreshold: bigint;
+  // ---- version 3. All zero on a vault made by version 2 code; 0 = feature off. ----
+  /** F1: seconds the holder bucket may sit unpaid before anyone may move it to the buyback. 0 = no fallback. */
+  rewardsStallSecs: number;
+  /** F1: when the holder bucket became due (unix seconds). 0 = not due; see `rewardsStallAt`. */
+  rewardsDueSince: bigint;
+  /** F3: slots after the coin's creation whose buys never count for rewards. 0 = no rule. Nothing on chain acts on it. */
+  sniperWindowSlots: number;
+  /** F6: 0 the dev lock's clock starts at the dev buy, 1 at the graduation latch. */
+  devVestStart: number;
+  /** F5: seconds the creator's fee share is held before the creator may collect it. 0 = off. */
+  trialSecs: number;
+  /** F5: 0 off or not started, 1 running, 2 collected, 3 walked away, 4 lapsed (`TRIAL_STATE`). */
+  trialState: number;
+  /** F5: when the hold ends (unix seconds); set at binding, not at launch. */
+  trialEndTs: bigint;
+  /** F5: quote units held by the hold. Part of `accountedAmount`. */
+  trialEscrowAmount: bigint;
+  /** F7: bit i is set when slot i's claim link expired; that slot's share books to the buyback from then on. */
+  heldExpired: number;
+  /** F1: last time the stall period changed or a dev round was cancelled (the notice anchor). */
+  stallAnchorTs: bigint;
 }
 
 const toSplit = (s: { buybackBps: number; holdersBps: number; creatorBps: number; reserveBps: number }): SplitState => ({ buybackBps: s.buybackBps, holdersBps: s.holdersBps, creatorBps: s.creatorBps, reserveBps: s.reserveBps });
@@ -221,12 +242,22 @@ export function toVaultState(programId: PublicKey, address: PublicKey, a: RawVau
     hasMilestones: a.hasMilestones,
     msFirstThreshold: big(a.msFirstThreshold),
     msMinDevThreshold: big(a.msMinDevThreshold),
+    rewardsStallSecs: a.rewardsStallSecs,
+    rewardsDueSince: big(a.rewardsDueSince),
+    sniperWindowSlots: a.sniperWindowSlots,
+    devVestStart: a.devVestStart,
+    trialSecs: a.trialSecs,
+    trialState: a.trialState,
+    trialEndTs: big(a.trialEndTs),
+    trialEscrowAmount: big(a.trialEscrowAmount),
+    heldExpired: a.heldExpired,
+    stallAnchorTs: big(a.stallAnchorTs),
   };
 }
 
 /** Quote units that already belong to a bucket (the program's `accounted`). */
 export const accountedAmount = (v: VaultState) =>
-  v.buybackAmount + v.rewardsAmount + v.rewardsReservedAmount + v.platformAmount + v.devBuyPendingAmount + v.reserveAmount + v.teamOwedTotal;
+  v.buybackAmount + v.rewardsAmount + v.rewardsReservedAmount + v.platformAmount + v.devBuyPendingAmount + v.reserveAmount + v.trialEscrowAmount + v.teamOwedTotal;
 /**
  * Quote units the vault holds that the next collect or sync will split.
  * `held` is the inbox's lamports for a SOL coin (the rent reserve is taken off
@@ -450,6 +481,94 @@ export async function getMilestones(connection: Connection, mint: PublicKey, { p
   const address = milestonesPda(programId, mint);
   const raw = await getProgram(connection, programId).account.milestones.fetchNullable(address);
   return raw ? toMilestonesState(address, raw) : null;
+}
+
+// ---- F7: held team shares ---------------------------------------------------------
+/** One team share that waits in the vault for its claim link. */
+export interface HeldShareState {
+  /** The HeldShare PDA itself, which is also `vault.team[slot].wallet` while the share is held. */
+  address: PublicKey;
+  vault: PublicKey;
+  mint: PublicKey;
+  /** Paid the rent; the only key that may close the account once it is spent. */
+  payer: PublicKey;
+  /** The one-off key inside the claim link. Never derived from a wallet signature. */
+  claimKey: PublicKey;
+  /** The wallet the link pointed the slot at; the zero address until claimed. */
+  wallet: PublicKey;
+  /** Team index 0 to 7. */
+  slot: number;
+  bump: number;
+  /** 1 = claim link (`HELD_KIND_LINK`); nothing else exists. */
+  kind: number;
+  /** 0 open, 2 claimed, 3 expired (`HELD_STATUS`). */
+  status: number;
+  /** Open after this (unix seconds) and anyone may expire it; the share then books to buy and burn. */
+  deadlineTs: bigint;
+  createdAt: bigint;
+  /** 0 until claimed. */
+  claimedAt: bigint;
+  // ---- read off the three bytes above ----
+  /** `status === HELD_STATUS.open`. */
+  open: boolean;
+  claimed: boolean;
+  /** Marked expired on chain. For "the deadline has passed", use `deadlineTs` against your own clock. */
+  expired: boolean;
+}
+
+const toHeldShareState = (address: PublicKey, h: RawHeldShareAccount): HeldShareState => ({
+  address,
+  vault: h.vault,
+  mint: h.mint,
+  payer: h.payer,
+  claimKey: h.claimKey,
+  wallet: h.wallet,
+  slot: h.slot,
+  bump: h.bump,
+  kind: h.kind,
+  status: h.status,
+  deadlineTs: big(h.deadlineTs),
+  createdAt: big(h.createdAt),
+  claimedAt: big(h.claimedAt),
+  open: h.status === HELD_STATUS.open,
+  claimed: h.status === HELD_STATUS.claimed,
+  expired: h.status === HELD_STATUS.expired,
+});
+
+/**
+ * Reads a HeldShare out of raw account data (the 8-byte discriminator
+ * included). Throws when the bytes are not a HeldShare of this program.
+ */
+export function decodeHeldShare(connection: Connection, programId: PublicKey, address: PublicKey, data: Uint8Array): HeldShareState {
+  const raw = getProgram(connection, programId).coder.accounts.decode<RawHeldShareAccount>("heldShare", Buffer.from(data));
+  return toHeldShareState(address, raw);
+}
+
+/** One slot's held share, or null when that slot was never registered (or the account was closed). */
+export async function getHeldShare(connection: Connection, mint: PublicKey, slot: number, { programId }: ProgramRef): Promise<HeldShareState | null> {
+  const address = heldSharePda(programId, mint, slot);
+  const raw = await getProgram(connection, programId).account.heldShare.fetchNullable(address);
+  return raw ? toHeldShareState(address, raw) : null;
+}
+
+/**
+ * Every held share of a coin, by slot (one `getMultipleAccounts` call for the
+ * eight addresses). A slot with no HeldShare account is left out, so an empty
+ * list means the coin has no claim-link shares at all.
+ */
+export async function getHeldShares(connection: Connection, mint: PublicKey, { programId }: ProgramRef): Promise<HeldShareState[]> {
+  const addresses = Array.from({ length: MAX_TEAM }, (_, slot) => heldSharePda(programId, mint, slot));
+  const infos = await connection.getMultipleAccountsInfo(addresses, "confirmed");
+  const out: HeldShareState[] = [];
+  for (const [i, info] of infos.entries()) {
+    if (!info || !info.owner.equals(programId) || info.data.length < 8) continue;
+    try {
+      out.push(decodeHeldShare(connection, programId, addresses[i]!, info.data));
+    } catch {
+      // an account of ours at that address holding something else: not a held share
+    }
+  }
+  return out;
 }
 
 // ---- listings --------------------------------------------------------------------

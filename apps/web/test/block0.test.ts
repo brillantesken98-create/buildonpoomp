@@ -1,10 +1,15 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import {
   MAX_ESTIMATE_LAMPORTS, NO_CHAIN, UNKNOWN, aboutSol, createBlock0Reader, estimateLamports, estimateLine, parseFirstBlockFee, parseLamports, parseTestReading, readingLine, readingShort, testReadingAllowed,
   type FirstBlockFee,
 } from "../lib/block0";
+import { EMPTY_VALUES, amountUnits, parseAmount, toInput, unitsAmount, validate, type LaunchInput } from "../lib/launch";
+import { DEV_BUY } from "../lib/copy/p0";
+
+const WALLET = "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW";
 
 // @bop/sdk is ESM only and this package's tests run as CommonJS, so it is loaded with import() (as lib/chain does).
 let sdk: typeof import("@bop/sdk");
@@ -239,4 +244,55 @@ test("@bop/sdk's block0 exports: the addresses are pump.fun's, the vault's dev b
   assert.equal(sdk.block0BuyFees({ block0Bps: 0n, protocolBps: 0n, lamports: 500_000_000n }).extraLamports, 0n);
   assert.equal(sdk.describeBlock0(125n).percent, "1.25");
   assert.equal(sdk.decodeBlock0TaxBps(globalWith(321n)), 321n);
+});
+
+// ---- P0.3: the dev buy's upper bound ------------------------------------------------------------------------------
+// pump.fun's buy_exact_quote_in_v3 no longer refuses a buy larger than the curve has left: it finishes the curve and
+// migrates the coin inside the same transaction. The vault program refuses that (DevBuyCompletesCurve), so a launch
+// with too large a dev buy reverts as a whole. The form holds the amount under that point, before any wallet opens.
+// The fresh curve's reserves are the ones recorded from pump.fun's own Global on the local mainnet snapshot
+// (scripts/spike/results/07-quote-state.json), so this test moves with that fixture instead of a typed-in figure.
+test("P0.3: the launch form refuses a dev buy that would finish the bonding curve, and prints a figure it takes back", () => {
+  const recorded = JSON.parse(readFileSync("../../scripts/spike/results/07-quote-state.json", "utf8")) as { global: Record<string, string> };
+  const fresh = {
+    initialVirtualToken: BigInt(recorded.global.initialVirtualTokenReserves),
+    initialRealToken: BigInt(recorded.global.initialRealTokenReserves),
+    seed: BigInt(recorded.global.initialVirtualSolReserves),
+  };
+  assert.ok(fresh.initialVirtualToken > 0n && fresh.initialRealToken > 0n && fresh.seed > 0n, "the recorded fresh curve was read");
+  // The whole trade fee of a fresh curve: pump.fun's protocol rate plus its creator rate, with no liquidity fee.
+  const cap = sdk.maxDevBuy(fresh, BigInt(recorded.global.feeBasisPoints) + BigInt(recorded.global.creatorFeeBasisPoints));
+  assert.ok(cap > 0n);
+
+  const input = (devSol: string, pair: "sol" | "usdc" = "sol"): LaunchInput => toInput({
+    ...EMPTY_VALUES, name: "brick", symbol: "BRICK", payoutWallet: WALLET, pair, devBuyOn: true, devSol, cliffDays: "30", vestDays: "180",
+  });
+  const devSolError = (devSol: string, max: bigint | null, pair: "sol" | "usdc" = "sol") => validate(input(devSol, pair), { devBuyMaxUnits: max }).devSol;
+
+  // Exactly the cap passes; one lamport more does not. The sentence names the most the form can send.
+  const atCap = unitsAmount(cap, 9);
+  assert.equal(devSolError(atCap, cap), undefined, `${atCap} SOL is the cap`);
+  assert.equal(devSolError(unitsAmount(cap + 1n, 9), cap), DEV_BUY.tooBig(atCap, "SOL"));
+  assert.match(devSolError("1000000", cap) ?? "", /^A dev buy this large would finish the bonding curve in the launch itself\. The most this form can send is [\d.]+ SOL\.$/);
+  // The figure it prints is one the form takes back: no grouping commas, no rounding up past the cap.
+  assert.doesNotMatch(atCap, /,/);
+  assert.equal(parseAmount(atCap), Number(atCap));
+  assert.ok(amountUnits(parseAmount(atCap), 9)! <= cap, "the printed figure is not above the cap");
+  assert.equal(devSolError(atCap, cap), undefined);
+
+  // A USDC coin's dev buy is in USDC, so the cap is printed with its 6 decimal places and its own unit.
+  assert.equal(devSolError("1000000", 50_000_000n, "usdc"), DEV_BUY.tooBig("50", "USDC"));
+  assert.equal(devSolError("50", 50_000_000n, "usdc"), undefined);
+  assert.equal(devSolError("50.000001", 50_000_000n, "usdc"), DEV_BUY.tooBig("50", "USDC"));
+
+  // With no cap in hand (the chain was not read) the form checks everything else and says nothing about the bound:
+  // the SDK refuses the launch when it is priced, before any wallet opens.
+  for (const none of [null, undefined]) assert.equal(devSolError("1000000", none as null), undefined);
+  // The bound is only about the dev buy: it never speaks for a launch without one.
+  assert.equal(validate(toInput({ ...EMPTY_VALUES, name: "brick", symbol: "BRICK", payoutWallet: WALLET }), { devBuyMaxUnits: 1n }).devSol, undefined);
+
+  // unitsAmount: exact, cut down, no grouping. amountUnits: null for anything it cannot turn into units exactly.
+  assert.deepEqual([unitsAmount(0n, 9), unitsAmount(1n, 9), unitsAmount(1_500_000_000n, 9), unitsAmount(84_000_000_000_000n, 9)], ["0", "0.000000001", "1.5", "84000"]);
+  assert.equal(unitsAmount(50_000_000n, 6), "50");
+  assert.deepEqual([amountUnits(1.5, 9), amountUnits(0, 9), amountUnits(Number.NaN, 9), amountUnits(-1, 9), amountUnits(1e300, 9)], [1_500_000_000n, 0n, null, null, null]);
 });

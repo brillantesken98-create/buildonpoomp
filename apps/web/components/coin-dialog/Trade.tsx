@@ -6,9 +6,11 @@ import { HelpDot } from "@/components/ui/HelpDot";
 import { WalletControl } from "@/components/wallet/WalletControl";
 import type { Pending } from "@/lib/chain/launch";
 import type { PreparedTrade, TradeRead } from "@/lib/chain/trade";
+import { FIRST_SLOT, UPSTREAM } from "@/lib/copy/p0";
+import { firstSlotShown, pumpPaused, type PumpGate } from "@/lib/platform-shared";
 import {
   BUTTON, COIN_DECIMALS, CONNECT_TEXT, CROSSES, FATE_UNKNOWN, LANDED_FAILED, MIGRATE_TEXT, MOVED, NEVER_LANDED, REREAD_MS, STAGE_TEXT, UNAVAILABLE,
-  accountsLine, ackSentence, balanceProblem, block0Lines, builtIsFresh, busy, customPairNote, defaultSlippageBps, feeLines, feeSummary, liveUnavailable, needsAck, pairMismatch, parseUnits,
+  accountsLine, ackSentence, balanceProblem, builtIsFresh, busy, customPairNote, defaultSlippageBps, feeLines, feeSummary, firstSlotFee, liveUnavailable, needsAck, pairMismatch, parseUnits,
   receiptLines, receiptOf, simulatedLine, slippagePercent, staticUnavailable, step, tradeKey, unitsExact, unitsShort, unitsShortUp, unitsToText, venueLine,
   type Holdings, type Receipt, type Side, type Status, type TradeEvent,
 } from "@/lib/trade";
@@ -67,6 +69,9 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
   const [chainMod, setChainMod] = useState<ChainTrade | null>(null);
   const [shown, setShown] = useState(false);
   const [read, setRead] = useState<TradeRead | null>(null);
+  // P0.12b: pump.fun's own programs on this cluster, read live. null until the first read, and null again when a read
+  // could not be made: neither pauses anything.
+  const [gate, setGate] = useState<PumpGate | null>(null);
   const [unread, setUnread] = useState(false);
   const [wanted, setWanted] = useState<Side>("buy");
   const [text, setText] = useState("");
@@ -93,14 +98,18 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
 
   const fetchRead = useCallback(async () => {
     const mod = await import("@/lib/chain/trade");
-    return { mod, next: await mod.readTrade(mint, address) };
+    // The compatibility read is kept for a minute inside that module and asks about the cluster, not this coin, so
+    // every re-read and every coin's tab shares one answer. A gate read that fails answers null and gates nothing.
+    const [next, gate] = await Promise.all([mod.readTrade(mint, address), mod.readPumpCompat()]);
+    return { mod, next, gate };
   }, [mint, address]);
   const load = useCallback(() => {
     const mine = ++seq.current;
-    return fetchRead().then(({ mod, next }) => {
+    return fetchRead().then(({ mod, next, gate }) => {
       if (mine !== seq.current) return;
       setChainMod(mod);
       setRead(next);
+      setGate(gate);
       setUnread(false);
       setStatus((now) => step(now, { type: "read-ok" }));
     }, () => {
@@ -122,7 +131,9 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
   // Every amount here is parsed and printed with the decimals and the unit of this site's record of the coin. The chain
   // is the authority: if it says the coin trades in something else, nothing is quoted and nothing is built.
   const mismatch = Boolean(state && (venue === "curve" || venue === "pool") && pairMismatch(state, { decimals, isSol: quoteKind === 0 }));
-  const gone = liveUnavailable(read ? { error: false, venue, mismatch } : unread ? { error: true, venue: null } : null);
+  // Paused only when a live read of pump.fun's programs said so (P0): a read that has not happened or failed is null.
+  const paused = pumpPaused(gate);
+  const gone = liveUnavailable(read ? { error: false, venue, mismatch, paused } : unread ? { error: true, venue: null, paused } : paused ? { error: false, venue: null, paused } : null);
   const buyOff = Boolean(state?.buysDisabled);
   const sellOff = Boolean(state?.sellsDisabled);
   const side: Side = buyOff && !sellOff ? "sell" : wanted;
@@ -276,18 +287,23 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
       </section>
     );
   }
-  if (gone === "migrating" || gone === "not-found" || gone === "mismatch") {
+  if (gone === "migrating" || gone === "not-found" || gone === "mismatch" || gone === "paused") {
     return (
       <section ref={root} className={s.stack} aria-label={`Trade ${symbol}`}>
-        <p className={s.strong} role={gone === "mismatch" ? "alert" : undefined} data-trade-off={gone}>{UNAVAILABLE[gone]}</p>
+        <p className={s.strong} role={gone === "mismatch" || gone === "paused" ? "alert" : undefined} data-trade-off={gone}>{UNAVAILABLE[gone]}</p>
         {gone === "migrating" ? (address ? <Migrate mint={mint} address={address} chainMod={chainMod} onDone={load} /> : <div className={s.connect}><p>{CONNECT_TEXT}</p><WalletControl variant="panel" /></div>) : null}
       </section>
     );
   }
 
   const have = holdings ? (side === "buy" ? holdings.quote : holdings.coin) : null;
-  const b0 = read?.block0Bps && side === "buy" && chainMod ? block0Lines(read.block0Bps, units !== null ? chainMod.block0Extra(read, units) : null) : [];
-  const help = figures && (venue === "curve" || venue === "pool") ? [...feeLines(figures, unit, decimals, venue, redirected).slice(0, venue === "pool" ? 3 : 2), ...b0, ...feeLines(figures, unit, decimals, venue, redirected).slice(venue === "pool" ? 3 : 2)] : [];
+  // pump.fun's first-slot fee: in scope for this coin, this wallet and this slot, as the quote itself worked it out
+  // (P0.4). The rate is inside every figure above, so this is a row of the quote, never an amount added to it.
+  const firstSlot = firstSlotShown(gate, Boolean(state?.block0?.applies));
+  const firstSlotAmount = figures ? firstSlotFee(figures) : null;
+  const help = figures && (venue === "curve" || venue === "pool") ? feeLines(figures, unit, decimals, venue, redirected) : [];
+  // pump.fun has changed something since this build was checked against it: a note, and both presses stay live.
+  const upstreamChanged = Boolean(gate?.upstreamChanged);
   const creates = held ? accountsLine(held.tokenAccountCreates) : null;
   const amountError = parsed && !parsed.ok ? parsed.error : pressed && !text.trim() ? "Type an amount, like 0.5." : null;
   // The receipt of the trade that just landed. It takes the quote box's place until a new amount is typed, then moves under the button.
@@ -347,6 +363,12 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
               <IconButton label="change the slippage limit" className={s.gear} aria-disabled={locked || undefined} onClick={(e) => { if (!locked) slip.current?.open(e, slipBps); }}><GearIcon /></IconButton>
             </dd>
           </div>
+          {firstSlot ? (
+            <div className={s.quoteRow} data-first-slot="">
+              <dt>{FIRST_SLOT.row}<HelpDot label={FIRST_SLOT.helpLabel}>{FIRST_SLOT.note}<br />{FIRST_SLOT.inside}</HelpDot></dt>
+              <dd className="nums">{firstSlotAmount === null ? waiting : <>{unitsShortUp(firstSlotAmount, decimals)} <span className={s.unit}>{unit}</span></>}</dd>
+            </div>
+          ) : null}
         </dl>
         {receiptFirst ? null : figures ? (
           <p className={s.feeLine}>{feeSummary(figures, unit, decimals)}<HelpDot label="the fees and limits of this trade">{help.map((line, i) => <span key={i}>{i ? <br /> : null}{line}</span>)}</HelpDot></p>
@@ -367,6 +389,15 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
             <p className={s.error}>{said.reason}</p>
             {said.detail ? <p className={s.faint}>{said.detail}</p> : null}
           </div>
+        ) : null}
+
+        {/* P0: pump.fun changed something. The note sits above the button and the button stays live: every trade is
+            built and simulated before the wallet opens, so a change that breaks something refuses instead of filling. */}
+        {upstreamChanged ? (
+          <>
+            <p className={s.tradeNote} data-upstream="" role="status">{UPSTREAM.program}</p>
+            <p className="hand" aria-hidden="true">{UPSTREAM.note}</p>
+          </>
         ) : null}
 
         {address ? (

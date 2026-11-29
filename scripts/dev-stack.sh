@@ -12,6 +12,11 @@
 # Local only: nothing is sent to mainnet or devnet, and ~/.config/solana is never read.
 # Ports: DEV_RPC_PORT (8899; the validator also takes the next one for websockets),
 # DEV_PG_PORT (54330), DEV_KEEPER_PORT (18081), DEV_WEB_PORT (3331, only printed).
+# When another validator is already running here, give this one its own side ports too
+# (SPIKE_VALIDATOR_EXTRA, as in scripts/test-vault.sh). SKIP_PREFLIGHT_BUILD=1 and
+# SPIKE_REUSE_PATCHED=1 mean what they mean in scripts/test-keeper.sh: nothing is rebuilt or
+# installed, and the patched fixture copy is used as it is. DEV_NEXT_DIST_DIR names the build
+# folder written into the env block (default .next-agent).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -61,11 +66,16 @@ case "${1:-start}" in
   start)
     [ -e "$STATE" ] && { echo "$STATE exists: run 'bash scripts/dev-stack.sh stop' first" >&2; exit 1; }
     cd "$ROOT"
-    testbed_preflight
+    if [ -n "${SKIP_PREFLIGHT_BUILD:-}" ]; then testbed_preflight_check; else testbed_preflight; fi
     testbed_use_snapshot
     # version 2: USDC and one quote-control mint with a local mint authority, so USDC and custom-pair
     # launches can be tried (mint test tokens with the key .keys/spike-payer.json). Local validator only.
-    [ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
+    if [ -n "${SPIKE_REUSE_PATCHED:-}" ] && [ -z "${SPIKE_LIVE_CLONE:-}" ] && [ -d "$HERE/spike/fixtures/patched-admin/accounts" ] && [ -d "$HERE/spike/fixtures/v2-extra" ]; then
+      export SPIKE_FIXTURES="$HERE/spike/fixtures/patched-admin"
+      export SPIKE_EXTRA_ACCOUNTS="$HERE/spike/fixtures/v2-extra"
+    else
+      [ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
+    fi
     testbed_require_free "$URL"
     mkdir -p "$STATE"
     trap 'echo "start failed: stopping what was started" >&2; stop_all' ERR
@@ -108,7 +118,7 @@ NEXT_PUBLIC_LOOKUP_TABLE=$LOOKUP_TABLE
 NEXT_PUBLIC_LAUNCH_ENABLED=true
 NEXT_PUBLIC_SITE_URL=http://localhost:$WEB_PORT
 DATABASE_URL=$DB_URL
-NEXT_DIST_DIR=.next-agent
+NEXT_DIST_DIR=${DEV_NEXT_DIST_DIR:-.next-agent}
 # localnet only: METADATA_TRUSTED_PROXY_HOPS and METADATA_IP_SALT may stay unset here. No proxy is trusted, so a
 # caller's address is not known and the per-address upload limits are off; the per-wallet and site-wide ones hold.
 # Any other cluster refuses uploads until both are set (apps/web/README.md).

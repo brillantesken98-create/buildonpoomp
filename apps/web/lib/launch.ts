@@ -6,6 +6,7 @@ import type { Failure, FailureKind } from "./chain/errors";
 import type { LaunchSession, Quote, Stage } from "./chain/launch";
 import { base58Decode } from "./base58";
 import { CONFIG } from "./config";
+import { DEV_BUY, PAUSED } from "./copy/p0";
 import { EXTRAS_KEYS, PAIR_DECIMALS, PAIR_UNIT, creatorPart, holderPart, extrasDefaults, extrasFacts, parseExtras, validateExtras, type ExtrasKey, type ExtrasValues, type LaunchExtras, type LaunchFacts } from "./launch-extras";
 import { fromLaunchQuery, type Query } from "./launch-link";
 import { textProblem } from "./metadata-rules";
@@ -164,6 +165,24 @@ export const megabytes = (bytes: number) => `${(bytes / (1024 * 1024)).toLocaleS
 export const solAmount = (sol: number) => sol.toLocaleString("en-US", { maximumFractionDigits: 9 });
 const days = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "day" : "days"}`;
 
+/**
+ * An amount in the pair's smallest units as a plain decimal, exact and cut DOWN, with no grouping: a figure the form
+ * takes back unchanged (`parseAmount` refuses commas). Used for the dev buy's upper bound, which must never be
+ * printed larger than it is.
+ */
+export function unitsAmount(units: bigint, decimals: number): string {
+  const digits = (units < BigInt(0) ? -units : units).toString().padStart(decimals + 1, "0");
+  const whole = digits.slice(0, digits.length - decimals);
+  const frac = decimals > 0 ? digits.slice(-decimals).replace(/0+$/, "") : "";
+  return `${units < BigInt(0) ? "-" : ""}${whole}${frac ? `.${frac}` : ""}`;
+}
+/** A typed decimal in the pair's smallest units, or null when it is not a figure this form can turn into units exactly. */
+export function amountUnits(amount: number, decimals: number): bigint | null {
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  const units = Math.round(amount * 10 ** decimals);
+  return Number.isSafeInteger(units) ? BigInt(units) : null;
+}
+
 /** A plain decimal ("0.5", "12") or NaN. No signs, no exponents, no commas. */
 export function parseAmount(text: string): number {
   const t = text.trim();
@@ -211,8 +230,18 @@ export function splitError(split: Split): string | undefined {
   return undefined;
 }
 
+/**
+ * What `validate` needs beyond the form itself.
+ *   forLaunch        the stricter pass made before a wallet is opened (a picture is required, decimals are exact)
+ *   facts            pump.fun's starting figures for each pair, read from the chain when the extras step opens
+ *   devBuyMaxUnits   the largest dev buy that still leaves the bonding curve open, in the smallest units of the pair
+ *                    in force (P0.3: the SDK's `maxDevBuy` for a fresh curve). Null or absent and the bound is not
+ *                    checked here; the SDK refuses the launch when it is priced, before any wallet opens.
+ */
+export type ValidateOptions = { forLaunch?: boolean; facts?: LaunchFacts | null; devBuyMaxUnits?: bigint | null };
+
 /** Every rule the form enforces. Returns one message per field that fails; an empty object means it passes. */
-export function validate(input: LaunchInput, opts: { forLaunch?: boolean; facts?: LaunchFacts | null } = {}): Errors {
+export function validate(input: LaunchInput, opts: ValidateOptions = {}): Errors {
   const errors: Errors = {};
   const name = input.name.trim();
   const symbol = input.symbol.trim();
@@ -258,6 +287,13 @@ export function validate(input: LaunchInput, opts: { forLaunch?: boolean; facts?
     if (!Number.isFinite(amount)) errors.devSol = `Type an amount in ${unit}, like ${unit === "SOL" ? "0.5" : "50"}.`;
     else if (amount <= 0) errors.devSol = `A dev buy must be more than 0 ${unit}. Turn the dev buy off if you do not want one.`;
     else if (opts.forLaunch && !Number.isInteger(Math.round(amount * 10 ** places * 1e3) / 1e3)) errors.devSol = `${unit} has ${places} decimal places. Use fewer digits after the point.`;
+    // P0.3: a dev buy large enough to finish the bonding curve inside the launch transaction makes pump.fun migrate
+    // the coin there and then, and the vault program refuses that (DevBuyCompletesCurve), so the whole launch would
+    // revert. The form holds the amount under that point, before any wallet is asked.
+    else if (opts.devBuyMaxUnits !== null && opts.devBuyMaxUnits !== undefined) {
+      const units = amountUnits(amount, places);
+      if (units === null || units > opts.devBuyMaxUnits) errors.devSol = DEV_BUY.tooBig(unitsAmount(opts.devBuyMaxUnits, places), unit);
+    }
 
     if (!Number.isInteger(vestDays) || vestDays < 1) errors.vestDays = "Type whole days, 1 or more, like 180.";
     else if (vestDays > LIMITS.days) errors.vestDays = `Keep the vesting to ${days(LIMITS.days)} or fewer.`;
@@ -270,7 +306,7 @@ export function validate(input: LaunchInput, opts: { forLaunch?: boolean; facts?
   return errors;
 }
 
-export const validateValues = (values: FormValues, opts: { forLaunch?: boolean; facts?: LaunchFacts | null } = {}): Errors => validate(toInput(values), opts);
+export const validateValues = (values: FormValues, opts: ValidateOptions = {}): Errors => validate(toInput(values), opts);
 export const firstError = (errors: Errors): FieldKey | undefined => FIELD_ORDER.find((key) => errors[key]);
 export const errorCount = (errors: Errors) => FIELD_ORDER.filter((key) => errors[key]).length;
 
@@ -318,6 +354,19 @@ export { solExact } from "./sol";
 
 export type QuoteResult = { ok: true; session: LaunchSession } | { ok: false; reason: string; kind?: FailureKind; detail?: string };
 
+/** The message shown instead of a price while this cluster's pump.fun is not the one this build was made for (P0). */
+export const PAUSED_MESSAGE = PAUSED;
+/**
+ * P0.12b: a live read of pump.fun's three programs on the cluster this build points at. Only `ok: false` refuses;
+ * a read that could not be made, or that only warned, lets the launch go on and the simulation decide.
+ */
+async function pumpRefusal(): Promise<{ kind: FailureKind; reason: string; detail?: string } | null> {
+  const { readPumpCompat } = await import("./chain/trade");
+  const gate = await readPumpCompat();
+  if (!gate || gate.ok !== false) return null;
+  return { kind: "cluster", reason: PAUSED_MESSAGE, detail: gate.problems.join(" ").slice(0, 300) || undefined };
+}
+
 /**
  * Prices a launch before any wallet opens: the real transaction is built and simulated, and what would leave
  * the wallet is read from the simulation. Signs nothing and sends nothing.
@@ -327,6 +376,8 @@ export async function quoteLaunch(input: LaunchInput, wallet: string): Promise<Q
   const errors = validate(input, { forLaunch: true });
   const first = firstError(errors);
   if (first) return { ok: false, kind: "invalid", reason: `${FIELD_LABEL[first]}: ${errors[first]}` };
+  const paused = await pumpRefusal();
+  if (paused) return { ok: false, ...paused };
   const { prepareLaunch } = await import("./chain/launch");
   return prepareLaunch(input, wallet);
 }
@@ -343,6 +394,8 @@ export async function submitLaunch(input: LaunchInput, context?: LaunchContext):
   const first = firstError(errors);
   if (first) return { ok: false, kind: "invalid", reason: `${FIELD_LABEL[first]}: ${errors[first]}` };
   if (!context) return { ok: false, kind: "wallet", reason: "Connect a wallet and price the launch first. Nothing was signed or sent." };
+  const paused = await pumpRefusal();
+  if (paused) return { ok: false, ...paused };
   const { executeLaunch } = await import("./chain/launch");
   return executeLaunch(input, context.signer, context.session, context.onStage);
 }

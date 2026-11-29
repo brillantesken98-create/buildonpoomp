@@ -8,6 +8,7 @@ export type RawVaultAccount = IdlAccounts<BopVault>["vault"];
 export type RawPlatformAccount = IdlAccounts<BopVault>["platform"];
 export type RawRewardEpochAccount = IdlAccounts<BopVault>["rewardEpoch"];
 export type RawMilestonesAccount = IdlAccounts<BopVault>["milestones"];
+export type RawHeldShareAccount = IdlAccounts<BopVault>["heldShare"];
 export type RawRulesArgs = IdlTypes<BopVault>["rulesArgs"];
 export type RawInitVaultArgs = IdlTypes<BopVault>["initVaultArgs"];
 export type RawVaultEvents = IdlEvents<BopVault>;

@@ -313,6 +313,13 @@ function refused(error: unknown, input: LaunchInput): ({ ok: false } & Failure) 
   const dev = /releases dev tokens, so it must be at least (\d+)/.exec(error.message);
   if (dev) return fail({ kind: "invalid", reason: `Dev-lock milestones: dev tokens are only released after graduation. The lowest reading allowed is ${wholeAtLeast(BigInt(dev[1]), decimals).toLocaleString("en-US")} ${unit}. Nothing was signed.`, detail: error.message });
   if (/reserveDeadline must be/.test(error.message)) return fail({ kind: "invalid", reason: "The burn deadline has to be 7 to 730 days away when the launch is built, and this one no longer is. Nothing was signed. Price the launch again: that fixes a new deadline.", detail: error.message });
+  // pump.fun counts a name, a ticker and the metadata link in bytes. The form counts the same way first (lib/launch.ts),
+  // so this is reached only by a caller that skipped the form; it still gets the real reason, not a pointer at the extras.
+  const text = /(name|symbol|uri) is (\d+) bytes, pump\.fun allows (\d+)/.exec(error.message);
+  if (text) {
+    const what = text[1] === "name" ? "names" : text[1] === "symbol" ? "tickers" : "metadata links";
+    return fail({ kind: "invalid", reason: `pump.fun ${what} stop at ${text[3]} bytes. This one is ${text[2]}. Nothing was signed.`, detail: error.message });
+  }
   if (/^invalid launch: /.test(error.message)) return fail({ kind: "invalid", reason: "This launch was refused before it was built, so nothing was signed. Check the extras step and price it again.", detail: error.message });
   return null;
 }

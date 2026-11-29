@@ -15,6 +15,18 @@ testbed_preflight() {
   (cd "$ROOT/apps/keeper" && npm run sync-sdk >/dev/null)
 }
 
+# testbed_preflight_check: the same files, but nothing is built or installed. It
+# proves instead that packages/sdk/dist exists and that the keeper's installed
+# copy of @bop/sdk is that build, file for file.
+testbed_preflight_check() {
+  [ -f "$ROOT/target/deploy/bop_vault.test.so" ] || { echo "missing target/deploy/bop_vault.test.so: run scripts/test-vault.sh once to build it" >&2; return 1; }
+  [ -f "$ROOT/.keys/bop_vault-keypair.json" ] && [ -f "$ROOT/.keys/bop-admin.json" ] || { echo "missing .keys/bop_vault-keypair.json or .keys/bop-admin.json" >&2; return 1; }
+  cmp -s "$ROOT/target/idl/bop_vault.json" "$ROOT/packages/sdk/idl/bop_vault.json" || { echo "packages/sdk/idl/bop_vault.json differs from target/idl: run scripts/test-vault.sh" >&2; return 1; }
+  [ -f "$ROOT/packages/sdk/dist/index.js" ] || { echo "packages/sdk/dist is not built: run npm run build in packages/sdk" >&2; return 1; }
+  diff -rq "$ROOT/packages/sdk/dist" "$ROOT/apps/keeper/node_modules/@bop/sdk/dist" >/dev/null \
+    || { echo "apps/keeper's installed @bop/sdk is not packages/sdk/dist: run npm run sync-sdk in apps/keeper" >&2; return 1; }
+}
+
 # testbed_use_snapshot: point start-validator.sh at the mainnet snapshot unless told otherwise.
 testbed_use_snapshot() {
   if [ -z "${SPIKE_LIVE_CLONE:-}" ] && [ -z "${SPIKE_FIXTURES:-}" ] && [ -d "$HERE/spike/fixtures/mainnet/accounts" ]; then

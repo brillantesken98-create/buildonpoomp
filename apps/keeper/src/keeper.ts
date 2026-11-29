@@ -50,6 +50,7 @@ import {
   getCoinMarket,
   getCoinMetadata,
   getMilestones,
+  getPendingCreatorFees,
   getPlatformState,
   getRewardEpoch,
   getVaultState,
@@ -97,8 +98,9 @@ import { errorMessage, type Logger } from "./log.js";
 import type { ClaimRow, EventKind, EventRow, Repo, SamplePeriodRow, SampleRow } from "./repo.js";
 import { applyMinimumBalance, eligibleBalances, planDevShares, planEpoch, type PlannedLeaf } from "./rewards-plan.js";
 import { exclusionsFor, fetchTokenAccounts, findProgramOwned } from "./snapshot.js";
+import { checkUpstream, type UpstreamStatus } from "./upstream.js";
 
-export const TASKS = ["discover", "index", "trades", "collect", "buyback", "payout", "sampling", "milestones", "rewards", "claims"] as const;
+export const TASKS = ["discover", "index", "trades", "collect", "buyback", "payout", "sampling", "milestones", "rewards", "claims", "upstream"] as const;
 export type TaskName = (typeof TASKS)[number];
 
 export interface TaskStatus {
@@ -165,6 +167,7 @@ export class Keeper {
   private nextObserveAt = new Map<string, number>();
   private observeNonce = 0;
   private minLeafLamports: bigint | null = null;
+  private upstreamState: UpstreamStatus | null = null;
   private stopping = false;
   private wake: (() => void) | null = null;
   private loop: Promise<void> | null = null;
@@ -911,6 +914,7 @@ export class Keeper {
         await this.refresh(c);
       }
     });
+    await this.writePendingFees();
   }
 
   // ---- F8: trades -------------------------------------------------------------------------------
@@ -963,6 +967,51 @@ export class Keeper {
         if (stored > 0) this.log.info("trades indexed", { mint: key, venue, trades: stored, transactions: todo.length, backlog: sigs.length - todo.length });
       }
     });
+  }
+
+  // ---- P0.12b: the pump.fun build we are cranking against ---------------------------------------
+  /**
+   * Hourly (and once at start): reads pump.fun's three programs and config
+   * accounts, stores what it read, and says whether that differs from the build
+   * an operator acknowledged. Sends nothing, signs nothing, and never stops a
+   * crank: a real break shows up as a failed simulation, which every crank does
+   * before it sends.
+   */
+  async upstream(): Promise<void> {
+    // a bound coin of this cluster, the same one every tick, so its curve can be measured
+    const bound = [...this.coins.values()].filter((c) => c.vault.active).map((c) => c.mint.toBase58()).sort()[0];
+    const mint = this.cfg.upstreamSampleMint ?? (bound ? new PublicKey(bound) : undefined);
+    this.upstreamState = await checkUpstream({ connection: this.chain.connection, repo: this.repo, log: this.log, mint });
+  }
+
+  /** What the last `upstream` run found, for /healthz. Null before the first run. */
+  get upstreamStatus(): UpstreamStatus | null {
+    return this.upstreamState;
+  }
+
+  /**
+   * P0.7: what pump.fun is still holding for a coin (on the curve, in the pool,
+   * in either creator vault, and on the inbox before the split). Read for up to
+   * `MAX_PENDING_FEE_COINS_PER_TICK` coins per `index` tick, longest-unrefreshed
+   * first, so a long coin list costs the same per tick. One multi-account read
+   * per coin; nobody is promised when the next collect happens.
+   */
+  private async writePendingFees(): Promise<void> {
+    if (!this.repo.writable || this.cfg.maxPendingFeeCoinsPerTick === 0) return;
+    const order = await this.repo.pendingFeeCandidates(this.cfg.maxPendingFeeCoinsPerTick);
+    const rows: { mint: string; amount: bigint }[] = [];
+    for (const key of order) {
+      if (this.stopping) break;
+      const c = this.coins.get(key);
+      if (!c) continue;
+      try {
+        const p = await getPendingCreatorFees(this.chain.connection, this.cfg.programId, c.mint, { vault: c.vault });
+        rows.push({ mint: key, amount: p.total });
+      } catch (e) {
+        this.log.debug("could not read the fees waiting at pump.fun", { mint: key, error: errorMessage(e) });
+      }
+    }
+    if (rows.length > 0) await this.repo.setPendingCreatorFees(rows);
   }
 
   // ---- published files ----------------------------------------------------------------------------

@@ -15,6 +15,7 @@ import { CONFIG } from "../../lib/config";
 import { chain } from "../../lib/chain/launch";
 import { checkTrade, prepareMigrate, prepareTrade, quoteTrade, readTrade, sendMigrate, sendTrade } from "../../lib/chain/trade";
 import { TRADE_ENABLED, UNAVAILABLE, balanceProblem, builtIsFresh, liveUnavailable, minOut, receiptLines, receiptOf, tradeKey, type Holdings } from "../../lib/trade";
+import { TRADE_SENTENCE } from "../../lib/copy/p0";
 import type { Signer } from "../../lib/wallet/store";
 
 if (CONFIG.cluster !== "localnet" || !CONFIG.rpcUrl || !CONFIG.programId) throw new Error("load your local stack's web.env first: this test only runs on localnet");
@@ -187,16 +188,17 @@ test("not enough balance: the page says so before anything is built, and the cha
   const m = S.toBase58();
   const w = poor.publicKey.toBase58();
   const have = await held(S, poor);
-  // buy more than the wallet holds
+  // buy more than the wallet holds. The node refuses the simulation and the page says so in the P0 sentence for that
+  // class of failure (lib/copy/p0.ts), which ends "Nothing was traded.": true, and nothing was signed either.
   assert.equal(balanceProblem({ side: "buy", have: have.quote, need: SOL(1), decimals: 9, name: "SOL", quoteIsSol: true }), "This wallet holds 0.05 SOL. The buy needs 1. Nothing was signed.");
   const buy = await prepareTrade({ mint: m, wallet: w, side: "buy", units: SOL(1), slippageBps: 300, acknowledgeHighSlippage: false });
   assert.ok(!buy.ok);
-  assert.equal(buy.reason, "The wallet does not hold enough to make this trade and pay its fees. Nothing was signed.", show(buy));
+  assert.equal(buy.reason, TRADE_SENTENCE["wallet-short"], show(buy));
   // the whole balance: enough for the amount, not for the fee and the rent of a first buy
   assert.equal(balanceProblem({ side: "buy", have: have.quote, need: have.quote, decimals: 9, name: "SOL", quoteIsSol: true }), null);
   const all = await prepareTrade({ mint: m, wallet: w, side: "buy", units: have.quote, slippageBps: 300, acknowledgeHighSlippage: false });
   assert.ok(!all.ok);
-  assert.equal(all.reason, "The wallet does not hold enough to make this trade and pay its fees. Nothing was signed.", show(all));
+  assert.equal(all.reason, TRADE_SENTENCE["wallet-short"], show(all));
   // sell a coin the wallet does not hold
   assert.equal(balanceProblem({ side: "sell", have: have.coin, need: B(1_000_000), decimals: 6, name: "TR1", quoteIsSol: true }), "This wallet holds 0 TR1. The sale needs 1. Nothing was signed.");
   const sell = await prepareTrade({ mint: m, wallet: w, side: "sell", units: B(1_000_000), slippageBps: 300, acknowledgeHighSlippage: false });

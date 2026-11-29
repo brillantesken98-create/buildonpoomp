@@ -1,8 +1,8 @@
 {
   "name": "@bop/sdk",
-  "version": "0.1.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Typed client for the bop_vault program: launch transactions, vault state, fee quotes, merkle rewards.",
+  "description": "Typed client for the bop_vault program: launch transactions, vault state, fee quotes, merkle rewards, pump.fun compatibility.",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",

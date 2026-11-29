@@ -1,9 +1,8 @@
-// One builder per bop_vault instruction. All of them only build instructions:
-// nothing here signs or sends. The program has 51; the builders for the nine
-// version 3 instructions of PLAN 4.5 arrive with WP08, so version 2's 42 are
-// the ones below, with the version 3 args of `init_vault` and `update_rules`
-// carried here already (left out, they encode as zero: a launch with every
-// option off is the one version 2 sent).
+// One builder per bop_vault instruction: 51 of them, version 2's 42 and the
+// nine of PLAN 4.5. All of them only build instructions: nothing here signs
+// or sends. `init_vault` and `update_rules` carry version 3's args; left out,
+// they encode as zero, so a launch with every option off is byte for byte the
+// launch version 2 sent.
 //
 // Builders that touch the coin's quote token take an optional `quote`. Leave
 // it out and the builder reads it from the vault account (one RPC call); pass
@@ -12,7 +11,7 @@ import BN from "bn.js";
 import { type AccountMeta, type Connection, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, type TransactionInstruction } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { PUMP_AMM_PROGRAM_ID, PUMP_FEE_PROGRAM_ID, QUOTE_PUMP_COIN } from "./constants.js";
-import { bondingCurvePda, canonicalPoolPda, devEpochPda, devLockPda, epochPda, inboxPda, milestonesPda, platformPda, programDataPda, vaultPda } from "./pda.js";
+import { bondingCurvePda, canonicalPoolPda, devEpochPda, devLockPda, epochPda, heldSharePda, inboxPda, milestonesPda, platformPda, programDataPda, vaultPda } from "./pda.js";
 import { getProgram } from "./program.js";
 import { buybackAmmAccounts, collectAccounts, collectAmmAccounts, feeRecipientRemainingAccounts, pumpBuyAccounts, tokenAta } from "./pump.js";
 import { SOL_QUOTE, isCustomQuote, isSolQuote, type QuoteRef } from "./quote.js";
@@ -44,11 +43,29 @@ export interface SplitInput {
   /** F4 burn reserve; 0 on custom pairs and whenever there are no milestones. */
   reserveBps: number;
 }
-export interface TeamMemberInput {
-  wallet: PublicKey;
-  /** Share of the creator share. The team sums to 10000. */
-  bps: number;
+/** F7: a team row whose share waits in the vault until a claim link points it at a wallet. */
+export interface HeldClaimInput {
+  /** The one-off key inside the claim link (`newClaimKey`). Never derived from a wallet signature. */
+  claimKey: PublicKey;
+  /** Unix seconds the link stays open until: 30 to 730 days from now. */
+  deadline: number;
 }
+/**
+ * One row of a coin's team: a real wallet, or a held slot. A held row's
+ * wallet on the wire is that slot's HeldShare address, which the builder
+ * derives itself (`teamWalletOf`), so no caller has to know the seeds.
+ */
+export type TeamMemberInput =
+  | {
+      wallet: PublicKey;
+      /** Share of the creator share. The team sums to 10000. */
+      bps: number;
+    }
+  | { held: HeldClaimInput; bps: number };
+export const isHeldTeamMember = (t: TeamMemberInput): t is { held: HeldClaimInput; bps: number } => "held" in t;
+/** The address a team row carries on the wire: its own wallet, or slot `index`'s HeldShare PDA. */
+export const teamWalletOf = (programId: PublicKey, mint: PublicKey, t: TeamMemberInput, index: number): PublicKey =>
+  isHeldTeamMember(t) ? heldSharePda(programId, mint, index) : t.wallet;
 export interface VaultRules {
   /** Receives the vested (creator) part of the locked dev buy. */
   creatorWallet: PublicKey;
@@ -91,7 +108,14 @@ const rulesArgs = (r: VaultRules) => ({
   rewardsStallSecs: r.rewardsStallSecs ?? 0,
   lock: r.lock,
 });
-const teamAccounts = (r: VaultRules): AccountMeta[] => r.team.map((t) => ({ pubkey: t.wallet, isSigner: false, isWritable: false }));
+/**
+ * The team wallets, in slot order, as remaining accounts. A held row passes
+ * its own HeldShare account, which `init_vault` reads to check that the slot
+ * really was registered (an address a stranger pre-funded is refused, however
+ * many lamports sit on it).
+ */
+const teamAccounts = (programId: PublicKey, mint: PublicKey, r: VaultRules): AccountMeta[] =>
+  r.team.map((t, i) => ({ pubkey: teamWalletOf(programId, mint, t, i), isSigner: false, isWritable: false }));
 
 // ---- platform ---------------------------------------------------------------------
 export interface InitializePlatformParams {
@@ -212,7 +236,7 @@ export function initVaultInstruction({ connection, programId }: Ctx, p: InitVaul
       associatedTokenProgram: token ? ASSOCIATED_TOKEN_PROGRAM_ID : null,
       systemProgram: SystemProgram.programId,
     })
-    .remainingAccounts(teamAccounts(p.rules))
+    .remainingAccounts(teamAccounts(programId, p.mint, p.rules))
     .instruction();
 }
 
@@ -298,7 +322,7 @@ export function updateRulesInstruction({ connection, programId }: Ctx, p: { mint
   return getProgram(connection, programId)
     .methods.updateRules(rulesArgs(p.rules))
     .accountsStrict({ authority: p.authority, vault: vaultPda(programId, p.mint) })
-    .remainingAccounts(teamAccounts(p.rules))
+    .remainingAccounts(teamAccounts(programId, p.mint, p.rules))
     .instruction();
 }
 
@@ -763,4 +787,138 @@ export function vetoRewardsAuthorityInstruction({ connection, programId }: Ctx, 
 /** Hands the guardian role to a new key; both sign. */
 export function setGuardianInstruction({ connection, programId }: Ctx, p: { guardian: PublicKey; newGuardian: PublicKey }): Promise<TransactionInstruction> {
   return getProgram(connection, programId).methods.setGuardian().accountsStrict({ guardian: p.guardian, newGuardian: p.newGuardian, platform: platformPda(programId) }).instruction();
+}
+
+// ---- version 3: F1, the two stall fallbacks ---------------------------------------------------
+/**
+ * F1: moves the whole holder bucket to the buyback once it has sat unpaid for
+ * the coin's stall period. Permissionless, and refused unless the creator
+ * switched the rule on, the bucket is at or above its floor
+ * (`rewardsStallFloor`) and the clock (`rewardsStallAt`) has run out.
+ * `rewards_reserved_amount`, which belongs to rounds already posted, is never
+ * touched.
+ */
+export function releaseStalledRewardsInstruction({ connection, programId }: Ctx, p: { mint: PublicKey }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId).methods.releaseStalledRewards().accountsStrict({ vault: vaultPda(programId, p.mint) }).instruction();
+}
+
+/**
+ * F1: burns one fired milestone's dev tranche when no dev round has handed it
+ * out for a full stall period. Permissionless. The notice runs from the
+ * latest of the firing, the last dev round and the notice anchor
+ * (`devStallAt`), so a cancelled round cannot be burned in the same breath.
+ * The coin's mint is Token-2022, so the token program is the 2022 one.
+ */
+export function burnStalledDevTokensInstruction({ connection, programId }: Ctx, p: { mint: PublicKey; milestoneIndex: number }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.burnStalledDevTokens(p.milestoneIndex)
+    .accountsStrict({
+      vault: vaultPda(programId, p.mint),
+      milestones: milestonesPda(programId, p.mint),
+      inbox: inboxPda(programId, p.mint),
+      mint: p.mint,
+      devLockTokenAccount: devLockPda(programId, p.mint),
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
+    })
+    .instruction();
+}
+
+// ---- version 3: F5, the creator holds its fee share first --------------------------------------
+/**
+ * F5: the creator collects the held share and it is credited to the team by
+ * their basis points. Only inside the collect window (the hold's end plus
+ * TRIAL_COMMIT_WINDOW_SECS) and only by the vault authority. It does not lock
+ * the rules.
+ */
+export function commitTrialInstruction({ connection, programId }: Ctx, p: { mint: PublicKey; authority: PublicKey }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.commitTrial()
+    .accountsStrict({ authority: p.authority, vault: vaultPda(programId, p.mint) })
+    .instruction();
+}
+/** F5: the creator gives the held share up early: it goes to buy and burn and the rules lock for good. Vault authority, inside the window. */
+export function walkAwayInstruction({ connection, programId }: Ctx, p: { mint: PublicKey; authority: PublicKey }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.walkAway()
+    .accountsStrict({ authority: p.authority, vault: vaultPda(programId, p.mint) })
+    .instruction();
+}
+/**
+ * F5: settles a hold whose collect window has passed: the share goes to buy
+ * and burn and the rules lock. Permissionless, and not needed for the money to
+ * move, because the next booking settles a lapsed hold by itself; it is there
+ * so the vault's state can be made true without waiting for income.
+ */
+export function settleTrialInstruction({ connection, programId }: Ctx, p: { mint: PublicKey }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId).methods.settleTrial().accountsStrict({ vault: vaultPda(programId, p.mint) }).instruction();
+}
+
+// ---- version 3: F7, team shares held for a claim link ------------------------------------------
+export interface RegisterHeldShareParams {
+  mint: PublicKey;
+  /** Team index 0 to 7. The slot's HeldShare address becomes `team[slot].wallet` at `init_vault`. */
+  slot: number;
+  /** Pays the rent (about 0.0019 SOL) and is the only key that may close the account later. Signs. */
+  payer: PublicKey;
+  /** The one-off key inside the claim link (`newClaimKey`). Signs nothing here. */
+  claimKey: PublicKey;
+  /** Unix seconds: 30 to 730 days from now. */
+  deadlineTs: number | bigint;
+}
+/**
+ * F7: registers a held team slot. It must run BEFORE the vault exists, in the
+ * same transaction as `init_vault`, and the coin's mint keypair has to sign:
+ * that is the only proof of "this is the launcher" at that point, and it is
+ * also why a share can never be registered for a coin that already trades.
+ */
+export function registerHeldShareInstruction({ connection, programId }: Ctx, p: RegisterHeldShareParams): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.registerHeldShare(p.slot, p.claimKey, bn(p.deadlineTs))
+    .accountsStrict({
+      payer: p.payer,
+      mint: p.mint,
+      vault: vaultPda(programId, p.mint),
+      heldShare: heldSharePda(programId, p.mint, p.slot),
+      systemProgram: SystemProgram.programId,
+    })
+    .instruction();
+}
+/**
+ * F7: the claim link points a held slot at a real wallet, once. Signed by the
+ * claim key alone, so no wallet has to prove anything. The new wallet must
+ * pass the team rules and must not already be on the team.
+ */
+export function claimHeldShareInstruction({ connection, programId }: Ctx, p: { mint: PublicKey; slot: number; claimKey: PublicKey; newWallet: PublicKey }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.claimHeldShare(p.slot)
+    .accountsStrict({
+      claimKey: p.claimKey,
+      vault: vaultPda(programId, p.mint),
+      heldShare: heldSharePda(programId, p.mint, p.slot),
+      newWallet: p.newWallet,
+    })
+    .instruction();
+}
+/**
+ * F7: after the deadline anyone may close the link off: what the slot is owed
+ * moves to buy and burn, its `held_expired` bit is set, and every later fee
+ * for that slot books to the buyback too. The slot keeps the HeldShare
+ * address for good.
+ */
+export function expireHeldShareInstruction({ connection, programId }: Ctx, p: { mint: PublicKey; slot: number }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.expireHeldShare(p.slot)
+    .accountsStrict({ vault: vaultPda(programId, p.mint), heldShare: heldSharePda(programId, p.mint, p.slot) })
+    .instruction();
+}
+/**
+ * F7: gives the rent back to whoever paid it, once the share is spent (the
+ * vault never came to exist, or the slot was claimed or expired). An address
+ * closed this way can never be registered again while the vault exists.
+ */
+export function closeHeldShareInstruction({ connection, programId }: Ctx, p: { mint: PublicKey; slot: number; payer: PublicKey }): Promise<TransactionInstruction> {
+  return getProgram(connection, programId)
+    .methods.closeHeldShare(p.slot)
+    .accountsStrict({ payer: p.payer, vault: vaultPda(programId, p.mint), heldShare: heldSharePda(programId, p.mint, p.slot) })
+    .instruction();
 }

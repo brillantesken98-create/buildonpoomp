@@ -7,7 +7,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { isAddress } from "./base58";
 import { CONFIG } from "./config";
 import { IMAGE_EXT, META, cleanText } from "./metadata-rules";
-import { EXAMPLE_COIN, EXAMPLE_EVENTS, quoteSymbol, type Coin, type Split4, type VaultEvent } from "./platform-shared";
+import { EXAMPLE_COIN, EXAMPLE_EVENTS, NO_UPSTREAM, quoteSymbol, type Coin, type Split4, type UpstreamFlags, type VaultEvent } from "./platform-shared";
 import { databaseConfigured, query } from "./server/db";
 
 export * from "./platform-shared";
@@ -25,6 +25,7 @@ type CoinRow = {
   total_collected_lamports: string; total_buyback_spent_lamports: string; total_tokens_burned: string;
   total_rewards_claimed_lamports: string; total_creator_paid_lamports: string;
   dev_buy_done: boolean; dev_lock_start: Date | null; dev_cliff_secs: string; dev_vesting_secs: string; dev_locked_tokens: string;
+  pending_creator_fee: string | null;
   bought_tokens: string | null; meta_id: string | null; meta_description: string | null; meta_image_type: string | null; meta_thumb: boolean | null;
 };
 
@@ -38,6 +39,7 @@ type CoinRow = {
 //   detached_at                                          set once pump.fun has redirected the coin's creator fees away from the vault
 //   loyalty_mode, team_size                              1 = rewards weighted over time; how many wallets share the creator payout
 //   dev_buy_pending_lamports                             a dev buy deposit waiting in the vault, in quote units
+//   pending_creator_fee                                  creator fees pump.fun holds that the vault has not collected (migration 0005, version 3)
 // The picture and description are joined only when the coin's URI is exactly one this site issued. The id is cut
 // out of the URI first, so the join is one primary-key lookup per coin and never reads a picture.
 const COIN_SQL = `
@@ -47,7 +49,7 @@ const COIN_SQL = `
          c.graduated_buyback_bps, c.graduated_holders_bps, c.graduated_creator_bps, c.graduated_reserve_bps,
          c.vault_graduated, c.detached_at, c.loyalty_mode, c.team_size, c.dev_buy_pending_lamports,
          c.total_collected_lamports, c.total_buyback_spent_lamports, c.total_tokens_burned, c.total_rewards_claimed_lamports, c.total_creator_paid_lamports,
-         c.dev_buy_done, c.dev_lock_start, c.dev_cliff_secs, c.dev_vesting_secs, c.dev_locked_tokens,
+         c.dev_buy_done, c.dev_lock_start, c.dev_cliff_secs, c.dev_vesting_secs, c.dev_locked_tokens, c.pending_creator_fee,
          (SELECT COALESCE(sum(e.tokens_bought), 0) FROM vault_events e WHERE e.mint = c.mint AND e.kind = 'buyback_burn') AS bought_tokens,
          m.id AS meta_id, m.description AS meta_description, m.image_type AS meta_image_type, (m.thumb IS NOT NULL) AS meta_thumb
     FROM coins c
@@ -91,6 +93,7 @@ function toCoin(r: CoinRow): Coin {
     active: r.active,
     quote: { kind: kind === 1 || kind === 2 || kind === 3 ? kind : 0, mint: r.quote_mint, decimals: r.quote_decimals, unit: quoteSymbol(kind, r.quote_mint) },
     graduated: r.graduated,
+    pendingCreatorFee: lamports(r.pending_creator_fee),
     // the site counts vesting from the start of the lock; the vault counts it after the cliff
     devLock: r.dev_buy_done && r.dev_lock_start && Number(r.dev_locked_tokens) > 0 ? { tokens: tokens(r.dev_locked_tokens), holderTokens: tokens(r.dev_holder_alloc_tokens), cliffSeconds: cliff, vestSeconds: cliff + Number(r.dev_vesting_secs), startedAt: r.dev_lock_start.toISOString() } : null,
     totals: {
@@ -139,27 +142,62 @@ async function readEvents(mint: string): Promise<VaultEvent[]> {
   return events;
 }
 
-export type Board = { coins: Coin[]; state: "ok" | "off" | "down" };
+/**
+ * What the keeper last saw of pump.fun's own programs (migration 0005, `upstream_programs`). Cached under the same
+ * tag as the board, so the keeper's own revalidation refreshes both.
+ *
+ * `changed` is read, not stored: a program whose last read differs from what an operator confirmed with the
+ * ack-upstream CLI. It is the keeper's own rule, word for word (apps/keeper/README.md, "The pump.fun watch"), so
+ * /healthz and this site never disagree: a build nobody has confirmed yet is not "changed", because there is nothing
+ * it changed from. `configChanged` is the same for the settings fingerprint (a rate, an enable flag, the fee config). Both only add a note and a chip; the
+ * only thing that stops this site signing is a live read of the chain (`pumpPaused` in lib/platform-shared.ts), so a
+ * tampered row here cannot switch trading off.
+ */
+export async function readUpstream(): Promise<UpstreamFlags> {
+  "use cache";
+  cacheTag("coins");
+  cacheLife(FRESH);
+  if (!databaseConfigured()) return NO_UPSTREAM;
+  try {
+    const [row] = await query<{ changed: boolean; config_changed: boolean; checked_at: Date | null }>(
+      `SELECT
+         bool_or((acked_data_hash   IS NOT NULL AND data_hash        IS DISTINCT FROM acked_data_hash)
+              OR (acked_deploy_slot IS NOT NULL AND last_deploy_slot IS DISTINCT FROM acked_deploy_slot)) AS changed,
+         bool_or(acked_config_fingerprint IS NOT NULL AND config_fingerprint IS DISTINCT FROM acked_config_fingerprint) AS config_changed,
+         max(checked_at) AS checked_at
+       FROM upstream_programs`,
+    );
+    if (!row) return NO_UPSTREAM;
+    return { changed: row.changed === true, configChanged: row.config_changed === true, checkedAt: row.checked_at ? row.checked_at.toISOString() : null };
+  } catch (error) {
+    // A database that stops before migration 0005 has no such table. Nothing is claimed then: no chip, no note.
+    console.error("upstream read failed:", error instanceof Error ? error.message : error);
+    return NO_UPSTREAM;
+  }
+}
 
-/** Every coin on the board, newest first (the newest 200). */
+export type Board = { coins: Coin[]; state: "ok" | "off" | "down"; upstream: UpstreamFlags };
+
+/** Every coin on the board, newest first (the newest 200), with what the keeper last saw of pump.fun's programs. */
 export async function getBoard(): Promise<Board> {
   "use cache";
   cacheTag("coins");
   if (!databaseConfigured()) {
     cacheLife(RETRY);
-    return { coins: [], state: "off" };
+    return { coins: [], state: "off", upstream: NO_UPSTREAM };
   }
+  const upstream = await readUpstream();
   try {
     // The board lists coins. A vault that is not bound and has no coin behind it (the first half of a launch whose
     // second half never landed) is not one: it has no name and no ticker, and it is left off the board. Its own page
     // still answers, because that is where its launcher closes it. A coin that exists with an unbound vault is listed, marked.
     const coins = (await query<CoinRow>(`${COIN_SQL} WHERE c.active OR c.name IS NOT NULL OR c.symbol IS NOT NULL ORDER BY c.created_at DESC LIMIT $2`, [CONFIG.siteUrl, BOARD_LIMIT])).map(toCoin);
     cacheLife(FRESH);
-    return { coins, state: "ok" };
+    return { coins, state: "ok", upstream };
   } catch (error) {
     console.error("board read failed:", error instanceof Error ? error.message : error);
     cacheLife(RETRY);
-    return { coins: [], state: "down" };
+    return { coins: [], state: "down", upstream };
   }
 }
 

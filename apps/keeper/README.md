@@ -6,12 +6,12 @@ Every amount it handles is in the coin's **quote units**: lamports for a SOL coi
 
 ## What it does
 
-Ten tasks run one after another, each on its own interval. Each re-reads the chain before it acts.
+Eleven tasks run one after another, each on its own interval. Each re-reads the chain before it acts.
 
 | Task | What it sends |
 |---|---|
 | `discover` | `activate` for SOL and USDC vaults not yet bound (custom pairs and vaults with dev-token milestones can only be bound by their launcher). On a completed curve: the latching `collect` at once (fees earned on the curve are booked under the bonding split), `note_completion` and later `latch_graduation` if that collect fails, then pump.fun's `migrate_v2`. `check_binding` when pump.fun no longer pays the coin's creator fees to the vault (logged as an ALERT). `release_reserve` once a burn reserve is past its deadline or the vault is detached. Refreshes the `coins`, `team_members` and `milestones` tables. |
-| `index` | nothing; stores every `bop_vault` event of each vault in `vault_events` (except `MarketObserved`) and applies what they mean for epochs, claims, team totals and milestones |
+| `index` | nothing; stores every `bop_vault` event of each vault in `vault_events` (except `MarketObserved`) and applies what they mean for epochs, claims, team totals and milestones. Also writes `coins.pending_creator_fee`: what pump.fun is still holding for the coin (see below). |
 | `trades` | nothing; indexes every trade of every coin on its bonding curve and on its PumpSwap pool into `trades`, decoded from pump.fun's own events. A coin with no cursor is read from its first transaction; a trade is stored once whatever happens. |
 | `collect` | `collect` and, after graduation, `collect_amm` (and `unwrap_quote` on a SOL coin), when a simulation says at least the coin's threshold would be booked |
 | `buyback` | one `buyback_and_burn` (or `_amm`) chunk per coin: a random spend in the 90% to 100% band the program accepts, `min_tokens_out` from reserves read just before, then the vault's interval plus a random pause. Buys with the coin's own quote token. |
@@ -20,6 +20,7 @@ Ten tasks run one after another, each on its own interval. Each re-reads the cha
 | `milestones` | F4, F5: `observe_market` when the next milestone's threshold is reached (to arm a window) and at random moments while a window is open (at once when the price is below the threshold), `fire_milestone` when the window is confirmed |
 | `rewards` | one fee epoch per coin (`post_rewards_epoch`) and one dev-token epoch per fired dev milestone (`post_dev_epoch`), each with its published inputs; expires epochs past their window; reconciles the database with the chain |
 | `claims` | `claim_reward`, `claim_reward_token` and `claim_dev_tokens` for open leaves, so holders are paid without asking |
+| `upstream` | nothing; hourly and once at start it reads pump.fun's three programs and config accounts and says whether they still match the build this keeper was tested against (see "The pump.fun watch") |
 
 ## What the keeper key can and cannot do
 
@@ -53,6 +54,59 @@ For every epoch the keeper stores, and serves from its HTTP port:
 
 `keccak256` of the epoch file is the `commitment` stored in the epoch account on chain. `verifyEpochFile` in `@bop/sdk` recomputes sample roots, seeds, sample slots, weights, shares, leaves and the root from these files. What it cannot check is that a sample's balances are what the chain held at that slot: that needs an archive node.
 
+## The pump.fun watch (version 3, P0.12b)
+
+We cannot change pump.fun's programs and we do not get told when they change. The `upstream` task reads them instead: pump.fun's bonding curve program, PumpSwap and the fee program, their deploy slot and a sha256 of their executable bytes, pump.fun's `Global`, its fee config and PumpSwap's global config. `checkPumpCompat` in `@bop/sdk` does the reading against the vendored official IDLs (`packages/sdk/idl/pump/`, with the commit they came from in `SOURCE.json`); the on-chain Anchor IDL accounts are stale on both clusters and are never used. The task sends nothing and signs nothing.
+
+It writes one row per program into `upstream_programs` and publishes two separate flags on `GET /healthz`:
+
+| Flag | When | What it means |
+|---|---|---|
+| `upstreamChanged` | a program differs from the acknowledged build, an account pump.fun owns is longer than the vendored layout, or `checkPumpCompat` found a problem | look at pump.fun before trusting a quote. The keeper keeps cranking: every crank simulates first, so a real break shows up as a failed simulation. |
+| `upstreamConfigChanged` | only the settings pump.fun can change without a deploy moved: the first-slot fee rate, the create flag, PumpSwap's disable flags, the fee config account | a note, nothing more. Those values are read fresh for every quote. |
+
+Both are `null` until the first check has run. The full status (cluster, capabilities, problems, warnings, notes, per-program rows, the IDL commit) is in `/healthz` under `upstream`. When something changed, the log line also carries PumpSwap's error names from the vendored IDL, so a `custom program error: 0x…` from the creator-fee sweep (`transfer_creator_fees_to_pump_v2`, the CPI `collect_amm` makes) can be read without going to find the table.
+
+A build nobody has acknowledged yet is **not** reported as changed: there is nothing it changed from. It says so instead ("has no acknowledged build on record"). Acknowledge one with the CLI, after the compatibility tests pass against the cluster:
+
+```sh
+(cd ../../packages/sdk && npm test)                 # the vendored IDLs and the layout (U1 to U3)
+node ../../scripts/pump-compat/check-upstream.mjs   # what upstream changed, if anything
+npm run ack-upstream -- --dry-run                   # what would be acknowledged
+npm run ack-upstream                                # node dist/ack-upstream.js in production
+```
+
+`ack-upstream` copies every `last_*` value in `upstream_programs` into its `acked_*` column. It needs `DATABASE_URL` and nothing else: no keypair, no `RPC_URL`, no cluster. `--errors` prints PumpSwap's error table; `--help` explains itself.
+
+The website reads the same two flags straight from the table (the keeper is not asked):
+
+```sql
+SELECT
+  bool_or((acked_deploy_slot IS NOT NULL AND last_deploy_slot IS DISTINCT FROM acked_deploy_slot)
+       OR (acked_data_hash   IS NOT NULL AND data_hash         IS DISTINCT FROM acked_data_hash))   AS upstream_changed,
+  bool_or( acked_config_fingerprint IS NOT NULL
+       AND config_fingerprint IS DISTINCT FROM acked_config_fingerprint)                            AS upstream_config_changed
+FROM upstream_programs;
+```
+
+Two things worth knowing about the readings. On a local validator the fixtures are loaded at genesis, so every `last_deploy_slot` is 0 and the program hash is the only signal that tells two builds apart (measured on the local snapshot). And a value a tick could not read (a program that is missing, or not upgradeable) is stored as NULL, which keeps the value that was there: the table is the record of the last reading, not of the last tick.
+
+## Fees still waiting at pump.fun (P0.7)
+
+`coins.pending_creator_fee` is what pump.fun holds for a coin that the vault has not collected yet, in quote units: on the bonding curve, in the PumpSwap pool, in either of pump.fun's creator vaults, and what has reached the inbox but is not split yet. The `index` task reads it for up to `MAX_PENDING_FEE_COINS_PER_TICK` coins per tick (default 100), longest-unrefreshed first, so a long coin list costs the same per tick; the write moves `updated_at`, which makes that order a round robin. `0` turns the figure off.
+
+It is a reading, not a promise: anyone can send the next `collect` or `collect_amm`, and the vault then splits what arrives by the coin's own rules. The figure keeps counting both creator vaults after pump.fun has redirected a coin's creator fees, because the drain calls still work.
+
+## Trade rows: two more fees (P0.10)
+
+Every `trades` row now also carries `fee_block0` (pump.fun's first-slot fee, a part of `fee_protocol`) and `fee_buyback` (the slice pump.fun buys and burns with later). Both are copied from pump.fun's own event, like the other fee columns; nothing is computed from a fee schedule, and `fee_block0` and `fee_buyback` are **not** added together with `fee_protocol`, because upstream does not say whether the buyback slice sits inside it. Rows pump.fun's boost vault made (`side = 'boost'`) also get a real price now, from the reserves in the event.
+
+Rows indexed before this version keep `0` in the two columns and, for boost rows, a price of `0`. To read them again, delete that coin's cursor and let the indexer walk the venue once more; it is idempotent on `(signature, event_index)`, so nothing is duplicated:
+
+```sql
+DELETE FROM trade_cursors WHERE mint = '<mint>' AND venue = 'pool';
+```
+
 ## Milestones
 
 - While the reading (price x 1,000,000,000 coins, read off chain) is below the next threshold the keeper sends nothing.
@@ -83,9 +137,11 @@ The platform operator creates the treasury's token account once per quote token 
 ## Test
 
 ```sh
-npm run typecheck && npm test            # pure logic and the HTTP endpoints, 15 tests
+npm run typecheck && npm test            # pure logic, the HTTP endpoints and the pump.fun watch, 34 tests
 bash ../../scripts/test-keeper.sh        # end to end: local validator + pump.fun programs + Postgres, 13 tests, about 7 minutes
 bash ../../scripts/with-test-db.sh bash ../../scripts/smoke-keeper.sh   # the built process
 ```
+
+`npm test` needs no cluster and no database: the `upstream` tests drive the real check over a fake connection that can only read accounts, and the new SQL is checked against a fake pool that records the statements it is given. What that SQL does to a real PostgreSQL is covered by the migration tests in `packages/db` and by the end-to-end run.
 
 The end-to-end run launches a SOL coin and a USDC coin with every feature, a coin priced in a quote-control token and a coin priced in another pump.fun coin, trades them through the SDK's trading builders, and takes them through fee collection, buyback and burn, team payouts, loyalty epochs with claims, burn milestones, graduation with the split switching, and dev-lock milestones paying holders. A plain SOL coin then covers what version 1's run covered: the one-transaction launch, one-snapshot rewards, recovery after a crash between sending an epoch and recording it, an abandoned epoch and an expired one. It uses the TEST build of the program (seconds instead of hours) and never leaves this machine.

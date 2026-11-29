@@ -28,6 +28,7 @@ import {
   MAX_TRANSACTION_BYTES,
   MIN_ELIGIBLE_BALANCE_FLOOR,
   MIN_RESERVE_DEADLINE_SECS,
+  DEV_VEST_START,
   PUMP_PROGRAM_ID,
   QUOTE_CONTROL,
   QUOTE_PUMP_COIN,
@@ -36,7 +37,18 @@ import {
   USDC_MINT,
 } from "./constants.js";
 import { fetchPumpFees } from "./fees.js";
-import { activateInstruction, devBuyInstruction, initVaultInstruction, type Ctx, type MilestoneArgsInput, type SplitInput, type TeamMemberInput, type VaultRules } from "./instructions.js";
+import {
+  activateInstruction,
+  devBuyInstruction,
+  initVaultInstruction,
+  isHeldTeamMember,
+  registerHeldShareInstruction,
+  type Ctx,
+  type MilestoneArgsInput,
+  type SplitInput,
+  type TeamMemberInput,
+  type VaultRules,
+} from "./instructions.js";
 import { PUMP_FIELDS } from "./generated/pump-layout.js";
 import {
   coinTextProblemMessage,
@@ -49,12 +61,15 @@ import {
   solToLamports,
   validateCoinText,
   validateDevLock,
+  validateEarlyRule,
   validateLoyalty,
   validateMilestones,
   validateRules,
   validateTeam,
+  validateTrial,
 } from "./math.js";
-import { ammGlobalConfigPda, bondingCurvePda, inboxPda, milestonesPda, pumpGlobalPda, vaultPda } from "./pda.js";
+import { validateHeldShare } from "./held.js";
+import { ammGlobalConfigPda, bondingCurvePda, heldSharePda, inboxPda, milestonesPda, pumpGlobalPda, vaultPda } from "./pda.js";
 import { getProgram } from "./program.js";
 import { pumpBuyAccounts } from "./pump.js";
 import { SOL_QUOTE, USDC_QUOTE, isCustomQuote, isSolQuote, type QuoteRef } from "./quote.js";
@@ -75,6 +90,13 @@ export interface LaunchRules {
   bonding: LaunchSplit;
   /** F1: the split after graduation to PumpSwap. Default: the same as `bonding`. */
   graduated?: LaunchSplit;
+  /**
+   * F1 (version 3): seconds the holder-reward bucket may sit unpaid before
+   * anyone may move it to buy and burn. Leave out or 0 for no fallback, which
+   * is the default. Otherwise 14 to 365 days. The creator may still change it
+   * while the vault is unlocked, and every change restarts the clock.
+   */
+  rewardsStallSeconds?: number;
   /** True locks every rule forever in the launch transaction. */
   locked: boolean;
 }
@@ -99,6 +121,13 @@ export interface LaunchDevBuy {
   vestSeconds: number;
   /** Most coins the dev buy may take (base units); 0 or omitted = no maximum. */
   maxTokensOut?: bigint;
+  /**
+   * F6 (version 3): when the cliff and vesting clock starts. "buy" (the
+   * default, and what version 2 did) is the dev buy; "graduation" is the
+   * graduation latch, which needs cliff plus vesting of at least 7 days and
+   * means nothing vests at all until the coin graduates. Immutable.
+   */
+  vestStart?: "buy" | "graduation";
 }
 /** F2. Leave `loyalty` out for one-snapshot rewards (version 1 behaviour). */
 export interface LaunchLoyalty {
@@ -167,6 +196,22 @@ export interface BuildLaunchParams {
   milestones?: LaunchMilestones;
   /** F4: unix seconds after which the whole burn reserve goes to buybacks. Required with a burn reserve share: 7 to 730 days from now. */
   reserveDeadline?: number;
+  /**
+   * F3 (version 3): bar the coins bought in the first `windowSlots` slots
+   * after the create from holder rewards (1 to 150; leave out for no rule).
+   * The program only records the number: the rule is applied by whoever posts
+   * the rounds, which is why every page that names it says so.
+   */
+  earlyRule?: { windowSlots: number };
+  /**
+   * F5 (version 3): hold the creator's fee share for this many seconds before
+   * the creator may collect it (3 to 90 days; leave out for off). Afterwards
+   * there are 14 days to collect; miss them and the share goes to buy and
+   * burn and the rules lock. SOL and USDC coins without dev-token milestones
+   * only, because on the others nobody but the creator could start the clock.
+   * The clock starts when the vault is bound, which is in the launch itself.
+   */
+  trial?: { seconds: number };
   /** Default: the platform fee in force when the transaction is built, so a later raise makes the launch fail instead of applying. */
   maxPlatformFeeBps?: number;
   /** The platform's lookup table(s). They shorten the transaction so more launches fit in one. */
@@ -214,6 +259,21 @@ export interface LaunchPlan {
   maxPlatformFeeBps: number;
   /** The rules exactly as sent (defaults filled in): show these before signing. */
   rules: VaultRules;
+  /**
+   * The version 3 options exactly as sent, so a review screen's digest can
+   * cover them. 0 means off for each, and all three off is the launch
+   * version 2 sent.
+   */
+  extras: {
+    /** F3. */
+    sniperWindowSlots: number;
+    /** F6: 0 the dev buy, 1 the graduation latch. */
+    devVestStart: number;
+    /** F5, seconds. */
+    trialSecs: number;
+    /** F7: the team slots held for a claim link, and the address each one waits on. */
+    heldSlots: { slot: number; heldShare: PublicKey; claimKey: PublicKey; deadline: number }[];
+  };
   milestoneTable: MilestoneArgsInput[];
   milestoneConfirmSeconds: number;
   devBuy: { amount: bigint; minTokensOut: bigint; maxTokensOut: bigint; expectedTokensBeforeFees: bigint; /** The most this curve takes without completing (P0.3). */ maxAmount: bigint } | null;
@@ -380,6 +440,10 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   const hasReserve = splits.some((s) => s.reserveBps > 0);
   const kindGuess = choice.kind === "sol" ? 0 : choice.kind === "usdc" ? 1 : 2;
 
+  const devVestStart = p.devBuy?.vestStart === "graduation" ? DEV_VEST_START.graduation : DEV_VEST_START.buy;
+  const sniperWindowSlots = p.earlyRule?.windowSlots ?? 0;
+  const trialSecs = p.trial?.seconds ?? 0;
+
   const problems: string[] = [];
   let devAmount = 0n;
   if (p.devBuy) {
@@ -388,9 +452,14 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
     else devAmount = p.devBuy.amount ?? solToLamports(p.devBuy.solAmount!);
     if (devAmount <= 0n) problems.push("a dev buy must be more than 0");
     if (!Number.isInteger(p.devBuy.slippageBps) || p.devBuy.slippageBps < 0 || p.devBuy.slippageBps >= 10_000) problems.push("dev buy slippage must be 0 to 9999 basis points");
-    problems.push(...validateDevLock(p.devBuy.cliffSeconds, p.devBuy.vestSeconds));
+    problems.push(...validateDevLock(p.devBuy.cliffSeconds, p.devBuy.vestSeconds, { vestStart: devVestStart, hasDevBuy: true }));
+  } else if (devVestStart === DEV_VEST_START.graduation) problems.push("starting the dev lock's clock at graduation needs a dev buy");
+  problems.push(...validateTeam(team.map((t) => (isHeldTeamMember(t) ? { held: true, bps: t.bps } : { wallet: t.wallet.toBase58(), bps: t.bps }))));
+  problems.push(...validateEarlyRule({ windowSlots: sniperWindowSlots }));
+  for (const [i, t] of team.entries()) {
+    if (!isHeldTeamMember(t)) continue;
+    problems.push(...validateHeldShare({ slot: i, claimKey: t.held.claimKey, deadline: t.held.deadline }, Math.floor(Date.now() / 1000)).map((m) => `team slot ${i + 1}: ${m}`));
   }
-  problems.push(...validateTeam(team.map((t) => ({ wallet: t.wallet.toBase58(), bps: t.bps }))));
   const minEligibleBalance = p.minEligibleBalance ?? (p.loyalty || devHasShares ? MIN_ELIGIBLE_BALANCE_FLOOR : 0n);
   const loyalty = { loyaltyMode: p.loyalty ? 1 : 0, loyaltyBoostBps: p.loyalty?.boostBps ?? 0, loyaltyLookbackSecs: p.loyalty?.lookbackSeconds ?? 0, minEligibleBalance, devHasShares };
   problems.push(...validateLoyalty(loyalty));
@@ -421,9 +490,18 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
     loyaltyLookbackSecs: loyalty.loyaltyLookbackSecs,
     minEligibleBalance,
     reserveDeadlineTs: p.reserveDeadline ?? 0,
+    rewardsStallSecs: p.rules.rewardsStallSeconds ?? 0,
     lock: p.rules.locked,
   };
-  const late = validateRules({ splits, quoteKind: q.kind, buybackMaxSpend: rules.buybackMaxSpend, buybackMinIntervalSecs: rules.buybackMinIntervalSecs, buybackMaxSlippageBps: rules.buybackMaxSlippageBps });
+  const late = validateRules({
+    splits,
+    quoteKind: q.kind,
+    buybackMaxSpend: rules.buybackMaxSpend,
+    buybackMinIntervalSecs: rules.buybackMinIntervalSecs,
+    buybackMaxSlippageBps: rules.buybackMaxSlippageBps,
+    rewardsStallSecs: rules.rewardsStallSecs,
+  });
+  late.push(...validateTrial({ seconds: trialSecs, quoteKind: q.kind, splits, devHasShares }));
   if (isCustomQuote(q) && items.length) late.push("milestones are not available on a custom pair");
   const launchCap = (rq.seed * FIXED_SUPPLY) / rq.initialVirtualToken;
   const gradCap = gradCapOf({ virtualToken: rq.initialVirtualToken, virtualQuote: rq.seed, realToken: rq.initialRealToken });
@@ -456,6 +534,17 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   }
 
   const inbox = inboxPda(programId, mint);
+  // F7: every held slot is registered BEFORE init_vault and in the same
+  // transaction. register_held_share refuses to run once the vault exists, so
+  // this order is the only one that works, and init_vault reads each HeldShare
+  // account to check the slot really was registered.
+  const heldSlots: LaunchPlan["extras"]["heldSlots"] = [];
+  const registerIxs: TransactionInstruction[] = [];
+  for (const [slot, t] of team.entries()) {
+    if (!isHeldTeamMember(t)) continue;
+    heldSlots.push({ slot, heldShare: heldSharePda(programId, mint, slot), claimKey: t.held.claimKey, deadline: t.held.deadline });
+    registerIxs.push(await registerHeldShareInstruction(ctx, { mint, slot, payer: launcher, claimKey: t.held.claimKey, deadlineTs: t.held.deadline }));
+  }
   const initIx = await initVaultInstruction(ctx, {
     launcher,
     mint,
@@ -467,6 +556,9 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
     devVestingSecs: p.devBuy?.vestSeconds ?? 0,
     milestones: items,
     milestoneConfirmSecs: p.milestones?.confirmSeconds ?? 0,
+    sniperWindowSlots,
+    devVestStart,
+    trialSecs,
   });
   const createIx = await PUMP_SDK.createV2Instruction({
     mint,
@@ -500,7 +592,15 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   }
   const tables = p.lookupTables ?? [];
   const price = p.computeUnitPriceMicroLamports;
-  const cu = p.computeUnitLimit ?? 600_000;
+  // init_vault derives ten of our own addresses per call to check the team
+  // list (eight HeldShare slots, the milestones account and the dev lock),
+  // and each find_program_address searches for a canonical bump, so the cost
+  // moves with the mint. WP07 measured 56k to 106k compute units with eight
+  // team wallets; the launch's own ceiling stays well clear of that, and a
+  // registration adds one account creation each.
+  const cu = p.computeUnitLimit ?? Math.min(600_000 + registerIxs.length * 25_000, 1_400_000);
+  // the second transaction of the split shape carries no registration
+  const cuSecond = p.computeUnitLimit ?? 600_000;
   const base = {
     mint,
     vault: vaultPda(programId, mint),
@@ -517,21 +617,32 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
     platformFeeBps: platform.platformFeeBps,
     maxPlatformFeeBps,
     rules,
+    extras: { sniperWindowSlots, devVestStart, trialSecs, heldSlots },
     milestoneTable: items,
     milestoneConfirmSeconds: items.length ? p.milestones!.confirmSeconds : 0,
     devBuy,
     creatorFee,
-    cost: await estimateLaunchCost(connection, { programId, quote: q, devBuyAmount: devAmount, milestones: items.length > 0 }),
+    cost: await estimateLaunchCost(connection, { programId, quote: q, devBuyAmount: devAmount, milestones: items.length > 0, heldShares: heldSlots.length }),
     recentBlockhash: blockhash,
     lastValidBlockHeight,
   };
 
-  const one = compile(launcher, blockhash, [...budget(cu, price), initIx, createIx, bindIx], tables);
+  // Transaction 1 in order: the registrations, init_vault, pump.fun's
+  // create_v2, then the binding (the dev buy, or activate).
+  const one = compile(launcher, blockhash, [...budget(cu, price), ...registerIxs, initIx, createIx, bindIx], tables);
   if (one.bytes <= MAX_TRANSACTION_BYTES) {
     return { ...base, transactions: [{ label: "launch", transaction: one.tx, signers: [launcher, mint], bytes: one.bytes }], atomic: true };
   }
-  const first = compile(launcher, blockhash, [...budget(200_000, price), initIx], tables);
-  const second = compile(launcher, blockhash, [...budget(cu, price), createIx, bindIx], tables);
+  // A hold starts when the vault is bound, so the binding has to be in the
+  // launch transaction: either the hold starts with the coin or the whole
+  // thing reverts. No two-transaction shape for those.
+  if (trialSecs > 0) {
+    throw new Error(
+      `a launch that holds the creator's fee share must fit in one transaction, so the hold starts in it (${one.bytes} bytes): shorten the name, symbol or uri, pass the platform lookup table, or drop a held team slot`,
+    );
+  }
+  const first = compile(launcher, blockhash, [...budget(200_000 + registerIxs.length * 25_000, price), ...registerIxs, initIx], tables);
+  const second = compile(launcher, blockhash, [...budget(cuSecond, price), createIx, bindIx], tables);
   if (first.bytes > MAX_TRANSACTION_BYTES || second.bytes > MAX_TRANSACTION_BYTES) {
     throw new Error(`launch does not fit even in two transactions (${first.bytes} and ${second.bytes} bytes): shorten the name, symbol or uri, or pass the platform lookup table`);
   }
@@ -550,6 +661,8 @@ export interface LaunchCost {
   vaultRent: bigint;
   /** Rent of the milestones account (0 without milestones). */
   milestonesRent: bigint;
+  /** F7: rent of the HeldShare accounts, one per team slot held for a claim link (0 without any). Comes back through `close_held_share` once each slot is claimed or expired. */
+  heldShareRent: bigint;
   inboxReserve: bigint;
   /** Token quotes: rent of the inbox's quote token account. */
   inboxQuoteAccountRent: bigint;
@@ -580,12 +693,17 @@ async function quoteAccountLen(connection: Connection, quote: QuoteRef): Promise
 }
 
 /** What a launch takes from the launcher's wallet, itemised, for any quote. */
-export async function estimateLaunchCost(connection: Connection, p: { programId: PublicKey; quote?: QuoteRef; devBuyAmount?: bigint; milestones?: boolean }): Promise<LaunchCost> {
+export async function estimateLaunchCost(
+  connection: Connection,
+  p: { programId: PublicKey; quote?: QuoteRef; devBuyAmount?: bigint; milestones?: boolean; /** F7: how many team slots are held for a claim link. */ heldShares?: number },
+): Promise<LaunchCost> {
   const q = p.quote ?? SOL_QUOTE;
   const program = getProgram(connection, p.programId);
   const rent = async (size: number) => BigInt(await connection.getMinimumBalanceForRentExemption(size));
   const vaultRent = await rent(program.account.vault.size);
   const milestonesRent = p.milestones ? await rent(program.account.milestones.size) : 0n;
+  const held = p.heldShares ?? 0;
+  const heldShareRent = held > 0 ? BigInt(held) * (await rent(program.account.heldShare.size)) : 0n;
   const token = !isSolQuote(q);
   // The inbox's quote token account is sized from the quote mint itself, so a
   // mint with extensions beyond the pump.fun coin's is costed right.
@@ -593,8 +711,8 @@ export async function estimateLaunchCost(connection: Connection, p: { programId:
   const customPairRentPrepay = isCustomQuote(q) ? CUSTOM_PAIR_RENT_PREPAY_LAMPORTS : 0n;
   const devBuyAmount = p.devBuyAmount ?? 0n;
   const refundableCushion = devBuyAmount > 0n && !token ? RENT_CUSHION_LAMPORTS : 0n;
-  const totalLamports = vaultRent + milestonesRent + INBOX_RESERVE_LAMPORTS + inboxQuoteAccountRent + customPairRentPrepay + refundableCushion + (token ? 0n : devBuyAmount);
-  return { vaultRent, milestonesRent, inboxReserve: INBOX_RESERVE_LAMPORTS, inboxQuoteAccountRent, customPairRentPrepay, refundableCushion, devBuyAmount, totalLamports, totalQuoteTokens: token ? devBuyAmount : 0n };
+  const totalLamports = vaultRent + milestonesRent + heldShareRent + INBOX_RESERVE_LAMPORTS + inboxQuoteAccountRent + customPairRentPrepay + refundableCushion + (token ? 0n : devBuyAmount);
+  return { vaultRent, milestonesRent, heldShareRent, inboxReserve: INBOX_RESERVE_LAMPORTS, inboxQuoteAccountRent, customPairRentPrepay, refundableCushion, devBuyAmount, totalLamports, totalQuoteTokens: token ? devBuyAmount : 0n };
 }
 
 /**

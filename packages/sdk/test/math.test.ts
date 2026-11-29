@@ -35,11 +35,36 @@ import {
   validateRules,
   validateTeam,
   type PumpFees,
+  // version 3
+  DEV_VEST_START,
+  MAX_REWARDS_STALL_SECS,
+  MAX_SNIPER_WINDOW_SLOTS,
+  MAX_TRIAL_SECS,
+  MIN_GRAD_VEST_SECS,
+  MIN_REWARDS_STALL_SECS,
+  MIN_TRIAL_SECS,
+  QUOTE_CONTROL,
+  QUOTE_PUMP_COIN,
+  QUOTE_SOL,
+  QUOTE_USDC,
+  REWARDS_STALL_FLOOR_LAMPORTS,
+  TRIAL_COMMIT_WINDOW_SECS,
+  TRIAL_STATE,
+  devClockStart,
+  devLockStatus,
+  devStallAt,
+  rewardsStallAt,
+  rewardsStallFloor,
+  stallResetByRound,
+  trialStatus,
+  validateEarlyRule,
+  validateRewardsStall,
+  validateTrial,
 } from "../src/index.js";
 
 const SPLIT = { buybackBps: 5000, holdersBps: 3000, creatorBps: 2000, reserveBps: 0 };
 const RULES = { platformFeeBps: 100, split: SPLIT };
-const NO_RESERVE = { team: [198_000_000n], reserve: 0n, reserveToBuyback: 0n };
+const NO_RESERVE = { team: [198_000_000n], reserve: 0n, reserveToBuyback: 0n, toTrialEscrow: 0n, creatorRedirected: 0n };
 
 test("splitFees: platform fee first, then the three shares, each rounded down", () => {
   const s = splitFees(1_000_000_000n, RULES);
@@ -49,7 +74,7 @@ test("splitFees: platform fee first, then the three shares, each rounded down", 
 test("splitFees: rounding remainder is reported as dust and nothing is created or lost", () => {
   // 1_000_003 * 1% = 10_000.03 -> 10_000; rest 990_003; 50% = 495_001.5 -> 495_001; 30% = 297_000.9 -> 297_000; 20% = 198_000.6 -> 198_000
   const s = splitFees(1_000_003n, RULES);
-  assert.deepEqual(s, { platform: 10_000n, buyback: 495_001n, holders: 297_000n, creator: 198_000n, team: [198_000n], reserve: 0n, reserveToBuyback: 0n, dust: 2n, booked: 1_000_001n });
+  assert.deepEqual(s, { platform: 10_000n, buyback: 495_001n, holders: 297_000n, creator: 198_000n, team: [198_000n], reserve: 0n, reserveToBuyback: 0n, toTrialEscrow: 0n, creatorRedirected: 0n, dust: 2n, booked: 1_000_001n });
   let seed = 12345;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let i = 0; i < 2000; i++) {
@@ -73,7 +98,7 @@ test("splitFees: rounding remainder is reported as dust and nothing is created o
 });
 
 test("splitFees: edge cases", () => {
-  assert.deepEqual(splitFees(0n, RULES), { platform: 0n, buyback: 0n, holders: 0n, creator: 0n, team: [0n], reserve: 0n, reserveToBuyback: 0n, dust: 0n, booked: 0n });
+  assert.deepEqual(splitFees(0n, RULES), { platform: 0n, buyback: 0n, holders: 0n, creator: 0n, team: [0n], reserve: 0n, reserveToBuyback: 0n, toTrialEscrow: 0n, creatorRedirected: 0n, dust: 0n, booked: 0n });
   assert.equal(splitFees(1n, RULES).dust, 1n);
   const all = splitFees(999n, { platformFeeBps: 0, split: { buybackBps: 10_000, holdersBps: 0, creatorBps: 0, reserveBps: 0 } });
   assert.equal(all.buyback, 999n);
@@ -98,7 +123,8 @@ test("splitFees v2: the team shares the creator share; fired milestones send the
 });
 
 test("effectiveShares and quoteVolumeSplit", () => {
-  assert.deepEqual(effectiveShares(RULES), { platformBps: 100, buybackBps: 4950, holdersBps: 2970, creatorBps: 1980, reserveBps: 0 });
+  // `heldBps` is 0 on every version 2 vault: nothing is holding the creator share.
+  assert.deepEqual(effectiveShares(RULES), { platformBps: 100, buybackBps: 4950, holdersBps: 2970, creatorBps: 1980, heldBps: 0, reserveBps: 0 });
   const q = quoteVolumeSplit(100_000_000_000n, 95n, RULES); // 100 SOL of volume at a 0.95% creator fee
   assert.equal(q.creatorFees, 950_000_000n);
   assert.equal(q.platform, 9_500_000n);
@@ -437,4 +463,312 @@ test("quoteDevBuy refuses an amount that would complete the curve in the launch"
   await assert.rejects(quoteDevBuy(conn, { amount: max + 1n, slippageBps: 300, payer, quote }), /would complete the bonding curve/);
   await assert.rejects(quoteDevBuy(conn, { amount: max * 2n, slippageBps: 300, payer, quote }), /the most this coin's curve takes is/);
   assert.ok(simulated >= 3, "every call reads the fee schedule live");
+});
+
+// ---------------------------------------------------------------------------
+// version 3. Every vector below is the one the program's own Rust unit tests
+// use (programs/vault/src/{state,util}.rs), so the two implementations are
+// held to each other and not just to themselves.
+// ---------------------------------------------------------------------------
+
+/** The version 2 shape the Rust tests use: a plain SOL coin, 1 percent platform fee, one team member. */
+const v2Rules = (creatorBps: number) => ({
+  platformFeeBps: 100,
+  split: { buybackBps: 5_000, holdersBps: 3_000, creatorBps, reserveBps: 10_000 - 8_000 - creatorBps },
+  teamBps: [10_000],
+});
+
+test("R-COEX: splitFees with every version 3 field off is what version 2 booked (Rust: allocate_with_zero_v3_bytes_equals_v2)", () => {
+  for (const creatorBps of [0, 1, 2_000, 1_999, 10_000 - 8_000]) {
+    for (const fresh of [0n, 1n, 2n, 7n, 999n, 1_000n, 123_456n, 10_000_001n, 4_294_967_295n]) {
+      const r = v2Rules(creatorBps);
+      const s = splitFees(fresh, r);
+      // version 2's formula, written out again here
+      const toPlatform = (fresh * 100n) / 10_000n;
+      const rest = fresh - toPlatform;
+      const toBuyback = (rest * 5_000n) / 10_000n;
+      const toHolders = (rest * 3_000n) / 10_000n;
+      const creatorShare = (rest * BigInt(creatorBps)) / 10_000n;
+      const reserveShare = (rest * BigInt(10_000 - 8_000 - creatorBps)) / 10_000n;
+      const label = `fresh ${fresh} creator ${creatorBps}`;
+      assert.equal(s.platform, toPlatform, label);
+      assert.equal(s.buyback, toBuyback, label);
+      assert.equal(s.holders, toHolders, label);
+      assert.equal(s.creator, creatorShare, label);
+      assert.deepEqual(s.team, [creatorShare], label);
+      assert.equal(s.reserve, reserveShare, label);
+      assert.equal(s.reserveToBuyback, 0n, label);
+      assert.equal(s.booked, toPlatform + toBuyback + toHolders + creatorShare + reserveShare, label);
+      // version 3's own parts stay at zero
+      assert.deepEqual([s.toTrialEscrow, s.creatorRedirected], [0n, 0n], label);
+      assert.ok(s.dust < 8n, `dust must stay tiny: ${label}`);
+      assert.equal(s.booked + s.dust, fresh, label);
+    }
+  }
+});
+
+test("F5: splitFees routes the creator share by the hold's state (Rust: trial_routing_and_conservation)", () => {
+  const fresh = 1_000_000n;
+  const toPlatform = (fresh * 100n) / 10_000n;
+  const rest = fresh - toPlatform;
+  const creatorShare = (rest * 2_000n) / 10_000n;
+  const toBuyback = (rest * 5_000n) / 10_000n;
+  const r = v2Rules(2_000);
+
+  // running: the whole creator share is held, nothing is credited to the team
+  const running = splitFees(fresh, { ...r, trialState: TRIAL_STATE.running });
+  assert.equal(running.toTrialEscrow, creatorShare);
+  assert.equal(running.creator, 0n);
+  assert.deepEqual(running.team, [0n]);
+  assert.equal(running.buyback, toBuyback);
+  assert.equal(running.creatorRedirected, 0n);
+  assert.equal(running.booked + running.dust, fresh);
+
+  // walked away or lapsed: the whole creator share goes to buy and burn
+  for (const state of [TRIAL_STATE.walked, TRIAL_STATE.lapsed]) {
+    const gone = splitFees(fresh, { ...r, trialState: state });
+    assert.equal(gone.creator, 0n, `state ${state}`);
+    assert.equal(gone.toTrialEscrow, 0n, `state ${state}`);
+    assert.equal(gone.creatorRedirected, creatorShare, `state ${state}`);
+    assert.equal(gone.buyback + gone.creatorRedirected, toBuyback + creatorShare, `state ${state}`);
+    assert.equal(gone.booked + gone.dust, fresh, `state ${state}`);
+  }
+
+  // collected: back to the ordinary per-member route
+  const collected = splitFees(fresh, { ...r, trialState: TRIAL_STATE.collected });
+  assert.deepEqual(collected.team, [creatorShare]);
+  assert.equal(collected.toTrialEscrow, 0n);
+  assert.equal(collected.creatorRedirected, 0n);
+  // state off reads the same as a version 2 vault
+  assert.deepEqual(splitFees(fresh, { ...r, trialState: TRIAL_STATE.off }), splitFees(fresh, r));
+});
+
+test("F7: a slot whose claim link expired books to buy and burn, and only that slot (Rust: held_expired_routing)", () => {
+  const fresh = 1_000_000n;
+  const rest = fresh - (fresh * 100n) / 10_000n;
+  const creatorShare = (rest * 2_000n) / 10_000n;
+  const two = { ...v2Rules(2_000), teamBps: [6_000, 4_000] };
+  const slot0 = (creatorShare * 6_000n) / 10_000n;
+  const slot1 = (creatorShare * 4_000n) / 10_000n;
+
+  const s = splitFees(fresh, { ...two, heldExpired: 1 << 1 });
+  assert.deepEqual(s.team, [slot0, 0n]);
+  assert.equal(s.creator, slot0);
+  assert.equal(s.creatorRedirected, slot1);
+  assert.equal(s.booked + s.dust, fresh);
+  // a bit set for a slot the team does not have changes nothing
+  assert.deepEqual(splitFees(fresh, { ...v2Rules(2_000), heldExpired: 1 << 7 }).team, [creatorShare]);
+  // a forfeited hold wins over the per-slot route: nothing is credited at all
+  const both = splitFees(fresh, { ...two, heldExpired: 0b11, trialState: TRIAL_STATE.lapsed });
+  assert.equal(both.creatorRedirected, creatorShare);
+  assert.deepEqual(both.team, [0n, 0n]);
+});
+
+test("F5: effectiveShares shows the creator share where it actually goes", () => {
+  const r = { platformFeeBps: 100, split: { buybackBps: 5_000, holdersBps: 3_000, creatorBps: 2_000, reserveBps: 0 } };
+  const off = effectiveShares(r);
+  assert.deepEqual([off.creatorBps, off.heldBps, off.buybackBps], [1_980, 0, 4_950]);
+  const running = effectiveShares({ ...r, trialState: TRIAL_STATE.running });
+  assert.deepEqual([running.creatorBps, running.heldBps, running.buybackBps], [0, 1_980, 4_950]);
+  for (const state of [TRIAL_STATE.walked, TRIAL_STATE.lapsed]) {
+    const gone = effectiveShares({ ...r, trialState: state });
+    assert.deepEqual([gone.creatorBps, gone.heldBps, gone.buybackBps], [0, 0, 6_930], `state ${state}`);
+  }
+  // every reading still adds up to the whole fee
+  for (const s of [off, running, effectiveShares({ ...r, trialState: TRIAL_STATE.walked })]) {
+    assert.equal(s.platformBps + s.buybackBps + s.holdersBps + s.creatorBps + s.heldBps + s.reserveBps, 10_000);
+  }
+});
+
+test("F1: rewardsStallFloor per quote (Rust: stall_floor_for_each_quote)", () => {
+  assert.equal(rewardsStallFloor({ quote: { kind: QUOTE_SOL }, seed: 0n }), REWARDS_STALL_FLOOR_LAMPORTS);
+  assert.equal(rewardsStallFloor({ quote: { kind: QUOTE_SOL }, seed: 999n }), REWARDS_STALL_FLOOR_LAMPORTS);
+  const usdc = (seed: bigint) => rewardsStallFloor({ quote: { kind: QUOTE_USDC }, seed });
+  assert.equal(usdc(600_000n), 1_000n);
+  assert.equal(usdc(600n), 1n);
+  assert.equal(usdc(599n), 1n);
+  assert.equal(usdc(0n), 1n);
+});
+
+test("F1: rewardsStallAt is the clock the program keeps, and nothing else", () => {
+  const base = { quote: { kind: QUOTE_SOL }, seed: 0n, rewardsStallSecs: MIN_REWARDS_STALL_SECS, rewardsDueSince: 1_000n, rewardsAmount: REWARDS_STALL_FLOOR_LAMPORTS };
+  assert.equal(rewardsStallAt(base), 1_000n + BigInt(MIN_REWARDS_STALL_SECS));
+  assert.equal(rewardsStallAt({ ...base, rewardsStallSecs: 0 }), null, "rule off: nobody can");
+  assert.equal(rewardsStallAt({ ...base, rewardsDueSince: 0n }), null, "not due: no clock");
+  assert.equal(rewardsStallAt({ ...base, rewardsAmount: REWARDS_STALL_FLOOR_LAMPORTS - 1n }), null, "under the floor: no clock");
+  // the clock is `rewardsDueSince` alone: more income does not move it
+  assert.equal(rewardsStallAt({ ...base, rewardsAmount: REWARDS_STALL_FLOOR_LAMPORTS * 10n }), 1_000n + BigInt(MIN_REWARDS_STALL_SECS));
+});
+
+test("F1: only a tenth of the bucket resets the clock (Rust: only_a_tenth_of_the_bucket_resets_the_clock)", () => {
+  assert.equal(stallResetByRound(1_000n, 100n), true);
+  assert.equal(stallResetByRound(1_000n, 101n), true);
+  assert.equal(stallResetByRound(1_000n, 99n), false);
+  assert.equal(stallResetByRound(1_000n, 1n), false);
+  assert.equal(stallResetByRound(1_000n, 0n), false);
+  // the division rounds down, so a round at the boundary counts
+  assert.equal(stallResetByRound(109n, 10n), true);
+  assert.equal(stallResetByRound(110n, 10n), false);
+  // an empty bucket: any round counts, nothing is being held back
+  assert.equal(stallResetByRound(0n, 0n), true);
+});
+
+test("F1: devStallAt runs from the latest of the firing, the last round and the notice anchor", () => {
+  const v = { rewardsStallSecs: 100, lastDevEpochPostedAt: 0n, stallAnchorTs: 0n };
+  const t = { firedAt: 1_000n, pendingTokens: 5n };
+  assert.equal(devStallAt(v, t), 1_100n);
+  assert.equal(devStallAt({ ...v, lastDevEpochPostedAt: 2_000n }, t), 2_100n, "a round posted later restarts the notice");
+  assert.equal(devStallAt({ ...v, stallAnchorTs: 3_000n }, t), 3_100n, "so does a cancelled round or a changed period");
+  assert.equal(devStallAt({ ...v, lastDevEpochPostedAt: 500n, stallAnchorTs: 400n }, t), 1_100n, "earlier dates never shorten it");
+  assert.equal(devStallAt({ ...v, rewardsStallSecs: 0 }, t), null, "rule off");
+  assert.equal(devStallAt(v, { ...t, firedAt: 0n }), null, "not fired");
+  assert.equal(devStallAt(v, { ...t, pendingTokens: 0n }), null, "nothing left in the tranche");
+});
+
+test("F6: devClockStart and devVested in both modes (Rust: dev_vested_in_both_modes)", () => {
+  const base = { devLockedTokens: 1_000n, devHolderAllocTokens: 0n, devCliffSecs: 100n, devVestingSecs: 400n, devLockStartTs: 1_000n, devReleasedTokens: 0n, devBuyDone: false };
+  // nothing locked yet: no clock in either mode
+  assert.equal(devClockStart(base), null);
+  assert.equal(devVested(base, 9_999_999n), 0n);
+
+  // mode 0: the clock is the dev buy
+  const mode0 = { ...base, devBuyDone: true };
+  assert.equal(devClockStart(mode0), 1_000n);
+  assert.equal(devVested(mode0, 1_099n), 0n);
+  assert.equal(devVested(mode0, 1_100n), 0n);
+  assert.equal(devVested(mode0, 1_200n), 250n);
+  assert.equal(devVested(mode0, 1_500n), 1_000n);
+  assert.equal(devVested(mode0, 9_999n), 1_000n);
+
+  // mode 1: nothing at all until the latch, however long we wait
+  const mode1 = { ...mode0, devVestStart: DEV_VEST_START.graduation };
+  assert.equal(devClockStart(mode1), null);
+  assert.equal(devVested(mode1, 9_999_999n), 0n);
+  const latched = { ...mode1, graduated: true, graduatedAt: 5_000n };
+  assert.equal(devClockStart(latched), 5_000n);
+  assert.equal(devVested(latched, 5_099n), 0n);
+  assert.equal(devVested(latched, 5_200n), 250n);
+  assert.equal(devVested(latched, 5_500n), 1_000n);
+  // a latch earlier than the dev buy never moves the clock backwards
+  assert.equal(devClockStart({ ...latched, graduatedAt: 10n }), 1_000n);
+  // the holder allocation never vests to the creator, in either mode
+  assert.equal(devVested({ ...mode0, devHolderAllocTokens: 400n }, 9_999n), 600n);
+  // zero cliff and zero vesting release everything at once in mode 0 (Rust: dev_vested_with_no_schedule)
+  const flat = { ...base, devBuyDone: true, devLockedTokens: 7n, devCliffSecs: 0n, devVestingSecs: 0n, devLockStartTs: 50n };
+  assert.equal(devVested(flat, 50n), 7n);
+  assert.equal(devVested(flat, 49n), 0n);
+  assert.equal(devReleasable({ ...mode0, devReleasedTokens: 100n }, 1_200n), 150n);
+});
+
+test("F6: devLockStatus names the phase the site and the keeper both show", () => {
+  const base = { devLockedTokens: 1_000n, devHolderAllocTokens: 0n, devCliffSecs: 100n, devVestingSecs: 400n, devLockStartTs: 1_000n, devReleasedTokens: 0n, devBuyDone: true };
+  assert.equal(devLockStatus({ ...base, devBuyDone: false }, 9_999n).phase, "none");
+  assert.equal(devLockStatus({ ...base, devLockedTokens: 400n, devHolderAllocTokens: 400n }, 9_999n).phase, "none", "nothing vests to the creator");
+  const waiting = devLockStatus({ ...base, devVestStart: DEV_VEST_START.graduation }, 9_999_999n);
+  assert.deepEqual([waiting.phase, waiting.clockStart, waiting.cliffEnd, waiting.vested], ["waiting-graduation", null, null, 0n]);
+  const cliff = devLockStatus(base, 1_050n);
+  assert.deepEqual([cliff.phase, cliff.clockStart, cliff.cliffEnd, cliff.vestEnd, cliff.vested], ["cliff", 1_000n, 1_100n, 1_500n, 0n]);
+  assert.equal(devLockStatus(base, 1_200n).phase, "unlocking");
+  assert.deepEqual([devLockStatus(base, 1_200n).vested, devLockStatus(base, 1_200n).releasable], [250n, 250n]);
+  assert.equal(devLockStatus(base, 1_500n).phase, "done");
+  assert.equal(devLockStatus({ ...base, devReleasedTokens: 1_000n }, 1_500n).releasable, 0n);
+  assert.equal(devLockStatus(base, 1_200n).creatorPortion, 1_000n);
+});
+
+test("F6: validateDevLock keeps mode 1 from meaning nothing", () => {
+  assert.deepEqual(validateDevLock(0, 0), [], "mode 0 with no schedule is version 2's behaviour");
+  assert.deepEqual(validateDevLock(MIN_GRAD_VEST_SECS, 0, { vestStart: DEV_VEST_START.graduation, hasDevBuy: true }), []);
+  assert.deepEqual(validateDevLock(0, MIN_GRAD_VEST_SECS, { vestStart: DEV_VEST_START.graduation, hasDevBuy: true }), []);
+  const floor = validateDevLock(0, 0, { vestStart: DEV_VEST_START.graduation, hasDevBuy: true });
+  assert.match(floor[0]!, /cliff plus vesting must be at least/);
+  assert.match(validateDevLock(MIN_GRAD_VEST_SECS - 1, 0, { vestStart: DEV_VEST_START.graduation, hasDevBuy: true })[0]!, /at least/);
+  assert.match(validateDevLock(0, 0, { vestStart: DEV_VEST_START.graduation, hasDevBuy: false }).join(" "), /needs a dev buy/);
+  assert.match(validateDevLock(0, 0, { vestStart: 2 })[0]!, /dev buy \(0\) or at graduation \(1\)/);
+  assert.match(validateDevLock(-1, 0)[0]!, /whole seconds/);
+  // the floor is the figure the site prints: 7 days
+  assert.equal(MIN_GRAD_VEST_SECS / 86_400, 7);
+});
+
+test("F5: validateTrial mirrors init_vault's three refusals", () => {
+  const splits = [
+    { buybackBps: 5_000, holdersBps: 3_000, creatorBps: 2_000, reserveBps: 0 },
+    { buybackBps: 5_000, holdersBps: 3_000, creatorBps: 2_000, reserveBps: 0 },
+  ] as const;
+  assert.deepEqual(validateTrial({ seconds: 0, quoteKind: QUOTE_SOL, splits }), [], "off is always fine");
+  assert.deepEqual(validateTrial({ seconds: MIN_TRIAL_SECS, quoteKind: QUOTE_SOL, splits }), []);
+  assert.deepEqual(validateTrial({ seconds: MAX_TRIAL_SECS, quoteKind: QUOTE_USDC, splits }), []);
+  assert.match(validateTrial({ seconds: MIN_TRIAL_SECS - 1, quoteKind: QUOTE_SOL, splits })[0]!, /must be 0 \(off\) or/);
+  assert.match(validateTrial({ seconds: MAX_TRIAL_SECS + 1, quoteKind: QUOTE_SOL, splits })[0]!, /must be 0 \(off\) or/);
+  const noCreator = [
+    { buybackBps: 7_000, holdersBps: 3_000, creatorBps: 0, reserveBps: 0 },
+    { buybackBps: 7_000, holdersBps: 3_000, creatorBps: 0, reserveBps: 0 },
+  ] as const;
+  assert.match(validateTrial({ seconds: MIN_TRIAL_SECS, quoteKind: QUOTE_SOL, splits: noCreator })[0]!, /nothing to hold/);
+  // one split with a creator share is enough, as on chain
+  assert.deepEqual(validateTrial({ seconds: MIN_TRIAL_SECS, quoteKind: QUOTE_SOL, splits: [noCreator[0], splits[1]] }), []);
+  assert.match(validateTrial({ seconds: MIN_TRIAL_SECS, quoteKind: QUOTE_CONTROL, splits })[0]!, /SOL or USDC coin/);
+  assert.match(validateTrial({ seconds: MIN_TRIAL_SECS, quoteKind: QUOTE_PUMP_COIN, splits })[0]!, /SOL or USDC coin/);
+  assert.match(validateTrial({ seconds: MIN_TRIAL_SECS, quoteKind: QUOTE_SOL, splits, devHasShares: true })[0]!, /release dev tokens/);
+  // the limits are the figures the site prints: 3 to 90 days, then 14 days to collect
+  assert.deepEqual([MIN_TRIAL_SECS / 86_400, MAX_TRIAL_SECS / 86_400, TRIAL_COMMIT_WINDOW_SECS / 86_400], [3, 90, 14]);
+});
+
+test("F5: trialStatus walks the whole life of a hold", () => {
+  const off = { trialSecs: 0, trialState: TRIAL_STATE.off, trialEndTs: 0n, trialEscrowAmount: 0n };
+  assert.deepEqual(trialStatus(off, 1n), { phase: "off", endTs: null, commitByTs: null, held: 0n, destination: "buyback" });
+  // a vault made with a hold but never bound: the clock has not started
+  const made = { ...off, trialSecs: MIN_TRIAL_SECS };
+  assert.equal(trialStatus(made, 1n).phase, "not-started");
+  assert.equal(trialStatus(made, 1n).endTs, null);
+
+  const running = { trialSecs: MIN_TRIAL_SECS, trialState: TRIAL_STATE.running, trialEndTs: 1_000n, trialEscrowAmount: 500n };
+  const commitBy = 1_000n + BigInt(TRIAL_COMMIT_WINDOW_SECS);
+  assert.deepEqual(trialStatus(running, 999n), { phase: "running", endTs: 1_000n, commitByTs: commitBy, held: 500n, destination: "buyback" });
+  assert.equal(trialStatus(running, 1_000n).phase, "commit-window", "the hold is over, the creator may collect");
+  assert.equal(trialStatus(running, commitBy - 1n).phase, "commit-window");
+  assert.equal(trialStatus(running, commitBy).phase, "lapsed-unsettled", "the window closed and no transaction has settled it yet");
+  assert.equal(trialStatus({ ...running, trialState: TRIAL_STATE.collected }, commitBy).phase, "committed");
+  assert.equal(trialStatus({ ...running, trialState: TRIAL_STATE.walked }, 1n).phase, "walked");
+  assert.equal(trialStatus({ ...running, trialState: TRIAL_STATE.lapsed }, 1n).phase, "lapsed");
+  // v3 has one destination, whatever the state
+  for (const state of Object.values(TRIAL_STATE)) assert.equal(trialStatus({ ...running, trialState: state }, 1n).destination, "buyback");
+});
+
+test("F3: validateEarlyRule takes 0 or a window inside the program's limit", () => {
+  assert.deepEqual(validateEarlyRule({ windowSlots: 0 }), []);
+  assert.deepEqual(validateEarlyRule({ windowSlots: 1 }), []);
+  assert.deepEqual(validateEarlyRule({ windowSlots: MAX_SNIPER_WINDOW_SLOTS }), []);
+  assert.match(validateEarlyRule({ windowSlots: MAX_SNIPER_WINDOW_SLOTS + 1 })[0]!, /0 \(no rule\) or 1 to 150 slots/);
+  assert.match(validateEarlyRule({ windowSlots: -1 })[0]!, /0 \(no rule\)/);
+  assert.match(validateEarlyRule({ windowSlots: 1.5 })[0]!, /0 \(no rule\)/);
+});
+
+test("F1: validateRules covers the stall rule, and off stays the default", () => {
+  const splits = [
+    { buybackBps: 5_000, holdersBps: 3_000, creatorBps: 2_000, reserveBps: 0 },
+    { buybackBps: 5_000, holdersBps: 3_000, creatorBps: 2_000, reserveBps: 0 },
+  ] as const;
+  const base = { splits, quoteKind: QUOTE_SOL, buybackMaxSpend: 250_000_000n, buybackMinIntervalSecs: 60, buybackMaxSlippageBps: 300 };
+  assert.deepEqual(validateRules(base), [], "no stall field at all is the rule off");
+  assert.deepEqual(validateRules({ ...base, rewardsStallSecs: 0 }), []);
+  assert.deepEqual(validateRules({ ...base, rewardsStallSecs: MIN_REWARDS_STALL_SECS }), []);
+  assert.deepEqual(validateRules({ ...base, rewardsStallSecs: MAX_REWARDS_STALL_SECS }), []);
+  assert.match(validateRules({ ...base, rewardsStallSecs: MIN_REWARDS_STALL_SECS - 1 })[0]!, /0 \(off\) or/);
+  assert.match(validateRules({ ...base, rewardsStallSecs: MAX_REWARDS_STALL_SECS + 1 })[0]!, /0 \(off\) or/);
+  assert.deepEqual(validateRewardsStall(0), []);
+  assert.match(validateRewardsStall(1.5)[0]!, /0 \(off\) or/);
+  // the limits are the figures the site prints: 14 to 365 days
+  assert.deepEqual([MIN_REWARDS_STALL_SECS / 86_400, MAX_REWARDS_STALL_SECS / 86_400], [14, 365]);
+});
+
+test("F7: validateTeam accepts a held row and still catches everything else", () => {
+  const w = (n: number) => `${n}`.padStart(32, "1");
+  assert.deepEqual(validateTeam([{ wallet: w(2), bps: 6_000 }, { held: true, bps: 4_000 }]), []);
+  assert.deepEqual(validateTeam([{ held: true, bps: 10_000 }]), [], "a whole team of one held slot is allowed on chain");
+  assert.match(validateTeam([{ bps: 10_000 }])[0]!, /neither a wallet nor a claim link/);
+  assert.match(validateTeam([{ wallet: w(2), bps: 5_000 }, { wallet: w(2), bps: 5_000 }])[0]!, /appears twice/);
+  // two held rows are two different addresses, so they are never "the same wallet twice"
+  assert.deepEqual(validateTeam([{ held: true, bps: 5_000 }, { held: true, bps: 5_000 }]), []);
+  assert.match(validateTeam([{ wallet: "11111111111111111111111111111111", bps: 10_000 }])[0]!, /zero address/);
+  assert.match(validateTeam([{ held: true, bps: 9_999 }])[0]!, /sum to 10000/);
 });

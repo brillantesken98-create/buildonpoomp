@@ -1,6 +1,7 @@
 // The launch panel's copy deck. At rest the panel shows a title, one sentence, one question and its buttons;
 // everything else opens from a tap. Voice: lowercase, a bit dumb, jokes misspelled. Labels, hints, errors, figures
 // and facts are exact and spelled right (they come from lib/launch.ts wherever that file already says them).
+import { DEV_BUY } from "@/lib/copy/p0";
 
 export const TITLE = "launch a coin";
 export const LEDE_ON = (cluster: string) => `one smol question at a time. the coin is a normal pump.fun coin; the rules are the part you add. this is ${cluster}.`;
@@ -31,6 +32,8 @@ export const HELP = {
   lockOn: "On: the split is written into the vault and can never be changed. Not by you, not by us, not by anyone who asks nicely.",
   lockOff: "Off: you can change the split later, and your coin page says so to every holder. With the lock off, the vault also makes smaller buybacks, most of all after graduation. Locking lifts this.",
   devBuy: (unit: string) => `The launch transaction buys the coin with your ${unit} and puts what it bought into a lock, so nobody has to take your word that you will not dump it.`,
+  /** P0.3: the dev buy's upper bound. The sentence lives in lib/copy/p0.ts, where the copy test reads it. */
+  devBuyCap: DEV_BUY.help,
   devBuyTo: "When the lock opens, the tokens go to the creator payout wallet. That is the wallet paying for them only if you left that field alone.",
   devBuyToPart: "That is the creator's part only. What your dev-lock milestones release never unlocks by date: it is released at milestones, to eligible holders.",
   supply: "Supply is 1,000,000,000 and decimals are 6. pump.fun fixes both for every coin, so there is no box for them here.",
@@ -46,7 +49,8 @@ export const FIRST_BLOCK = {
   lineOff: "A buy from your own wallet in the coin's first block pays pump.fun's first-block fee.",
   title: "pump.fun's first-block fee",
   who: "pump.fun's program charges an extra fee on anyone who buys or sells a coin in the block it is created in, except one account fixed at creation.",
-  here: "Here that account is the coin's own vault, so a locked dev buy does not pay it. A buy from your own wallet in that block does. After that block nobody pays it.",
+  // P0: said plainly, because it is the part people get wrong. Only the vault's own locked dev buy is exempt.
+  here: "Here that account is the coin's own vault, so only the vault's locked dev buy does not pay it. A buy from your own wallet in the slot the coin is created in pays it like any other trade, and so does a sell. After that slot nobody pays it.",
   rate: "pump.fun sets the rate.",
   /** Only printed on a build that is connected to a chain: otherwise nothing is read, and the page says that instead. */
   live: (cluster: string) => `This site reads it from pump.fun's program on ${cluster}.`,

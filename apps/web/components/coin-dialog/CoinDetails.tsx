@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { CONFIG } from "@/lib/config";
+import { WAITING } from "@/lib/copy/p0";
 import { TOKEN_DECIMALS, TOTAL_SUPPLY, pct, totals, twoSplits, type Coin, type VaultEvent } from "@/lib/platform-shared";
 import { Button } from "@/components/ui/Button";
+import { HelpDot } from "@/components/ui/HelpDot";
 import { SplitBar } from "@/components/ui/SplitBar";
 import { Tag } from "@/components/ui/Tag";
 import { ExternalIcon, LockIcon } from "@/components/ui/icons";
@@ -212,6 +214,15 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
         <div>
           <dt>{team ? "To the team" : "To creator"}{coin.isExample ? <span className={s.exTag}> example</span> : null}</dt>
           <dd><span className="nums">{solAmount(sums.toCreatorLamports)}</span> <span className={s.unit}>{unit}</span><span className={s.sub}>{team ? `creator payout, shared by ${coin.teamSize} wallets` : "creator payout"}</span></dd>
+        </div>
+      </dl>
+      {/* P0: what pump.fun is still holding for this coin, which the vault has not collected yet. 0 is a reading and
+          not nothing, so the row shows either way. It sits in a row of its own rather than in the grid of five
+          figures above, because it is not one of the vault's own lifetime counters. */}
+      <dl className={s.kv}>
+        <div className={s.kvRow} data-waiting="">
+          <dt>{WAITING.row}<HelpDot label={WAITING.helpLabel}>{WAITING.help}</HelpDot>{coin.isExample ? <span className={s.exTag}> example</span> : null}</dt>
+          <dd><span className="nums">{solAmount(coin.pendingCreatorFee ?? 0)}</span> <span className={s.unit}>{unit}</span><span className={s.sub}>{WAITING.sub}</span></dd>
         </div>
       </dl>
       {hasBurnChart(events) ? <BurnChart coin={coin} events={events} /> : <p className={s.faint}>A chart of the burns appears here after the second burn.</p>}

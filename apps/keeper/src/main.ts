@@ -28,9 +28,23 @@ async function main(): Promise<void> {
     // the loop stamps lastLoopAt at least once a second while idle; a long task (a big snapshot) may hold it for a while
     const staleMs = Date.now() - keeper.lastLoopAt;
     const ok = !keeper.isStopping && staleMs < Math.max(10 * 60_000, 3 * longest);
+    // P0.12b: the pump.fun watch is a note, never a reason to answer 503
+    const u = keeper.upstreamStatus;
     return {
       ok,
-      body: { status: keeper.isStopping ? "stopping" : ok ? "ok" : "stalled", dryRun: cfg.dryRun, startedAt, keeper: cfg.keeper.publicKey.toBase58(), programId: cfg.programId.toBase58(), coins: keeper.coinCount, msSinceLoop: staleMs, tasks: keeper.status },
+      body: {
+        status: keeper.isStopping ? "stopping" : ok ? "ok" : "stalled",
+        dryRun: cfg.dryRun,
+        startedAt,
+        keeper: cfg.keeper.publicKey.toBase58(),
+        programId: cfg.programId.toBase58(),
+        coins: keeper.coinCount,
+        msSinceLoop: staleMs,
+        upstreamChanged: u?.changed ?? null,
+        upstreamConfigChanged: u?.configChanged ?? null,
+        upstream: u,
+        tasks: keeper.status,
+      },
     };
   }, keeper.files);
   const addr = server.address();

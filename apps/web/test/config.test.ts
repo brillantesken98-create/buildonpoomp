@@ -7,7 +7,7 @@ const local = { NEXT_PUBLIC_CLUSTER: "localnet", NEXT_PUBLIC_RPC_URL: "http://12
 
 test("nothing set: the preview site, nothing switched on, no complaint", () => {
   const c = resolveConfig({});
-  assert.deepEqual([c.cluster, c.chain, c.launch, c.reason], [null, false, false, null]);
+  assert.deepEqual([c.cluster, c.chain, c.launch, c.crank, c.reason], [null, false, false, false, null]);
   assert.equal(c.siteUrl, "https://buildonpoomp.fun");
 });
 
@@ -21,6 +21,20 @@ test("launch stays off unless NEXT_PUBLIC_LAUNCH_ENABLED is exactly true", () =>
     const c = resolveConfig({ ...local, NEXT_PUBLIC_LAUNCH_ENABLED: v });
     assert.deepEqual([c.chain, c.launch], [true, false], String(v));
   }
+});
+
+// The public cranks of version 3 are a new feature, so they are off until the exact word says otherwise, and they
+// need a cluster: there is nothing for a wallet to sign on a build with no chain.
+test("the crank buttons stay off unless NEXT_PUBLIC_CRANK_ENABLED is exactly true, and need a cluster", () => {
+  for (const v of [undefined, "", "1", "TRUE", "yes", "false", "True"]) {
+    assert.equal(resolveConfig({ ...local, NEXT_PUBLIC_CRANK_ENABLED: v }).crank, false, String(v));
+  }
+  assert.equal(resolveConfig({ ...local, NEXT_PUBLIC_CRANK_ENABLED: "true" }).crank, true);
+  // Without a cluster, and on a configuration that is refused, nothing is switched on whatever the flag says.
+  assert.equal(resolveConfig({ NEXT_PUBLIC_CRANK_ENABLED: "true" }).crank, false);
+  assert.equal(resolveConfig({ ...local, NEXT_PUBLIC_CLUSTER: "mainnet-beta", NEXT_PUBLIC_RPC_URL: "https://api.mainnet-beta.solana.com", NEXT_PUBLIC_CRANK_ENABLED: "true" }).crank, false);
+  // The crank flag is its own switch: it does not turn launching on, and launching does not turn it on.
+  assert.deepEqual([resolveConfig({ ...local, NEXT_PUBLIC_CRANK_ENABLED: "true", NEXT_PUBLIC_LAUNCH_ENABLED: "false" }).launch, resolveConfig({ ...local }).crank], [false, false]);
 });
 
 test("mainnet-beta is refused without the approval phrase, whatever else is set", () => {
