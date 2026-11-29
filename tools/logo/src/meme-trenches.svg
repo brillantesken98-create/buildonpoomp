@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick, in a pink beanie, stands alone in a snowy trench beside a sign that says stil open. Caption: the trenches right now. He says: evrybody left the trenches. am brick. bricks dont leave.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (idle pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -5px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#d6f6e2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="176" font-size="128">THE TRENCHES</text>
+    <text x="600" y="304" font-size="128">RIGHT NOW</text>
+  </g>
+  <g fill="#fcfffc" stroke="#0c3630" stroke-width="5"><circle cx="90" cy="420" r="8"/><circle cx="210" cy="520" r="8"/><circle cx="330" cy="440" r="8"/><circle cx="160" cy="330" r="8"/><circle cx="1010" cy="430" r="8"/><circle cx="1120" cy="540" r="8"/><circle cx="900" cy="500" r="8"/><circle cx="1080" cy="350" r="8"/><circle cx="480" cy="470" r="8"/><circle cx="760" cy="440" r="8"/><circle cx="60" cy="600" r="8"/><circle cx="1150" cy="660" r="8"/><circle cx="420" cy="560" r="8"/><circle cx="840" cy="600" r="8"/></g>
+
+  <!-- snow, and the trench cut into it -->
+  <rect x="0" y="760" width="1200" height="440" fill="#fcfffc"/>
+  <rect x="250" y="760" width="700" height="110" fill="#1f3329"/>
+
+  <!-- a sign nobody is reading -->
+  <g stroke="#0c3630" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M128 700V790" fill="none" stroke-width="12"/>
+    <rect x="44" y="612" width="168" height="84" rx="10" fill="#ffe7a3" transform="rotate(-5 128 654)"/>
+  </g>
+  <text x="128" y="668" class="h" font-size="34" fill="#1f3329" text-anchor="middle" transform="rotate(-5 128 654)">stil open</text>
+
+  <!-- a graduation cap somebody dropped -->
+  <g transform="translate(1066 742) rotate(14)" stroke="#0c3630" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-34 4V30C-14 42 14 42 34 30V4Z" fill="#2c4638"/>
+    <path d="M0-30 66 0 0 30-66 0Z" fill="#1f3329"/>
+    <path d="M40 2 52 40" fill="none" stroke="#ffe7a3" stroke-width="7"/>
+  </g>
+
+  <!-- poomp, who lives here -->
+  <g transform="translate(600 752) rotate(3) scale(1.5)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <!-- beanie -->
+    <path d="M-84-84C-84-128-56-152-22-152 12-152 40-128 40-84Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="9"/>
+    <rect x="-94" y="-102" width="144" height="30" rx="15" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-22" cy="-160" r="17" fill="#fcfcfc" stroke="#0c3630" stroke-width="8"/>
+    <!-- face -->
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/>
+    <circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+  </g>
+
+  <!-- the near bank of the trench, in front of him -->
+  <rect x="0" y="858" width="1200" height="342" fill="#fcfffc"/>
+  <path d="M0 760H250V858H950V760H1200" fill="none" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g fill="none" stroke="#bad2d2" stroke-width="8" stroke-linecap="round">
+    <path d="M70 900C100 892 130 892 160 900"/><path d="M1010 930C1040 922 1070 922 1100 930"/><path d="M200 1130C230 1122 250 1122 280 1130"/><path d="M930 1120C960 1112 980 1112 1010 1120"/>
+  </g>
+
+  <g class="h" text-anchor="middle">
+    <text x="600" y="968" font-size="50" fill="#17694a">evrybody left the trenches.</text>
+    <text x="600" y="1036" font-size="50" fill="#17694a">am brick. bricks dont leave.</text>
+    <text x="600" y="1160" font-size="30" fill="#3a5547">buildonpoomp.fun</text>
+  </g>
+</svg>
