@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="POV meme. Poomp the brick sits wide awake in a dark room, lit from below by a phone, while the sun rises in the window behind him. Caption: POV: u said just 5 more minits. He says: is tomoro.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops pose, pupils enlarged for the joke) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="900" cy="1010" r="640">
+      <stop offset="0" stop-color="#c9f5e0" stop-opacity=".7"/>
+      <stop offset=".45" stop-color="#4ed290" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#4ed290" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd3b8"/>
+      <stop offset="1" stop-color="#ffd3b8"/>
+    </linearGradient>
+    <linearGradient id="dark" gradientUnits="userSpaceOnUse" x1="0" y1="-90" x2="0" y2="60">
+      <stop offset="0" stop-color="#1f3329" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#1f3329" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="win"><rect x="640" y="350" width="480" height="380"/></clipPath>
+    <clipPath id="body"><path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z"/></clipPath>
+  </defs>
+  <rect width="1200" height="1200" fill="#1f3329"/>
+  <g class="d" fill="#ffe7a3" text-anchor="middle">
+    <text x="600" y="150" font-size="122">POV: U SAID JUST</text>
+    <text x="600" y="282" font-size="122">5 MORE MINITS</text>
+  </g>
+  <!-- desk and the glow of the phone -->
+  <rect y="1010" width="1200" height="190" fill="#2c4638"/>
+  <path d="M0 1010H1200" stroke="#0c3630" stroke-width="10"/>
+  <rect width="1200" height="1200" fill="url(#glow)"/>
+  <!-- the window: the sun is already up -->
+  <rect x="640" y="350" width="480" height="380" fill="url(#sky)"/>
+  <g clip-path="url(#win)" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="1000" cy="640" r="200" fill="#ffe7a3"/>
+    <circle cx="1000" cy="640" r="104" fill="#fcfffc" stroke="#0c3630" stroke-width="10"/>
+    <path d="M620 740V650C760 610 900 640 1140 620V740Z" fill="#17694a" stroke="#0c3630" stroke-width="10"/>
+    <g fill="none" stroke="#0c3630" stroke-width="9">
+      <path d="M764 420C776 406 788 406 796 420 804 406 816 406 828 420"/>
+      <path d="M800 492C810 480 820 480 826 492 832 480 842 480 852 492"/>
+      <path d="M916 410C928 396 940 396 948 410 956 396 968 396 980 410"/>
+    </g>
+  </g>
+  <g fill="none" stroke="#0c3630" stroke-linejoin="round">
+    <path d="M880 350V730M640 540H1120" stroke-width="12"/>
+    <rect x="640" y="350" width="480" height="380" stroke-width="16"/>
+  </g>
+  <rect x="616" y="730" width="528" height="26" rx="8" fill="#2c4638" stroke="#0c3630" stroke-width="10"/>
+  <g transform="translate(452 762) rotate(-4) scale(2.72)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <rect x="-150" y="-95" width="300" height="190" fill="url(#dark)" clip-path="url(#body)"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-50" cy="-10" r="21" fill="#0c3630"/><circle cx="43" cy="-19" r="14.5" fill="#0c3630"/>
+    <circle cx="-42" cy="-2" r="6" fill="#c9f5e0"/><circle cx="48" cy="-13" r="4" fill="#c9f5e0"/>
+  </g>
+  <!-- the phone, seen from the back -->
+  <g transform="translate(1010 1040) rotate(9)" stroke="#0c3630" stroke-linejoin="round">
+    <rect x="-118" y="-208" width="236" height="12" fill="#c9f5e0" stroke="none" opacity=".9"/>
+    <rect x="-105" y="-200" width="210" height="420" rx="30" fill="#3a5547" stroke-width="12"/>
+    <rect x="-78" y="-172" width="62" height="62" rx="18" fill="#2c4638" stroke-width="8"/>
+    <circle cx="-47" cy="-141" r="12" fill="#1f3329" stroke-width="6"/>
+  </g>
+  <text x="70" y="1146" class="h" font-size="124" fill="#fcfffc">is tomoro.</text>
+</svg>

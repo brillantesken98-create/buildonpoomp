@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A phone chat with mom. Mom asks: are u eating, are u sleeping, what is ur job now. Poomp the brick answers: am brick. Mom replies: ok. proud of u.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy pose by his bubble, idle pose for mom's
+     avatar) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#fcfffc"/>
+
+  <!-- header bar: back arrow, mom's round avatar, her name -->
+  <rect width="1200" height="176" fill="#d6f6e2"/>
+  <path d="M0 176H1200" stroke="#0c3630" stroke-width="10"/>
+  <path d="M78 52 44 88 78 124" fill="none" stroke="#0c3630" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="190" cy="88" r="66" fill="#ffd3b8" stroke="#0c3630" stroke-width="9"/>
+  <g transform="translate(190 96) scale(0.33)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-20-104-74-140-70-72ZM-20-104 34-140 30-72Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="11"/><circle cx="-20" cy="-104" r="15" fill="#ffc7d4" stroke="#0c3630" stroke-width="11"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+  </g>
+  <text x="290" y="118" class="h" font-size="92" fill="#1f3329">mom</text>
+
+  <!-- mom's three questions -->
+  <g transform="translate(0 -10)">
+  <g fill="#bad2d2" stroke="#0c3630" stroke-width="9" stroke-linejoin="round">
+    <path d="M102 200H588Q640 200 640 252V270Q640 322 588 322H64Q50 322 50 308V252Q50 200 102 200Z"/>
+    <path d="M102 338H670Q722 338 722 390V408Q722 460 670 460H64Q50 460 50 446V390Q50 338 102 338Z"/>
+    <path d="M102 476H834Q886 476 886 528V546Q886 598 834 598H64Q50 598 50 584V528Q50 476 102 476Z"/>
+  </g>
+  <g class="h" font-size="80" fill="#1f3329">
+    <text x="92" y="288">are u eating</text>
+    <text x="92" y="426">are u sleeping</text>
+    <text x="92" y="564">what is ur job now</text>
+  </g>
+  </g>
+
+  <!-- poomp's answer and mom's verdict, nudged up as one block -->
+  <g transform="translate(0 -6)">
+  <path d="M300 626H896Q956 626 956 686V820Q956 836 940 836H300Q240 836 240 776V686Q240 626 300 626Z" fill="#4ed290" stroke="#0c3630" stroke-width="11" stroke-linejoin="round"/>
+  <text x="598" y="780" class="h" font-size="142" fill="#0c3630" text-anchor="middle">am brick</text>
+  <circle cx="1078" cy="734" r="102" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/>
+  <g transform="translate(1078 748) rotate(-5) scale(0.52)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+  <path d="M720 876 734 890 760 860" fill="none" stroke="#3a5547" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="952" y="890" class="h" font-size="42" fill="#3a5547" text-anchor="end">delivered</text>
+
+  <path d="M102 912H714Q766 912 766 964V982Q766 1034 714 1034H64Q50 1034 50 1020V964Q50 912 102 912Z" fill="#bad2d2" stroke="#0c3630" stroke-width="9" stroke-linejoin="round"/>
+  <text x="92" y="1000" class="h" font-size="80" fill="#1f3329">ok. proud of u.</text>
+  </g>
+
+  <!-- the empty message field -->
+  <rect y="1066" width="1200" height="134" fill="#d6f6e2"/>
+  <path d="M0 1066H1200" stroke="#0c3630" stroke-width="10"/>
+  <rect x="50" y="1094" width="960" height="80" rx="42" fill="#fcfffc" stroke="#0c3630" stroke-width="9"/>
+  <circle cx="1100" cy="1134" r="44" fill="#4ed290" stroke="#0c3630" stroke-width="9"/>
+  <path d="M1100 1154V1112M1080 1130 1100 1110 1120 1130" fill="none" stroke="#0c3630" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

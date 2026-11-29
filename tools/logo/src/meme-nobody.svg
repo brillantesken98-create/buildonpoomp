@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The nobody meme. Nobody: nothing. Absolutly nobody: nothing. Me at 3am: poomp the brick in a dark room lit by a laptop, a lightbulb over his head, saying: wat if i name it after my cat. The cat is not impressed.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (looking pose, pupils pointed up and widened) in the
+     colours of app/globals.css. It does not update itself: if poomp's drawing changes there, redraw him here.
+     pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#1f3329"/>
+  <!-- the screen's light on the room -->
+  <ellipse cx="520" cy="1010" rx="760" ry="500" fill="#2c4638"/>
+  <ellipse cx="470" cy="1000" rx="470" ry="330" fill="#3a5547"/>
+  <rect y="1140" width="1200" height="60" fill="#17694a"/><path d="M0 1140H1200" stroke="#0c3630" stroke-width="10"/>
+
+  <g class="h" fill="#fcfffc">
+    <text x="64" y="104" font-size="70">nobody:</text>
+    <text x="64" y="240" font-size="70">absolutly nobody:</text>
+  </g>
+  <text x="60" y="398" class="d" font-size="136" fill="#ffe7a3">ME AT 3AM:</text>
+
+  <!-- lightbulb -->
+  <g stroke="#ffe7a3" stroke-width="12" stroke-linecap="round" fill="none">
+    <path d="M250 520 226 484"/><path d="M196 596 146 590"/><path d="M400 520 424 484"/><path d="M454 596 504 590"/><path d="M325 488V452"/>
+  </g>
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M296 668H354V704C354 716 344 722 325 722 306 722 296 716 296 704Z" fill="#bad2d2" stroke-width="10"/>
+    <path d="M325 520C372 520 404 554 404 596 404 628 384 644 372 668H278C266 644 246 628 246 596 246 554 278 520 325 520Z" fill="#ffe7a3" stroke-width="11"/>
+    <path d="M300 664 290 610 325 630 360 610 350 664" fill="none" stroke-width="7"/>
+    <path d="M298 692H352" fill="none" stroke-width="7"/>
+  </g>
+
+  <!-- the cat, not impressed -->
+  <g transform="translate(990 968) scale(1.15)">
+    <path d="M70 150C120 150 150 120 140 70 136 50 150 36 160 44" fill="none" stroke="#0c3630" stroke-width="24" stroke-linecap="round"/>
+    <path d="M-78-150-66-84C-84-60-86-30-70-6-92 30-96 100-84 152H84C96 100 92 30 70-6 86-30 84-60 66-84L78-150 24-108C8-112-8-112-24-108Z" fill="#0c3630" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M-58-54H-10A24 22 0 0 1-58-54Z" fill="#ffe7a3"/>
+    <path d="M10-54H58A24 22 0 0 1 10-54Z" fill="#ffe7a3"/>
+    <rect x="-48" y="-54" width="11" height="15" fill="#0c3630"/><rect x="20" y="-54" width="11" height="15" fill="#0c3630"/>
+  </g>
+
+  <!-- poomp -->
+  <g transform="translate(470 880) rotate(-4) scale(1.85)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-54" cy="-18" r="21" fill="#0c3630"/><circle cx="41" cy="-25" r="14" fill="#0c3630"/>
+    <circle cx="-62" cy="-27" r="7" fill="#fcfcfc"/><circle cx="-46" cy="-10" r="3.5" fill="#fcfcfc"/>
+    <circle cx="36" cy="-31" r="5" fill="#fcfcfc"/><circle cx="46" cy="-20" r="2.5" fill="#fcfcfc"/>
+    <circle cx="8" cy="48" r="8" fill="#0c3630"/>
+  </g>
+
+  <!-- the screen he is lit by, seen from behind -->
+  <path d="M262 1040H618" stroke="#c9f5e0" stroke-width="30" stroke-linecap="round"/>
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-width="11">
+    <path d="M214 1146H666V1172H214Z" fill="#fcfcfc"/>
+    <path d="M262 1046H618L600 1146H280Z" fill="#bad2d2"/>
+  </g>
+  <circle cx="440" cy="1096" r="13" fill="#0c3630"/>
+
+  <!-- speech bubble -->
+  <path d="M650 478H1110C1136 478 1150 492 1150 518V654C1150 680 1136 694 1110 694H830L768 760 772 694H650C624 694 610 680 610 654V518C610 492 624 478 650 478Z" fill="#fcfffc" stroke="#0c3630" stroke-width="11" stroke-linejoin="round"/>
+  <g class="h" fill="#1f3329" text-anchor="middle" font-size="62">
+    <text x="880" y="570">wat if i name it</text>
+    <text x="880" y="650">after my cat</text>
+  </g>
+</svg>
