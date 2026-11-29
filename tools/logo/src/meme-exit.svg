@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Two panel comic. Top: poomp the brick proudly climbs a ladder out of a snowy trench past an exit sign and says: i quit the trenches. for my helth. Bottom: poomp stands at the bottom of a much deeper trench right next to the old one, under a sign that says perps, sweating, and says: o no. is deeper.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy pose, then oops pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -2px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+
+  <!-- ============ TOP PANEL ============ -->
+  <rect width="1200" height="590" fill="#d6f6e2"/>
+  <g fill="#fcfcfc" stroke="#0c3630" stroke-width="5">
+    <circle cx="70" cy="90" r="9"/><circle cx="150" cy="200" r="7"/><circle cx="400" cy="70" r="8"/><circle cx="430" cy="210" r="7"/>
+    <circle cx="800" cy="300" r="8"/><circle cx="1130" cy="300" r="9"/><circle cx="50" cy="310" r="7"/><circle cx="1060" cy="360" r="6"/><circle cx="500" cy="340" r="6"/>
+  </g>
+  <!-- trench hole and ladder -->
+  <rect x="110" y="400" width="300" height="150" fill="#b6f0d0"/>
+  <g stroke-linecap="round" fill="none">
+    <path d="M175 540 215 205M285 540 325 205M180 500H290M187 440H297M195 380H305M202 320H312M209 260H319" stroke="#0c3630" stroke-width="24"/>
+    <path d="M175 540 215 205M285 540 325 205M180 500H290M187 440H297M195 380H305M202 320H312M209 260H319" stroke="#ffe7a3" stroke-width="9"/>
+  </g>
+  <!-- ground with the trench cut out -->
+  <path d="M-10 400H110V548H410V400H1210V600H-10Z" fill="#2c4638" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g stroke="#3a5547" stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M30 470h34M50 530h26M1080 540h40M1140 460h30M1060 450h30"/>
+  </g>
+  <text x="778" y="506" class="h" font-size="46" fill="#b9d6c4" text-anchor="middle">the memecoin trenches</text>
+  <path d="M490 490H432M432 490 454 472M432 490 454 508" fill="none" stroke="#b9d6c4" stroke-width="7" stroke-linecap="round"/>
+  <!-- snow -->
+  <g fill="#fcfcfc" stroke="#0c3630" stroke-width="9" stroke-linejoin="round">
+    <path d="M-10 412V386C20 372 50 392 78 380 96 372 112 384 112 398V412Z"/>
+    <path d="M408 412V396C420 374 456 392 490 380 540 362 580 392 640 380 700 366 760 394 830 380 900 364 960 392 1030 378 1090 366 1150 388 1210 378V412Z"/>
+    <path d="M330 548C340 520 384 518 406 548Z"/>
+  </g>
+  <!-- snowman -->
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M925 322 878 296M1035 322 1082 292" fill="none" stroke-width="9"/>
+    <circle cx="980" cy="340" r="52" fill="#fcfcfc" stroke-width="9"/>
+    <circle cx="980" cy="270" r="34" fill="#fcfcfc" stroke-width="9"/>
+    <circle cx="968" cy="264" r="5" fill="#0c3630"/><circle cx="994" cy="264" r="5" fill="#0c3630"/>
+    <path d="M980 274 1010 281 980 287Z" fill="#ffd3b8" stroke-width="6"/>
+    <circle cx="980" cy="325" r="6" fill="#0c3630"/><circle cx="980" cy="352" r="6" fill="#0c3630"/>
+  </g>
+  <!-- exit sign -->
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M640 340V392" fill="none" stroke-width="14"/>
+    <rect x="556" y="272" width="168" height="72" rx="12" fill="#ffe7a3" stroke-width="9" transform="rotate(-4 640 308)"/>
+  </g>
+  <text x="640" y="327" class="d" font-size="50" fill="#1f3329" text-anchor="middle" transform="rotate(-4 640 308)">EXIT</text>
+  <!-- speech bubble -->
+  <path d="M510 32H1120C1144 32 1160 48 1160 72V172C1160 196 1144 212 1120 212H560L428 276 478 204C470 196 470 186 470 172V72C470 48 486 32 510 32Z" fill="#fcfffc" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g class="h" fill="#1f3329" text-anchor="middle" font-size="58">
+    <text x="815" y="104">i quit the trenches.</text>
+    <text x="815" y="176">for my helth.</text>
+  </g>
+  <!-- proud motion ticks -->
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="9">
+    <path d="M96 300 60 284"/><path d="M92 350H50"/>
+  </g>
+  <!-- poomp, happy pose -->
+  <g transform="translate(262 338) rotate(-9) scale(0.86)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+
+  <!-- ============ BOTTOM PANEL ============ -->
+  <rect y="590" width="1200" height="610" fill="#ffd3b8"/>
+  <g fill="#fcfcfc" stroke="#0c3630" stroke-width="5">
+    <circle cx="40" cy="650" r="8"/><circle cx="350" cy="640" r="7"/><circle cx="520" cy="690" r="8"/><circle cx="700" cy="640" r="7"/><circle cx="820" cy="700" r="6"/><circle cx="1160" cy="660" r="8"/>
+  </g>
+  <!-- old trench with its ladder, and the new very deep one -->
+  <rect x="70" y="740" width="230" height="130" fill="#b6f0d0"/>
+  <rect x="400" y="740" width="440" height="430" fill="#b9d6c4"/>
+  <g stroke-linecap="round" fill="none">
+    <path d="M125 862 153 640M215 862 243 640M130 820H220M137 765H227M144 710H234M150 660H240" stroke="#0c3630" stroke-width="22"/>
+    <path d="M125 862 153 640M215 862 243 640M130 820H220M137 765H227M144 710H234M150 660H240" stroke="#ffe7a3" stroke-width="8"/>
+  </g>
+  <path d="M-10 740H70V870H300V740H400V1168H840V740H1210V1210H-10Z" fill="#2c4638" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g stroke="#3a5547" stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M20 800h26M30 1180h40M330 830h36M340 1100h30M900 800h40M1100 820h40M880 1150h40M1120 1160h40M250 1160h40"/>
+  </g>
+  <g fill="#fcfcfc" stroke="#0c3630" stroke-width="9" stroke-linejoin="round">
+    <path d="M-10 752V728C14 716 44 732 72 724V752Z"/>
+    <path d="M298 752V730C320 714 372 716 402 730V752Z"/>
+    <path d="M838 752V732C870 714 910 734 960 722 1020 708 1070 734 1120 722 1150 716 1180 724 1210 720V752Z"/>
+  </g>
+  <!-- perps sign -->
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M1010 700V736" fill="none" stroke-width="14"/>
+    <rect x="880" y="618" width="260" height="88" rx="14" fill="#ffe7a3" stroke-width="10" transform="rotate(3 1010 662)"/>
+  </g>
+  <text x="1010" y="686" class="d" font-size="66" fill="#1f3329" text-anchor="middle" transform="rotate(3 1010 662)">PERPS</text>
+  <!-- doodle notes in the dirt -->
+  <g class="h" fill="#b9d6c4" text-anchor="middle">
+    <text x="185" y="1000" font-size="44">old trench.</text>
+    <text x="185" y="1052" font-size="44">was smol.</text>
+    <text x="1020" y="900" font-size="46">new trench.</text>
+    <text x="1020" y="954" font-size="46">not smol.</text>
+  </g>
+  <g stroke="#b9d6c4" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M185 950V896M185 896 166 918M185 896 204 918"/>
+    <path d="M1020 990V1140M1020 1140 996 1112M1020 1140 1044 1112"/>
+  </g>
+  <!-- speech bubble in the deep trench -->
+  <path d="M462 768H778C800 768 814 782 814 804V884C814 906 800 920 778 920H640L604 950 592 920H462C440 920 426 906 426 884V804C426 782 440 768 462 768Z" fill="#fcfffc" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g class="h" fill="#1f3329" text-anchor="middle" font-size="58">
+    <text x="620" y="832">o no.</text>
+    <text x="620" y="894">is deeper.</text>
+  </g>
+  <!-- poomp, oops pose, extra sweat -->
+  <g transform="translate(620 1068) rotate(-3) scale(0.95)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+    <g transform="translate(-232 4) scale(0.8)"><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="8"/></g>
+    <g transform="translate(80 30) scale(0.7)"><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="9"/></g>
+  </g>
+
+  <!-- thick divider and frame -->
+  <rect y="576" width="1200" height="28" fill="#0c3630"/>
+  <rect x="8" y="8" width="1184" height="1184" fill="none" stroke="#0c3630" stroke-width="16"/>
+</svg>

@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Three poomp bricks stacked inside one long trench coat with a hat on top, at a door marked normal apps only. Their name tags read coins, perps and predict. Caption: one normal app. The top one says: helo. am 1 app. Below: 3 casinos. 1 coat.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy, idle and oops poses) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#d6f6e2"/>
+  <rect y="990" width="1200" height="210" fill="#f1fbf2"/>
+  <text x="600" y="152" class="d" font-size="116" fill="#1f3329" text-anchor="middle">ONE NORMAL APP</text>
+  <!-- the door -->
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="862" y="446" width="296" height="544" rx="14" fill="#2fa873" stroke-width="10"/>
+    <rect x="884" y="468" width="252" height="522" rx="6" fill="#b6f0d0" stroke-width="8"/>
+    <rect x="910" y="756" width="200" height="190" rx="8" fill="none" stroke-width="7"/>
+    <circle cx="916" cy="712" r="15" fill="#ffe7a3" stroke-width="7"/>
+    <g transform="rotate(3 1010 590)">
+      <rect x="896" y="520" width="228" height="140" rx="10" fill="#ffe7a3" stroke-width="8"/>
+      <circle cx="912" cy="536" r="4" fill="#0c3630" stroke="none"/><circle cx="1108" cy="536" r="4" fill="#0c3630" stroke="none"/>
+    </g>
+  </g>
+  <g class="d" fill="#1f3329" text-anchor="middle" transform="rotate(3 1010 590)" style="letter-spacing:-1px">
+    <text x="1010" y="578" font-size="29">NORMAL APPS</text>
+    <text x="1010" y="632" font-size="52">ONLY</text>
+  </g>
+  <path d="M0 990H1200" stroke="#0c3630" stroke-width="10"/>
+  <ellipse cx="420" cy="1004" rx="350" ry="20" fill="#b6f0d0"/>
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11"><path d="M84 560 46 544"/><path d="M76 660 34 662"/><path d="M70 760 36 778"/></g>
+  <!-- the coat: sleeves, then the dark inside -->
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M70 262 60 214" fill="none" stroke-width="34"/><path d="M70 262 60 214" fill="none" stroke="#4ed290" stroke-width="14"/>
+    <path d="M140 400C96 384 54 336 34 278L110 244C130 292 166 326 214 346Z" fill="#ffe7a3"/>
+    <path d="M778 640 786 690" fill="none" stroke-width="34"/><path d="M778 640 786 690" fill="none" stroke="#fcfcfc" stroke-width="14"/>
+    <path d="M700 384C766 410 806 520 814 640L742 652C738 566 718 504 680 470Z" fill="#ffe7a3"/>
+    <path d="M150 366C128 380 118 420 114 470L88 1004 752 1004 728 470C724 420 714 380 692 366Z" fill="#2c4638"/>
+  </g>
+  <g transform="translate(426 434) rotate(-3) scale(1.2)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+  <g transform="translate(414 640) rotate(3) scale(1.2)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+  </g>
+  <g transform="translate(426 846) rotate(-2) scale(1.2)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+  </g>
+  <!-- the coat's front flaps, lapels, buttons, pocket -->
+  <g stroke="#0c3630" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M150 366C128 380 118 420 114 470L88 1004 300 1004C282 900 300 800 288 700 278 600 296 480 290 366Z" fill="#ffe7a3"/>
+    <path d="M692 366C714 380 724 420 728 470L752 1004 556 1004C574 900 556 800 568 700 578 600 560 480 566 366Z" fill="#ffe7a3"/>
+    <path d="M292 352 178 350 214 486 292 440Z" fill="#ffd3b8"/>
+    <path d="M564 352 672 350 640 486 564 440Z" fill="#ffd3b8"/>
+    <circle cx="226" cy="560" r="17" fill="#2c4638"/><circle cx="220" cy="680" r="17" fill="#2c4638"/>
+    <path d="M132 800 250 806 244 900C204 912 168 908 128 894Z" fill="#ffd3b8"/>
+    <path d="M96 968 296 972M560 972 748 968" fill="none" stroke="#3a5547" stroke-width="6" stroke-dasharray="14 16"/>
+  </g>
+  <!-- the hat -->
+  <g transform="rotate(-6 424 330)" stroke="#0c3630" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M304 326C296 250 330 196 376 204 400 208 412 222 424 222 436 222 452 206 478 204 528 200 552 256 544 326Z" fill="#2c4638"/>
+    <path d="M302 296C380 310 470 310 546 296L545 328 303 328Z" fill="#ffe7a3"/>
+    <path d="M214 326C300 304 550 304 636 326 650 346 560 356 424 356 290 356 200 346 214 326Z" fill="#2c4638"/>
+  </g>
+  <g transform="translate(652 556) rotate(-5)">
+    <rect x="-70" y="-36" width="140" height="72" rx="10" fill="#fcfffc" stroke="#0c3630" stroke-width="7"/>
+    <path d="M-66-14H66" stroke="#ffc7d4" stroke-width="0"/>
+    <circle cx="0" cy="-36" r="9" fill="#ffc7d4" stroke="#0c3630" stroke-width="5"/>
+    <text x="0" y="16" class="h" font-size="36" fill="#1f3329" text-anchor="middle">coins</text>
+  </g>
+  <g transform="translate(656 728) rotate(4)">
+    <rect x="-70" y="-36" width="140" height="72" rx="10" fill="#fcfffc" stroke="#0c3630" stroke-width="7"/>
+    <path d="M-66-14H66" stroke="#ffc7d4" stroke-width="0"/>
+    <circle cx="0" cy="-36" r="9" fill="#ffc7d4" stroke="#0c3630" stroke-width="5"/>
+    <text x="0" y="16" class="h" font-size="36" fill="#1f3329" text-anchor="middle">perps</text>
+  </g>
+  <g transform="translate(654 896) rotate(-4)">
+    <rect x="-70" y="-36" width="140" height="72" rx="10" fill="#fcfffc" stroke="#0c3630" stroke-width="7"/>
+    <path d="M-66-14H66" stroke="#ffc7d4" stroke-width="0"/>
+    <circle cx="0" cy="-36" r="9" fill="#ffc7d4" stroke="#0c3630" stroke-width="5"/>
+    <text x="0" y="16" class="h" font-size="36" fill="#1f3329" text-anchor="middle">predict</text>
+  </g>
+  <!-- the speech bubble -->
+  <path d="M800 196H1124C1150 196 1164 210 1164 236V356C1164 382 1150 396 1124 396H858L672 440 768 364C766 366 762 360 762 350V236C762 210 776 196 800 196Z" fill="#fcfffc" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g class="h" fill="#1f3329" text-anchor="middle">
+    <text x="964" y="282" font-size="62">helo.</text>
+    <text x="964" y="356" font-size="62">am 1 app.</text>
+  </g>
+  <text x="600" y="1128" class="h" font-size="88" fill="#1f3329" text-anchor="middle">3 casinos. 1 coat.</text>
+</svg>

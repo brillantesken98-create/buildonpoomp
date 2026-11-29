@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Nightclub bouncer meme. Poomp the brick guards a door under a glowing sign that reads the trenches, arms out, wearing an earpiece. A sad little wallet is turned away at the velvet rope while a smug envelope waits behind it. Caption: crypto site door policy. Poomp says: no walets. email only. The wallet says: but i am the wallet.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (sleepy face without the z marks, with the oops
+     pose's arms) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#1f3329"/>
+  <!-- wall bricks -->
+  <g fill="none" stroke="#2c4638" stroke-width="8" stroke-linejoin="round">
+    <rect x="40" y="330" width="150" height="62" rx="10"/><rect x="210" y="330" width="150" height="62" rx="10"/>
+    <rect x="-40" y="412" width="150" height="62" rx="10"/><rect x="130" y="412" width="150" height="62" rx="10"/>
+    <rect x="40" y="494" width="150" height="62" rx="10"/>
+    <rect x="-40" y="576" width="150" height="62" rx="10"/><rect x="130" y="576" width="150" height="62" rx="10"/>
+        <rect x="550" y="330" width="150" height="62" rx="10"/><rect x="1150" y="494" width="150" height="62" rx="10"/><rect x="1150" y="700" width="150" height="62" rx="10"/>
+    <rect x="-40" y="840" width="150" height="62" rx="10"/>
+  </g>
+  <g class="d" fill="#fcfffc" text-anchor="middle">
+    <text x="600" y="146" font-size="116">CRYPTO SITE</text>
+    <text x="600" y="262" font-size="116">DOOR POLICY</text>
+  </g>
+  <!-- pavement -->
+  <rect y="980" width="1200" height="220" fill="#2c4638"/>
+  <path d="M0 980H1200" stroke="#0c3630" stroke-width="10"/>
+  <!-- door, light spilling out -->
+  <path d="M850 980V470C850 446 866 432 890 432H1110C1134 432 1150 446 1150 470V980Z" fill="#b6f0d0" stroke="#0c3630" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M900 980V500C900 486 908 478 922 478H1078C1092 478 1100 486 1100 500V980Z" fill="#d6f6e2"/>
+  <path d="M850 980 780 1200H1200V1100L1150 980Z" fill="#b6f0d0" opacity=".22"/>
+  <!-- glowing sign -->
+  <rect x="716" y="296" width="468" height="124" rx="34" fill="#ffe7a3" opacity=".14"/>
+  <rect x="732" y="310" width="436" height="96" rx="24" fill="#1f3329" stroke="#ffe7a3" stroke-width="9"/>
+  <text x="950" y="378" class="d" font-size="54" fill="#ffe7a3" text-anchor="middle" style="letter-spacing:0">THE TRENCHES</text>
+  <g stroke="#ffe7a3" stroke-width="7" stroke-linecap="round"><path d="M712 300 692 282"/><path d="M1188 300 1196 290"/><path d="M704 358H680"/></g>
+  <!-- speech bubble -->
+  <path d="M270 470C270 440 290 420 320 420H700C730 420 750 440 750 470V600C750 630 730 650 700 650H680L716 730 600 650H320C290 650 270 630 270 600Z" fill="#fcfffc" stroke="#0c3630" stroke-width="11" stroke-linejoin="round"/>
+  <g class="h" fill="#1f3329" text-anchor="middle">
+    <text x="510" y="516" font-size="72">no walets.</text>
+    <text x="510" y="606" font-size="72">email only.</text>
+  </g>
+  <!-- poomp the bouncer -->
+  <g transform="translate(852 852) rotate(-3) scale(1.45)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-1" r="11" fill="#0c3630"/><circle cx="42" cy="-11" r="7" fill="#0c3630"/>
+    <path d="M-82-12A30 30 0 0 1-22-12Z" fill="#4ed290" stroke="#0c3630" stroke-width="9"/>
+    <path d="M21-20A21 21 0 0 1 63-20Z" fill="#bad2d2" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-14 50 30 46" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <!-- tiny sunglasses pushed up on his head -->
+    <path d="M46-104H56" fill="none" stroke="#0c3630" stroke-width="7"/>
+    <rect x="0" y="-120" width="48" height="30" rx="11" fill="#1f3329" stroke="#0c3630" stroke-width="7"/>
+    <rect x="54" y="-120" width="48" height="30" rx="11" fill="#1f3329" stroke="#0c3630" stroke-width="7"/>
+    <path d="M10-110 20-112M64-110 74-112" fill="none" stroke="#b9d6c4" stroke-width="5"/>
+  </g>
+  <!-- the envelope: smug, next in line -->
+  <g transform="translate(160 890) rotate(-6) scale(1.12)" stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-40 70-46 112M40 70 46 112" fill="none" stroke-width="24"/><path d="M-40 70-46 112M40 70 46 112" fill="none" stroke="#fcfffc" stroke-width="9"/>
+    <path d="M100-10 138-56" fill="none" stroke-width="24"/><path d="M100-10 138-56" fill="none" stroke="#fcfffc" stroke-width="9"/>
+    <rect x="-110" y="-76" width="220" height="150" rx="16" fill="#fcfffc" stroke-width="11"/>
+    <path d="M-106-66 0 6 106-66" fill="none" stroke-width="10"/>
+    <path d="M-60 16C-52 4-36 4-28 16M28 16C36 4 52 4 60 16" fill="none" stroke-width="9"/>
+    <path d="M-22 40C-4 54 22 52 36 34" fill="none" stroke-width="9"/>
+    <ellipse cx="-70" cy="38" rx="14" ry="9" fill="#ffc7d4" stroke="none"/><ellipse cx="72" cy="38" rx="14" ry="9" fill="#ffc7d4" stroke="none"/>
+  </g>
+  <g fill="#ffe7a3"><path d="M46 706 54 728 76 736 54 744 46 766 38 744 16 736 38 728Z"/><path d="M290 760 295 773 308 778 295 783 290 796 285 783 272 778 285 773Z"/></g>
+  <text x="150" y="690" class="h" font-size="38" fill="#b9d6c4" text-anchor="middle" transform="rotate(-8 150 690)">hehe</text>
+  <!-- the wallet: turned away -->
+  <g transform="translate(452 892) rotate(5) scale(1.12)" stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-40 70-44 112M40 70 44 112" fill="none" stroke-width="24"/><path d="M-40 70-44 112M40 70 44 112" fill="none" stroke="#ffd3b8" stroke-width="9"/>
+    <path d="M-74-66-66-104 56-98 64-66Z" fill="#cfeeb0" stroke-width="9"/>
+    <rect x="-108" y="-74" width="216" height="150" rx="26" fill="#ffd3b8" stroke-width="11"/>
+    <rect x="-90" y="-56" width="180" height="114" rx="14" fill="none" stroke-width="5" stroke-dasharray="2 14"/>
+    <path d="M108-16H76C62-16 54-8 54 4 54 16 62 24 76 24H108Z" fill="#ffd3b8" stroke-width="9"/>
+    <circle cx="78" cy="4" r="9" fill="#ffe7a3" stroke-width="6"/>
+    <circle cx="-48" cy="-12" r="20" fill="#fcfcfc" stroke-width="8"/><circle cx="12" cy="-12" r="20" fill="#fcfcfc" stroke-width="8"/>
+    <circle cx="-41" cy="-19" r="8" fill="#0c3630" stroke="none"/><circle cx="19" cy="-19" r="8" fill="#0c3630" stroke="none"/>
+    <path d="M-76-38-50-48M38-48 12-42" fill="none" stroke-width="7"/>
+    <path d="M-38 44C-26 32-6 32 6 44" fill="none" stroke-width="9"/>
+    <path d="M-64 14C-57 26-54 31-54 38-54 45-59 50-64 50-69 50-74 45-74 38-74 31-71 26-64 14Z" fill="#c9f5e0" stroke-width="6"/>
+  </g>
+  <g class="h" fill="#ffe7a3" text-anchor="middle"><text x="424" y="738" font-size="42">but i am the wallet</text></g>
+  <!-- velvet rope -->
+  <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M60 1050C200 1150 440 1150 580 1050" fill="none" stroke-width="30"/>
+    <path d="M60 1050C200 1150 440 1150 580 1050" fill="none" stroke="#ffc7d4" stroke-width="14"/>
+    <rect x="44" y="1020" width="32" height="150" rx="8" fill="#ffe7a3" stroke-width="10"/><circle cx="60" cy="1006" r="24" fill="#ffe7a3" stroke-width="10"/><rect x="20" y="1160" width="80" height="26" rx="10" fill="#ffe7a3" stroke-width="10"/>
+    <rect x="564" y="1020" width="32" height="150" rx="8" fill="#ffe7a3" stroke-width="10"/><circle cx="580" cy="1006" r="24" fill="#ffe7a3" stroke-width="10"/><rect x="540" y="1160" width="80" height="26" rx="10" fill="#ffe7a3" stroke-width="10"/>
+  </g>
+</svg>
