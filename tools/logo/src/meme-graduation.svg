@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick in a graduation cap, arms up. Caption: graduation day on pump.fun. He says: i gradu8ed. am stil brick. Parody, not affiliated with pump.fun.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here, and keep the not affiliated line.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#d6f6e2"/>
+  <rect y="862" width="1200" height="338" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="170" font-size="108">GRADUATION DAY</text>
+    <text x="600" y="288" font-size="108">ON PUMP.FUN</text>
+  </g>
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11">
+    <path d="M300 520 256 492"/><path d="M270 600 216 600"/><path d="M900 500 944 470"/><path d="M930 584 984 580"/>
+  </g>
+  <g fill="#ffc7d4" stroke="#0c3630" stroke-width="6"><rect x="180" y="400" width="26" height="26" rx="5" transform="rotate(20 193 413)"/><rect x="1000" y="380" width="26" height="26" rx="5" transform="rotate(-15 1013 393)"/></g>
+  <g fill="#ffe7a3" stroke="#0c3630" stroke-width="6"><rect x="120" y="700" width="26" height="26" rx="5" transform="rotate(-25 133 713)"/><rect x="1050" y="690" width="26" height="26" rx="5" transform="rotate(30 1063 703)"/><rect x="420" y="420" width="22" height="22" rx="5" transform="rotate(40 431 431)"/></g>
+  <g transform="translate(600 722) rotate(-4) scale(1.6)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-74-86V-116C-44-130 0-130 30-116V-86Z" fill="#2c4638" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-22-176 100-132-22-96-144-132Z" fill="#1f3329" stroke="#0c3630" stroke-width="9"/>
+    <path d="M70-128 80-82" fill="none" stroke="#ffe7a3" stroke-width="8"/><circle cx="81" cy="-76" r="8" fill="#ffe7a3" stroke="#0c3630" stroke-width="5"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+  <path d="M0 862H1200" stroke="#0c3630" stroke-width="10"/>
+  <text x="600" y="1000" class="h" font-size="60" fill="#1f3329" text-anchor="middle">i gradu8ed. am stil brick.</text>
+  <g class="h" text-anchor="middle" fill="#3a5547">
+    <text x="600" y="1136" font-size="28">buildonpoomp.fun</text>
+    <text x="600" y="1172" font-size="24">parody. not affiliated with pump.fun.</text>
+  </g>
+</svg>

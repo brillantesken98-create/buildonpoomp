@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick in a crown on a very small hill. Caption: king of the hill. He says: hil is smol. stil king. Parody, not affiliated with pump.fun.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (idle pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here, and keep the not affiliated line.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#cfeeb0"/>
+  <rect y="1000" width="1200" height="200" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="176" font-size="124">KING OF</text>
+    <text x="600" y="304" font-size="124">THE HILL</text>
+  </g>
+  <path d="M330 1000C420 830 780 830 870 1000Z" fill="#2fa873" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <g stroke="#0c3630" stroke-linecap="round" fill="none" stroke-width="11">
+    <path d="M330 560 286 532"/><path d="M300 640 246 640"/><path d="M880 540 924 510"/><path d="M910 624 964 620"/>
+  </g>
+  <g transform="translate(600 752) rotate(-5) scale(1.4)" stroke-linejoin="round" stroke-linecap="round">
+    
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-84-84-96-146-54-116-22-160 10-116 52-146 40-84Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="9"/><circle cx="-22" cy="-108" r="8" fill="#ffc7d4" stroke="#0c3630" stroke-width="5"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+  </g>
+  <path d="M0 1000H330M870 1000H1200" stroke="#0c3630" stroke-width="10"/>
+  <text x="600" y="1080" class="h" font-size="56" fill="#1f3329" text-anchor="middle">hil is smol. stil king.</text>
+  <g class="h" text-anchor="middle" fill="#3a5547">
+    <text x="600" y="1136" font-size="28">buildonpoomp.fun</text>
+    <text x="600" y="1172" font-size="24">parody. not affiliated with pump.fun.</text>
+  </g>
+</svg>

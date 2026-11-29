@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A rising curve. Poomp the brick sits stuck at the bottom of it, flustered. A note says round things rol up here. Caption: the bonding curve versus a brick. He says: am not round. cant rol. send help. Parody, not affiliated with pump.fun.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here, and keep the not affiliated line.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="164" font-size="92">THE BONDING CURVE</text>
+    <text x="600" y="268" font-size="92">VS A BRICK</text>
+  </g>
+  <path d="M90 900C520 890 880 800 1100 400" fill="none" stroke="#0c3630" stroke-width="16" stroke-linecap="round"/>
+  <path d="M1100 400 1040 428M1100 400 1112 466" fill="none" stroke="#0c3630" stroke-width="16" stroke-linecap="round"/>
+  <g class="h" fill="#17694a" text-anchor="middle">
+    <text x="700" y="500" font-size="40">round things</text>
+    <text x="700" y="548" font-size="40">rol up here</text>
+  </g>
+  <path d="M800 560C850 590 890 610 930 650M930 650 892 644M930 650 922 612" fill="none" stroke="#17694a" stroke-width="7" stroke-linecap="round"/>
+  <g transform="translate(400 766) rotate(-5) scale(1.2)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+  </g>
+  <text x="600" y="1030" class="h" font-size="54" fill="#1f3329" text-anchor="middle">am not round. cant rol. send help.</text>
+  <g class="h" text-anchor="middle" fill="#3a5547">
+    <text x="600" y="1136" font-size="28">buildonpoomp.fun</text>
+    <text x="600" y="1172" font-size="24">parody. not affiliated with pump.fun.</text>
+  </g>
+</svg>
