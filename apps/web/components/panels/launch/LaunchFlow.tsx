@@ -19,6 +19,8 @@ import {
   bytes, errorCount, firstError, initialValues, length, megabytes, parseAmount, quoteLaunch, solAmount, submitLaunch, toInput, validateValues, validatedFacts,
   type FieldKey, type FormValues, type LaunchResult, type LaunchSession,
 } from "@/lib/launch";
+import { fromLaunchQuery, type Query } from "@/lib/launch-link";
+import { LINKS } from "@/lib/copy/links";
 import { EXTRAS_KEYS, EXTRA_LIMITS, PAIR_UNIT, SAY, devHolderBps, extrasOn, isOn, reserveShown, type LaunchFacts } from "@/lib/launch-extras";
 import { isBusy, statusAfterEdit, submitAction, type Status } from "@/lib/launch-status";
 import { estimateLamports, estimateLine, readingLine } from "@/lib/block0";
@@ -64,6 +66,8 @@ const STEP_FIELDS: Record<StepId, FieldKey[]> = {
   review: [],
 };
 const stepOf = (key: FieldKey): StepId => STEP_IDS.find((id) => STEP_FIELDS[id].includes(key)) ?? "name";
+/** The query string as lib/launch-link.ts reads it: every value of every key, so a repeated key still counts toward the length cap. */
+const queryOf = (query: { keys(): Iterable<string>; getAll(key: string): string[] }): Query => Object.fromEntries([...new Set(query.keys())].map((key) => [key, query.getAll(key)]));
 const POSE_MS = 1400;
 
 // A press that began on a step's button. Leaving a field can change the height of what is above the buttons (a hint
@@ -94,8 +98,11 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   const query = useSearchParams();
   const wallet = useWallet();
   const connectedWallet = enabled ? wallet.address : null;
-  // The query string prefills the form once (?name=&symbol=&burn=&holders=&creator=, as /launch always took).
-  const [typed, setValues] = useState<FormValues>(() => initialValues(Object.fromEntries(query.entries())));
+  // The query string prefills the form once: a launch link (lib/launch-link.ts). It is read and checked there, it
+  // never sets a wallet, and it never opens the review. `link` says which fields it set, or why it was not read.
+  const [link] = useState(() => fromLaunchQuery(queryOf(query)));
+  const [typed, setValues] = useState<FormValues>(() => initialValues(queryOf(query)));
+  const fromLink = link.touched.length > 0 || link.values.locked === true;
   // The payout wallet is the connected wallet until the field is edited; after that it is whatever was typed.
   const [payoutEdited, setPayoutEdited] = useState(false);
   const values: FormValues = !payoutEdited && connectedWallet ? { ...typed, payoutWallet: connectedWallet } : typed;
@@ -124,9 +131,13 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
 
   // One step is open. `reach` is the furthest step opened so far: after editing an earlier one, "done" goes back there.
   const [step, setStep] = useState<StepId>("name");
-  const [reach, setReach] = useState(0);
+  // A link marks the furthest step it filled in as reached, so the chips of every step it set are on screen from the
+  // start. The open step is still the first one.
+  const [reach, setReach] = useState(() => Math.max(0, link.values.locked ? STEP_IDS.indexOf("lock") : 0, ...link.touched.map((key) => STEP_IDS.indexOf(stepOf(key)))));
   const at = STEP_IDS.indexOf(step);
-  const editing = at < reach;
+  // After a link, "next" walks every step in order up to the furthest one it set: nothing it filled in is skipped.
+  const [walking, setWalking] = useState(fromLink);
+  const editing = at < reach && !walking;
   const open = (id: StepId) => {
     setStep(id);
     setReach((r) => Math.max(r, STEP_IDS.indexOf(id)));
@@ -218,7 +229,9 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
       react("oops");
       return;
     }
-    open(editing ? STEP_IDS[reach] : STEP_IDS[Math.min(at + 1, STEP_IDS.length - 1)]);
+    const to = editing ? STEP_IDS[reach] : STEP_IDS[Math.min(at + 1, STEP_IDS.length - 1)];
+    if (walking && STEP_IDS.indexOf(to) >= reach) setWalking(false);
+    open(to);
     react("happy");
   };
   const back = () => setStep(STEP_IDS[Math.max(at - 1, 0)]);
@@ -491,7 +504,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
   return (
     <>
       <div className={s.scene} aria-hidden="true">
-        <p className={`hand ${s.note}`} key={step}>{STEP[step].note}</p>
+        <p className={`hand ${s.note}`} key={step}>{fromLink && walking && step === "name" ? LINKS.note : STEP[step].note}</p>
         <Doodle kind="arrow" className={s.arrow} key={`${step}-arrow`} />
         <CoinPreview className={s.preview} picture={preview} name={name} symbol={symbol} split={reach >= 2 ? split : null} locked={values.locked} />
         <div className={s.poompBox} data-pose={pose}>
@@ -507,6 +520,9 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
         <StepShell current={step} reach={STEP_IDS[reach]} onEdit={(id) => setStep(id as StepId)} label="Launch a coin, one question at a time" className={s.steps}>
           <Step id="name" label={STEP.name.label} title={STEP.name.title} summary={valid("name") ? name : undefined} actions={actions()}>
             <div className={s.stepBody}>
+              {/* A form that a link filled in says so before the first question. A link that was not read says that instead. */}
+              {link.problem ? <p className={s.outcome} data-tone="warning" data-link-notice={link.problem}>{link.problem === "long" ? LINKS.tooLong : LINKS.unreadable}</p>
+                : fromLink ? <p className={s.outcome} data-tone="warning" data-link-notice="filled">{LINKS.notice}</p> : null}
               <Field
                 id={FIELD_ID.name} name={FIELD_ID.name} className={s.field} label="Name" value={values.name}
                 onChange={(e) => change({ name: e.target.value })} error={errors.name ?? null} showError={show("name")}
@@ -724,7 +740,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
 
         <ReviewDialog
           ref={review} values={values} errors={errors} status={status} today={today} enabled={enabled} ready={ready} picture={preview}
-          walletId={WALLET_ID} launcher={connectedWallet} firstBlock={firstBlock} facts={facts.value}
+          walletId={WALLET_ID} launcher={connectedWallet} firstBlock={firstBlock} facts={facts.value} fromLink={fromLink}
           onFix={focusField} onRetry={() => settleHalf("retry")} onRefund={() => settleHalf("refund")}
           onClose={() => { reviewOpen.current = false; }} onDone={() => review.current?.close()}
         />

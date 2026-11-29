@@ -2,6 +2,8 @@
 import { useId, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/Button";
 import { ArrowRightIcon } from "@/components/ui/icons";
+import { LINKS } from "@/lib/copy/links";
+import { splitQuery } from "@/lib/launch-link";
 import s from "./FeeSplitter.module.css";
 
 export type Split = { buybackBurnBps: number; holderRewardsBps: number; creatorPayoutBps: number };
@@ -10,10 +12,10 @@ export const TOTAL_BPS = 10000;
 export const STEP_BPS = 500;
 export const DEFAULT_SPLIT: Split = { buybackBurnBps: 6000, holderRewardsBps: 2500, creatorPayoutBps: 1500 };
 
-const PARTS: { key: keyof Split; part: "burn" | "holders" | "creator"; label: string; outcome: string; query: string }[] = [
-  { key: "buybackBurnBps", part: "burn", label: "Buyback and burn", outcome: "buys the coin back and burns it", query: "burn" },
-  { key: "holderRewardsBps", part: "holders", label: "Holder rewards", outcome: "goes to eligible holders, pro rata", query: "holders" },
-  { key: "creatorPayoutBps", part: "creator", label: "Creator payout", outcome: "goes to the creator", query: "creator" },
+const PARTS: { key: keyof Split; part: "burn" | "holders" | "creator"; label: string; outcome: string }[] = [
+  { key: "buybackBurnBps", part: "burn", label: "Buyback and burn", outcome: "buys the coin back and burns it" },
+  { key: "holderRewardsBps", part: "holders", label: "Holder rewards", outcome: "goes to eligible holders, pro rata" },
+  { key: "creatorPayoutBps", part: "creator", label: "Creator payout", outcome: "goes to the creator" },
 ];
 
 const snap = (bps: number) => Math.min(TOTAL_BPS, Math.max(0, Math.round(bps / STEP_BPS) * STEP_BPS));
@@ -42,7 +44,11 @@ type Props = {
   outcome?: Partial<Record<"burn" | "holders" | "creator", string>>;
   /** Names the group when a page holds more than one splitter. */
   label?: string;
-  /** Adds a button that carries the split to the launch form (?burn=&holders=&creator=). */
+  /**
+   * Adds a button that carries the split to the launch form as a launch link (lib/launch-link.ts): the address of the
+   * form, "/launch". Only the three shares travel. For a splitter that stands outside the form; the form's own
+   * splitters never set it.
+   */
   continueHref?: string;
 };
 
@@ -68,7 +74,7 @@ export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false
   };
 
   const href = continueHref
-    ? `${continueHref}${continueHref.includes("?") ? "&" : "?"}${PARTS.map((p) => `${p.query}=${split[p.key]}`).join("&")}`
+    ? `${continueHref}${continueHref.includes("?") ? "&" : "?"}${splitQuery(split)}`
     : null;
 
   return (
@@ -108,7 +114,7 @@ export function FeeSplitter({ value, defaultValue, onChange, showOutcome = false
         </p>
       ) : null}
 
-      {href ? <Button href={href} iconEnd={<ArrowRightIcon />} className={s.go}>launch with this split</Button> : null}
+      {href ? <Button href={href} iconEnd={<ArrowRightIcon />} className={s.go}>{LINKS.splitGo}</Button> : null}
       <noscript><p className="small muted">The bricks need JavaScript to move. This is the default split.</p></noscript>
     </div>
   );

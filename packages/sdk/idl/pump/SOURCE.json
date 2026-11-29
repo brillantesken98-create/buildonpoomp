@@ -1,0 +1,12 @@
+{
+  "repo": "github.com/pump-fun/pump-public-docs",
+  "branch": "main",
+  "commit": "e244b35ba70864c029411e81ed1bbd4dee4d2926",
+  "fetchedAt": "2026-11-29",
+  "note": "The public docs repository is the only IDL source. The on-chain Anchor IDL accounts of pump.fun's programs are stale on both clusters and are never used.",
+  "sha256": {
+    "pump.json": "a6c28543705f154d55215f6b12ecebdd1208bde6b68ea3b0dd30021b522a09c7",
+    "pump_amm.json": "b7d8c57a4d9c4dd0109a9ab893052352333252d4eedced10ac091d4d66cab89b",
+    "pump_fees.json": "6b9fa3eccc6e06273076a47b581f9fcb9e531bb7c3c88acbcd44db55a4002b29"
+  }
+}

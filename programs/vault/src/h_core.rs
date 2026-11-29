@@ -704,6 +704,10 @@ pub fn collect(ctx: Context<Collect>) -> Result<()> {
     if !a.vault.is_sol() {
         check_inbox_quote(&a.vault, &inbox_key, &a.inbox_quote_account)?;
     }
+    // The sweep needs the curve to still name the inbox. The collect below does
+    // not: it empties pump.fun's creator vault OF THE INBOX, which keeps what
+    // was swept into it before pump.fun gave the coin another creator. So a
+    // detached coin still drains (an empty or missing vault is a no-op).
     if attached {
         pump::sweep_creator_fee(pump::SweepCreatorFee {
             payer: &a.cranker.to_account_info(),
@@ -720,19 +724,19 @@ pub fn collect(ctx: Context<Collect>) -> Result<()> {
             event_authority: &a.pump_event_authority.to_account_info(),
             program: &a.pump_program.to_account_info(),
         })?;
-        pump::collect_creator_fee_v2(pump::CollectCreatorFeeV2 {
-            creator: &a.inbox.to_account_info(),
-            creator_token_account: &a.inbox_quote_account.to_account_info(),
-            creator_vault: &a.creator_vault.to_account_info(),
-            creator_vault_token_account: &a.creator_vault_quote_account.to_account_info(),
-            quote_mint: &a.quote_mint.to_account_info(),
-            quote_token_program: &a.quote_token_program.to_account_info(),
-            associated_token_program: &a.associated_token_program.to_account_info(),
-            system_program: &a.system_program.to_account_info(),
-            event_authority: &a.pump_event_authority.to_account_info(),
-            program: &a.pump_program.to_account_info(),
-        })?;
     }
+    pump::collect_creator_fee_v2(pump::CollectCreatorFeeV2 {
+        creator: &a.inbox.to_account_info(),
+        creator_token_account: &a.inbox_quote_account.to_account_info(),
+        creator_vault: &a.creator_vault.to_account_info(),
+        creator_vault_token_account: &a.creator_vault_quote_account.to_account_info(),
+        quote_mint: &a.quote_mint.to_account_info(),
+        quote_token_program: &a.quote_token_program.to_account_info(),
+        associated_token_program: &a.associated_token_program.to_account_info(),
+        system_program: &a.system_program.to_account_info(),
+        event_authority: &a.pump_event_authority.to_account_info(),
+        program: &a.pump_program.to_account_info(),
+    })?;
     if curve.complete {
         msg!("bonding curve complete: PumpSwap creator fees need collect_amm");
     }
@@ -774,29 +778,49 @@ pub fn collect_amm(ctx: Context<CollectAmm>) -> Result<()> {
         pump::canonical_pool(&a.vault.mint, &a.vault.quote_mint),
         VaultError::InvalidPool
     );
+    // The sender does not get to pick this account: whether it exists decides
+    // below if PumpSwap's transfer runs.
+    require_keys_eq!(
+        a.coin_creator_vault_ata.key(),
+        pump::ata_address(
+            &a.coin_creator_vault_authority.key(),
+            &a.vault.quote_mint,
+            &a.vault.quote_token_program
+        ),
+        VaultError::WrongQuoteAccount
+    );
     let inbox_key = a.inbox.key();
     if !a.vault.is_sol() {
         check_inbox_quote(&a.vault, &inbox_key, &a.inbox_quote_account)?;
     }
     let pool = pump::read_pool(&a.pool)?;
     let attached = pool.coin_creator == inbox_key;
-    if attached {
-        if pool.creator_fees > 0 {
-            pump::amm_sweep_creator_fee(pump::AmmSweepCreatorFee {
-                payer: &a.cranker.to_account_info(),
-                global_config: &a.amm_global_config.to_account_info(),
-                pool: &a.pool.to_account_info(),
-                quote_mint: &a.quote_mint.to_account_info(),
-                quote_token_program: &a.quote_token_program.to_account_info(),
-                pool_quote_token_account: &a.pool_quote_token_account.to_account_info(),
-                recipient: &a.coin_creator_vault_authority.to_account_info(),
-                recipient_token_account: &a.coin_creator_vault_ata.to_account_info(),
-                system_program: &a.system_program.to_account_info(),
-                associated_token_program: &a.associated_token_program.to_account_info(),
-                event_authority: &a.amm_event_authority.to_account_info(),
-                program: &a.amm_program.to_account_info(),
-            })?;
-        }
+    // 1. The sweep needs the pool to still name the inbox. It creates
+    //    PumpSwap's creator vault token account of the inbox when missing.
+    if attached && pool.creator_fees > 0 {
+        pump::amm_sweep_creator_fee(pump::AmmSweepCreatorFee {
+            payer: &a.cranker.to_account_info(),
+            global_config: &a.amm_global_config.to_account_info(),
+            pool: &a.pool.to_account_info(),
+            quote_mint: &a.quote_mint.to_account_info(),
+            quote_token_program: &a.quote_token_program.to_account_info(),
+            pool_quote_token_account: &a.pool_quote_token_account.to_account_info(),
+            recipient: &a.coin_creator_vault_authority.to_account_info(),
+            recipient_token_account: &a.coin_creator_vault_ata.to_account_info(),
+            system_program: &a.system_program.to_account_info(),
+            associated_token_program: &a.associated_token_program.to_account_info(),
+            event_authority: &a.amm_event_authority.to_account_info(),
+            program: &a.amm_program.to_account_info(),
+        })?;
+    }
+    // 2. PumpSwap's transfer requires its source account to exist ("Must be
+    //    initialized"): on a pool nobody has traded on it does not, and then
+    //    it holds nothing. Checked after the sweep, on the same account, so
+    //    one the sweep just created is seen. Legacy pool trades pay into this
+    //    account directly, and it keeps what was swept before pump.fun gave
+    //    the pool another creator, so the transfer runs whenever the account
+    //    exists, attached or not.
+    if pump::token_account_ready(&a.coin_creator_vault_ata.to_account_info(), &a.quote_token_program.key()) {
         pump::amm_transfer_creator_fees_to_pump_v2(pump::AmmTransferCreatorFeesToPumpV2 {
             payer: &a.cranker.to_account_info(),
             quote_mint: &a.quote_mint.to_account_info(),
@@ -811,19 +835,23 @@ pub fn collect_amm(ctx: Context<CollectAmm>) -> Result<()> {
             event_authority: &a.amm_event_authority.to_account_info(),
             program: &a.amm_program.to_account_info(),
         })?;
-        pump::collect_creator_fee_v2(pump::CollectCreatorFeeV2 {
-            creator: &a.inbox.to_account_info(),
-            creator_token_account: &a.inbox_quote_account.to_account_info(),
-            creator_vault: &a.creator_vault.to_account_info(),
-            creator_vault_token_account: &a.creator_vault_quote_account.to_account_info(),
-            quote_mint: &a.quote_mint.to_account_info(),
-            quote_token_program: &a.quote_token_program.to_account_info(),
-            associated_token_program: &a.associated_token_program.to_account_info(),
-            system_program: &a.system_program.to_account_info(),
-            event_authority: &a.pump_event_authority.to_account_info(),
-            program: &a.pump_program.to_account_info(),
-        })?;
+    } else {
+        msg!("amm creator vault account not created yet");
     }
+    // 3. pump.fun's creator vault of the inbox to the inbox (a no-op when
+    //    empty). Like the transfer, it does not depend on who the pool pays now.
+    pump::collect_creator_fee_v2(pump::CollectCreatorFeeV2 {
+        creator: &a.inbox.to_account_info(),
+        creator_token_account: &a.inbox_quote_account.to_account_info(),
+        creator_vault: &a.creator_vault.to_account_info(),
+        creator_vault_token_account: &a.creator_vault_quote_account.to_account_info(),
+        quote_mint: &a.quote_mint.to_account_info(),
+        quote_token_program: &a.quote_token_program.to_account_info(),
+        associated_token_program: &a.associated_token_program.to_account_info(),
+        system_program: &a.system_program.to_account_info(),
+        event_authority: &a.pump_event_authority.to_account_info(),
+        program: &a.pump_program.to_account_info(),
+    })?;
     let held_now = held(&a.vault, &a.inbox, Some(&a.inbox_quote_account))?;
     let inbox_ai = ctx.accounts.inbox.to_account_info();
     let cranker_ai = ctx.accounts.cranker.to_account_info();
@@ -883,6 +911,10 @@ pub fn latch_graduation(ctx: Context<Sync>) -> Result<()> {
             now.checked_sub(v.completion_noted_at).ok_or(VaultError::MathOverflow)? >= LATCH_FALLBACK_SECS,
             VaultError::LatchTooEarly
         );
+        // Creator fees parked on the curve belong to the bonding split: the
+        // fallback opens only once nothing is parked. Anyone can clear it
+        // (collect, or pump.fun's own sweep and collect).
+        require!(curve.creator_fee_waiting == 0, VaultError::CurveFeesNotSwept);
     } else {
         mark_detached(v, now, curve.creator, curve.is_holder_reward);
     }

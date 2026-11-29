@@ -16,8 +16,17 @@ test("generated IDL is the one in idl/ and declares what the client relies on", 
   const json = JSON.parse(fs.readFileSync(path.join(root, "idl/bop_vault.json"), "utf8"));
   assert.deepEqual(sdk.BOP_VAULT_IDL_JSON, json);
   assert.equal(json.instructions.length, 42);
-  assert.deepEqual([json.accounts.length, json.events.length, json.errors.length], [4, 35, 101]);
+  assert.deepEqual([json.accounts.length, json.events.length, json.errors.length], [4, 35, 103]);
   assert.deepEqual(sdk.VAULT_EVENT_NAMES.length, 35);
+  // Version 3 appends error codes and never renumbers: 6000 to 6100 are version 2's.
+  assert.deepEqual(
+    json.errors.slice(-3).map((e: { code: number; name: string }) => [e.code, e.name]),
+    [
+      [6100, "DevEpochAboveTranche"],
+      [6101, "DevBuyCompletesCurve"],
+      [6102, "CurveFeesNotSwept"],
+    ],
+  );
   const other = Keypair.generate().publicKey;
   assert.equal(sdk.bopVaultIdl(other).address, other.toBase58(), "program id comes from the caller, not from the IDL");
 });

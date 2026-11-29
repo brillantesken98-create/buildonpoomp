@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUYBACK_LIMITS, DEFAULT_SPLIT, LAUNCH_ENABLED, NOT_ENABLED_MESSAGE, devBuyUnlockLine, lockSchedule, quoteLaunch, solExact, submitLaunch, validate, walletError, type LaunchInput } from "../lib/launch";
+import { BUYBACK_LIMITS, DEFAULT_SPLIT, EMPTY_VALUES, LAUNCH_ENABLED, NOT_ENABLED_MESSAGE, devBuyUnlockLine, initialValues, lockSchedule, quoteLaunch, solExact, submitLaunch, toInput, validate, walletError, type LaunchInput } from "../lib/launch";
+import { fromLaunchQuery } from "../lib/launch-link";
 import { NO_EXTRAS } from "../lib/launch-extras";
 import { isBusy, statusAfterEdit, submitAction, type Status } from "../lib/launch-status";
 import { fieldsProblem } from "../lib/metadata-rules";
@@ -150,4 +151,30 @@ test("a launch found again after a reload is still a half-done launch: the main 
   assert.equal(submitAction(restored), "settle-first");
   assert.equal(statusAfterEdit(restored), restored, "editing the form does not clear it");
   assert.equal(submitAction({ ...restored, done: { what: "refund", signature: "S2" } }), "price");
+});
+
+test("the form's starting values come from the launch link reader: the query, then the connected wallet, then blanks", () => {
+  // nothing in the address: the form the site always started with, and a launch with nothing extra in it
+  assert.deepEqual(initialValues({}), EMPTY_VALUES);
+  assert.deepEqual(toInput({ ...initialValues({}), name: "brick", symbol: "BRICK", payoutWallet: WALLET, locked: true }), input);
+  assert.deepEqual(initialValues({}, WALLET), { ...EMPTY_VALUES, payoutWallet: WALLET });
+  // the address shapes /launch always took still fill the form in
+  const old = initialValues({ name: "brick", symbol: "BRICK", burn: "5000", holders: "3000", creator: "2000" }, WALLET);
+  const split = { buybackBurnBps: 5000, holderRewardsBps: 3000, creatorPayoutBps: 2000 };
+  assert.deepEqual(old, { ...EMPTY_VALUES, name: "brick", symbol: "BRICK", split, gradSplit: split, payoutWallet: WALLET });
+  assert.deepEqual(initialValues({ burn: "50", holders: "30", creator: "20" }).split, split);
+  assert.deepEqual(initialValues({ burn: "55", holders: "30", creator: "20" }).split, DEFAULT_SPLIT);
+  assert.deepEqual(initialValues({ name: ["first", "second"] }).name, "first");
+  assert.equal(initialValues({ name: "n".repeat(500) }).name.length, 200);
+  // it is exactly what the reader returns, laid over the blanks: one reader, no second copy of its rules here
+  const query = { v: "1", burn: "5000", holders: "3000", creator: "2000", lock: "1", dev: "0.5", cliff: "7", vest: "60", loy: "40.14", team: "60.40", ref: WALLET };
+  const read = fromLaunchQuery(query);
+  assert.deepEqual(initialValues(query, WALLET), { ...EMPTY_VALUES, gradSplit: split, ...read.values, payoutWallet: WALLET });
+  // the query string never sets a wallet: with none connected the payout wallet is blank and the launch is refused
+  const crafted = initialValues({ payoutWallet: WALLET, wallet: WALLET, team: `${WALLET}:100` });
+  assert.deepEqual(crafted, EMPTY_VALUES);
+  assert.match(validate(toInput({ ...crafted, name: "brick", symbol: "BRICK" })).payoutWallet ?? "", /Paste the Solana address/);
+  // and a link that was not read leaves the form as it always starts
+  assert.deepEqual(initialValues({ v: "9", lock: "1", name: "x" }), EMPTY_VALUES);
+  assert.deepEqual(initialValues({ name: "x".repeat(5000), lock: "1" }), EMPTY_VALUES);
 });

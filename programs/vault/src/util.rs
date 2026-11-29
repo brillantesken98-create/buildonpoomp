@@ -54,9 +54,7 @@ pub fn emit_platform_updated(p: &Platform) {
 // token plumbing
 // ---------------------------------------------------------------------------
 
-pub fn ata_address(wallet: &Pubkey, mint: &Pubkey, token_program: &Pubkey) -> Pubkey {
-    associated_token::get_associated_token_address_with_program_id(wallet, mint, token_program)
-}
+pub use crate::pump::ata_address;
 
 /// `decimals` of an SPL Token / Token-2022 mint (offset 44).
 pub fn mint_decimals(ai: &AccountInfo) -> Result<u8> {

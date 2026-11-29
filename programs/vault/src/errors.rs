@@ -204,4 +204,9 @@ pub enum VaultError {
     SamplesNotRevealed,
     #[msg("The epoch names a milestone that released no dev tokens, or more than its tranche")]
     DevEpochAboveTranche,
+    // ---- appended in version 3 (P0): every code above keeps its number ----
+    #[msg("the dev buy would complete the bonding curve")]
+    DevBuyCompletesCurve,
+    #[msg("Creator fees are still parked on the bonding curve: run collect first")]
+    CurveFeesNotSwept,
 }

@@ -7,14 +7,31 @@
 #   SKIP_BUILD=1   reuse target/deploy/bop_vault.test.so and target/idl
 #   KEEP_VALIDATOR=1  leave the validator running afterwards
 #   SPIKE_LIVE_CLONE=1  clone pump.fun live from mainnet instead of using the snapshot
+#   SPIKE_RPC_PORT=<port>  RPC port of the validator this script starts (default 8899).
+#                    When another validator is already running on this machine, also
+#                    give this one its own ledger and side ports, for example:
+#                    SPIKE_LEDGER=/some/dir/ledger
+#                    SPIKE_VALIDATOR_EXTRA="--faucet-port 18736 --gossip-port 18737 --dynamic-port-range 18740-18780"
+#   SPIKE_REUSE_PATCHED=1  do not rewrite the patched fixture copy (see below)
+#   SPIKE_VALIDATOR_LOG=<file>  validator log (default .spike-validator.log)
+#   IDL_DEST=<dir>   where the built IDL (bop_vault.json, bop_vault.ts) is copied
+#                    (default packages/sdk/idl, the copy @bop/sdk is generated from).
+#                    Point it elsewhere to build and test without touching the SDK's copy.
+#   BOP_IDL=<file>   the IDL the tests load (default $IDL_DEST/bop_vault.json;
+#                    tests/helpers.ts falls back to packages/sdk/idl/bop_vault.json)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 PORT="${SPIKE_RPC_PORT:-8899}"
 URL="http://127.0.0.1:$PORT"
+VALIDATOR_LOG="${SPIKE_VALIDATOR_LOG:-$ROOT/.spike-validator.log}"
 
 cd "$ROOT"
-mkdir -p .keys target/deploy packages/sdk/idl
+IDL_DEST="${IDL_DEST:-$ROOT/packages/sdk/idl}"
+case "$IDL_DEST" in /*) ;; *) IDL_DEST="$ROOT/$IDL_DEST" ;; esac
+export BOP_IDL="${BOP_IDL:-$IDL_DEST/bop_vault.json}"
+case "$BOP_IDL" in /*) ;; *) BOP_IDL="$ROOT/$BOP_IDL" ;; esac
+mkdir -p .keys target/deploy "$IDL_DEST"
 [ -f .keys/bop_vault-keypair.json ] || { echo "missing .keys/bop_vault-keypair.json (the program id keypair)" >&2; exit 1; }
 [ -f .keys/bop-admin.json ] || (cd .keys && solana-keygen new --no-bip39-passphrase --silent -o bop-admin.json)
 cp .keys/bop_vault-keypair.json target/deploy/bop_vault-keypair.json
@@ -31,8 +48,9 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   anchor build
 fi
 [ -f target/deploy/bop_vault.test.so ] || { echo "missing target/deploy/bop_vault.test.so: run without SKIP_BUILD" >&2; exit 1; }
-cp target/idl/bop_vault.json packages/sdk/idl/bop_vault.json
-[ -f target/types/bop_vault.ts ] && cp target/types/bop_vault.ts packages/sdk/idl/bop_vault.ts
+cp target/idl/bop_vault.json "$IDL_DEST/bop_vault.json"
+[ -f target/types/bop_vault.ts ] && cp target/types/bop_vault.ts "$IDL_DEST/bop_vault.ts"
+[ -f "$BOP_IDL" ] || { echo "missing IDL $BOP_IDL" >&2; exit 1; }
 [ -d tests/node_modules ] || (cd tests && npm install --no-audit --no-fund)
 
 # pump.fun's programs and state come from the snapshot in
@@ -52,7 +70,15 @@ source "$HERE/lib/testbed.sh"
 # pump.fun's admin keys are replaced by a local test key and USDC / one
 # quote-control mint get a local mint authority: version 2's tests run
 # pump.fun's admin instructions and mint test quote tokens. Local validator only.
-[ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
+# SPIKE_REUSE_PATCHED=1 reuses scripts/spike/fixtures/patched-admin as it is
+# instead of rewriting it (rewriting deletes the directory first, which would
+# pull the fixtures from under another validator that is starting right now).
+if [ -n "${SPIKE_REUSE_PATCHED:-}" ] && [ -z "${SPIKE_LIVE_CLONE:-}" ] && [ -d "$HERE/spike/fixtures/patched-admin/accounts" ] && [ -d "$HERE/spike/fixtures/v2-extra" ]; then
+  export SPIKE_FIXTURES="$HERE/spike/fixtures/patched-admin"
+  export SPIKE_EXTRA_ACCOUNTS="$HERE/spike/fixtures/v2-extra"
+else
+  [ -n "${SPIKE_LIVE_CLONE:-}" ] || testbed_patched_fixtures
+fi
 if solana cluster-version --url "$URL" >/dev/null 2>&1; then
   echo "something already answers on $URL: stop it first (this script resets its own ledger)" >&2
   exit 1
@@ -74,12 +100,12 @@ trap stop EXIT
 run_group() {
   local name="$1"; shift
   echo "=== test group $name: $* ==="
-  nohup bash "$HERE/spike/start-validator.sh" > "$ROOT/.spike-validator.log" 2>&1 &
+  nohup bash "$HERE/spike/start-validator.sh" > "$VALIDATOR_LOG" 2>&1 &
   local i
   for i in $(seq 1 120); do
     if solana cluster-version --url "$URL" >/dev/null 2>&1; then break; fi
     sleep 1
-    [ "$i" = 120 ] && { echo "validator did not start; see .spike-validator.log" >&2; exit 1; }
+    [ "$i" = 120 ] && { echo "validator did not start; see $VALIDATOR_LOG" >&2; exit 1; }
   done
   testbed_deploy_vault "$URL"
   local rc=0

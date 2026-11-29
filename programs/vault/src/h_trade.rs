@@ -460,6 +460,13 @@ pub fn dev_buy<'info>(
     let bought = sub(ctx.accounts.inbox_token_account.amount, tokens_before)?;
     require!(bought >= min_tokens_out, VaultError::SlippageExceeded);
     require!(max_tokens_out == 0 || bought <= max_tokens_out, VaultError::DevBuyAboveMax);
+    // pump.fun's v3 buy no longer fails when it is larger than what the curve
+    // has left: it completes the curve. A dev buy may not do that (the same
+    // rule buyback_and_burn applies after its own buy).
+    require!(
+        !pump::read_curve(&ctx.accounts.bonding_curve)?.complete,
+        VaultError::DevBuyCompletesCurve
+    );
 
     let spent;
     if is_sol {

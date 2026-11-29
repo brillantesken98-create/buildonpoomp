@@ -1,4 +1,4 @@
-// Runs against a real Postgres when TEST_DATABASE_URL is set (scripts/test-db.sh
+// Runs against a real Postgres when TEST_DATABASE_URL is set (scripts/with-test-db.sh
 // starts a throwaway one); skipped otherwise.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -46,7 +46,11 @@ test("migrate: applies the real schema once, is idempotent, rolls back a broken 
     assert.deepEqual(second.applied, []);
     assert.deepEqual(second.alreadyApplied, real.map((m) => m.version));
     const tables = (await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")).rows.map((r) => r.table_name);
-    assert.deepEqual(tables, ["candles_1m", "coin_metadata", "coins", "epoch_files", "keeper_runs", "metadata_upload_attempts", "milestones", "reward_accruals", "reward_claims", "reward_epochs", "sample_periods", "samples", "schema_migrations", "team_members", "trade_cursors", "trades", "vault_events"]);
+    assert.deepEqual(tables, [
+      "candles_1m", "coin_metadata", "coins", "early_buyers", "early_files", "epoch_files", "held_shares", "holder_stats", "keeper_heartbeat", "keeper_runs",
+      "metadata_upload_attempts", "milestones", "platform_key_changes", "platform_state", "reward_accruals", "reward_claims", "reward_epochs", "sample_periods",
+      "samples", "schema_migrations", "team_members", "trade_cursors", "trades", "upstream_programs", "vault_events",
+    ]);
 
     // schema.sql can also be piped in by hand a second time
     await client.query(real[0]!.sql);

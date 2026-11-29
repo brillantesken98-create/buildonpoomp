@@ -57,9 +57,16 @@ export function loadKeypair(name: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(file, "utf8"))));
 }
 
-export const idl = JSON.parse(
-  fs.readFileSync(path.join(ROOT, "packages", "sdk", "idl", "bop_vault.json"), "utf8"),
-);
+/**
+ * The IDL the tests load. BOP_IDL (a path, absolute or relative to the repo
+ * root) points at another copy, so a program package can test a new build
+ * without overwriting the one @bop/sdk is generated from. scripts/test-vault.sh
+ * sets it from IDL_DEST.
+ */
+export const IDL_PATH = process.env.BOP_IDL
+  ? path.resolve(ROOT, process.env.BOP_IDL)
+  : path.join(ROOT, "packages", "sdk", "idl", "bop_vault.json");
+export const idl = JSON.parse(fs.readFileSync(IDL_PATH, "utf8"));
 export const PROGRAM_ID = new PublicKey(idl.address);
 
 export function makeProgram(conn: Connection, payer: Keypair): anchor.Program {
@@ -212,8 +219,9 @@ export async function expectFail(
   ixs: TransactionInstruction[],
   signers: Keypair[],
   pattern: RegExp,
+  cu = 600_000,
 ) {
-  const r = await send(conn, ixs, signers);
+  const r = await send(conn, ixs, signers, cu);
   if (r.ok) throw new Error(`${label}: expected failure matching ${pattern}, but the transaction succeeded`);
   const text = `${r.error}\n${(r.logs ?? []).join("\n")}`;
   if (!pattern.test(text)) {

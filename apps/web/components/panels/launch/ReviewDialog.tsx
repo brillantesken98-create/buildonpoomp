@@ -9,7 +9,10 @@ import { Dialog, type DialogHandle } from "@/components/ui/Dialog";
 import { SplitBar } from "@/components/ui/SplitBar";
 import { Tag } from "@/components/ui/Tag";
 import { CheckIcon, LockIcon, PlusIcon } from "@/components/ui/icons";
+import { HelpDot } from "@/components/ui/HelpDot";
 import { WalletControl } from "@/components/wallet/WalletControl";
+import { LINKS } from "@/lib/copy/links";
+import { launchLink } from "@/lib/launch-link";
 import {
   BUYBACK_LIMITS, FIELD_LABEL, FIELD_ORDER, NOT_ENABLED_MESSAGE,
   lockSchedule, megabytes, parseAmount, parseDays, percent, solAmount, solExact, toInput, unlockDates,
@@ -145,6 +148,33 @@ function QuoteBlock({ quote }: { quote: Quote }) {
   );
 }
 
+/**
+ * Copies a launch link for the form as it stands (lib/launch-link.ts): the rules only, never the name, the ticker, a
+ * wallet, the picture or a key. The address is built on the press, so it always matches what is on screen. The word
+ * on the button says what happened; `said` adds the same for a screen reader where no live region already holds it.
+ */
+function CopyLink({ label, values, said = true }: { label: string; values: FormValues; said?: boolean }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(launchLink(window.location.origin, values));
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setState("idle"), 2000);
+  };
+  return (
+    <>
+      <button type="button" className={`link ${s.act}`} onClick={copy} data-copy-link={state}>{state === "copied" ? LINKS.copied : state === "failed" ? LINKS.copyFailed : label}</button>
+      {said ? <span className="sr-only" role="status">{state === "copied" ? LINKS.copiedSaid : state === "failed" ? LINKS.copyFailedSaid : ""}</span> : null}
+    </>
+  );
+}
+
 const Blank = ({ children = "Not filled in" }: { children?: ReactNode }) => <span className={s.blank}>{children}</span>;
 
 function Row({ label, sub, wide, children }: { label: string; sub?: ReactNode; wide?: boolean; children: ReactNode }) {
@@ -203,10 +233,14 @@ function Checked({ values, picture, facts }: { values: FormValues; picture: stri
   );
 }
 
-type ResultProps = { status: Status; errors: Errors; onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void };
+type ResultProps = {
+  status: Status; errors: Errors; onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void;
+  /** The form as it was launched: after a confirmed launch the box offers a link to the same rules. */
+  values?: FormValues;
+};
 
 /** What the launch button's last press came to. Never a success the network did not confirm. */
-export function Result({ status, errors, onFix, onRetry, onRefund }: ResultProps) {
+export function Result({ status, errors, onFix, onRetry, onRefund, values }: ResultProps) {
   if (status.kind === "invalid") {
     const failing = FIELD_ORDER.filter((key) => errors[key]);
     if (failing.length === 0) return <p className={s.result} data-tone="positive">All fixed. Press the button again.</p>;
@@ -297,6 +331,7 @@ export function Result({ status, errors, onFix, onRetry, onRefund }: ResultProps
           {done ? null : <Link className={`link ${s.act}`} href={`/coins/${status.mint}`} prefetch={false}>Open the vault&apos;s page</Link>}
           {status.signature ? <TxLink signature={status.signature}>See the vault&apos;s transaction</TxLink> : null}
           {done ? <TxLink signature={done.signature}>{done.what === "retry" ? "See the coin's transaction" : "See the closing transaction"}</TxLink> : null}
+          {done?.what === "retry" && values ? <CopyLink label={LINKS.copyRules} values={values} said={false} /> : null}
         </p>
       </div>
     );
@@ -311,6 +346,7 @@ export function Result({ status, errors, onFix, onRetry, onRefund }: ResultProps
           <Link className={`link ${s.act}`} href={`/coins/${status.mint}`}>Open the coin page</Link>
           {PUMP_SITE_HAS_COIN ? <a className={`link ${s.act}`} href={pumpCoinUrl(status.mint)} target="_blank" rel="noopener noreferrer">See it on pump.fun<span className="sr-only"> (opens in a new tab)</span></a> : null}
           <TxLink signature={status.signature}>See the transaction</TxLink>
+          {values ? <CopyLink label={LINKS.copyRules} values={values} said={false} /> : null}
         </p>
       </div>
     );
@@ -328,6 +364,8 @@ type Props = {
   firstBlock: FirstBlockView;
   /** pump.fun's starting figures, when they have been read: milestones are then also shown as multiples of them. */
   facts: LaunchFacts | null;
+  /** True when a launch link filled in the form: the review says so in its first row. */
+  fromLink?: boolean;
   onFix: (key: FieldKey) => void; onRetry: () => void; onRefund: () => void; onClose: () => void;
   /** Closes the review from its own "done" button. */
   onDone: () => void;
@@ -340,7 +378,7 @@ type Props = {
  * pump.fun's fixed values) sit in groups: folded in the preview, where nothing is signed, and open whenever a
  * wallet can sign.
  */
-export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, facts, onFix, onRetry, onRefund, onClose, onDone }: Props) {
+export function ReviewDialog({ ref, values, errors, status, today, enabled, ready, picture, walletId, launcher, firstBlock, facts, fromLink = false, onFix, onRetry, onRefund, onClose, onDone }: Props) {
   const name = values.name.trim();
   const symbol = values.symbol.trim();
   const wallet = values.payoutWallet.trim();
@@ -460,6 +498,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
               ) : null}
             </div>
             <dl className={s.kv}>
+              {fromLink ? <Row label={LINKS.reviewLabel}>{LINKS.reviewValue}</Row> : null}
               {x.gradSplit ? (
                 // Two splits: the bricks above are the first column, and the second sits beside it in numbers.
                 <Row label="Split" wide sub={`${values.locked ? SAY.splitLocked : SAY.splitOpen}${values.locked ? "" : " With the lock off, the vault makes smaller buybacks."}`}>
@@ -512,6 +551,8 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                   </span>
                 </dd>
               </div>
+              {/* A link to these rules, for passing on. Built on the press from the form as it stands. */}
+              <Row label={LINKS.rowLabel}><CopyLink label={LINKS.copy} values={values} /> <HelpDot label={LINKS.helpLabel}>{LINKS.help}</HelpDot></Row>
             </dl>
 
             <div className={s.groups}>
@@ -620,7 +661,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
         <div ref={result} role="status" aria-live="polite" className={s.resultSlot}>
           {status.kind === "preview"
             ? (checked ? <Checked values={values} picture={picture} facts={status.facts} /> : <p className={s.result} data-tone="positive">Checked: every rule passes. Nothing was signed.</p>)
-            : <Result status={status} errors={errors} onFix={onFix} onRetry={onRetry} onRefund={onRefund} />}
+            : <Result status={status} errors={errors} onFix={onFix} onRetry={onRetry} onRefund={onRefund} values={values} />}
         </div>
       </div>
     </Dialog>

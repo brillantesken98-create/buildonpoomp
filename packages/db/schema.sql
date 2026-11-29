@@ -3,6 +3,19 @@
 -- migrations/NNNN_name.sql. Written to be re-runnable (IF NOT EXISTS) so it can
 -- also be piped into psql by hand.
 --
+-- This file is the version 1 baseline only, not the whole schema. What a
+-- current database also has comes from migrations/ (see migrations/README.md):
+--   0001, 0002  coin_metadata, metadata_upload_attempts
+--   0003        vault version 2: more coins columns, team_members, milestones,
+--               sample_periods, samples, epoch_files, asset on the epoch keys
+--   0004        trades, trade_cursors, candles_1m
+--   0005        growth version 3: upstream_programs, keeper_heartbeat,
+--               platform_state, platform_key_changes, early_buyers, early_files,
+--               holder_stats, held_shares, more coins / trades / vault_events /
+--               reward_epochs columns, and the full list of vault_events.kind
+-- The CHECK lists and the coins split check below are the version 1 ones; the
+-- migrations replace them.
+--
 -- Conventions: addresses and signatures are base58 text; lamports and token
 -- base units are NUMERIC(20,0) (a u64 does not fit BIGINT); on-chain times are
 -- TIMESTAMPTZ converted from the cluster clock.

@@ -7,6 +7,7 @@ import type { LaunchSession, Quote, Stage } from "./chain/launch";
 import { base58Decode } from "./base58";
 import { CONFIG } from "./config";
 import { EXTRAS_KEYS, PAIR_DECIMALS, PAIR_UNIT, creatorPart, holderPart, extrasDefaults, extrasFacts, parseExtras, validateExtras, type ExtrasKey, type ExtrasValues, type LaunchExtras, type LaunchFacts } from "./launch-extras";
+import { fromLaunchQuery, type Query } from "./launch-link";
 import { textProblem } from "./metadata-rules";
 import type { Signer } from "./wallet/store";
 
@@ -298,30 +299,17 @@ export function validatedFacts(input: LaunchInput): string[] {
   ];
 }
 
-type Query = Record<string, string | string[] | undefined>;
-const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
-const QUERY_TEXT_CAP = 200; // long enough to show an over-limit error, short enough to ignore junk
-
-/** Reads ?burn=&holders=&creator= as basis points (what the splitter links with), or whole percents if they sum to 100. */
-export function splitFromQuery(query: Query): Split {
-  const raw = [one(query.burn), one(query.holders), one(query.creator)];
-  if (raw.some((r) => !/^\d{1,5}$/.test(r))) return DEFAULT_SPLIT;
-  let parts = raw.map(Number);
-  if (parts.reduce((a, b) => a + b, 0) === 100) parts = parts.map((p) => p * 100);
-  const split: Split = { buybackBurnBps: parts[0], holderRewardsBps: parts[1], creatorPayoutBps: parts[2] };
-  if (splitError(split) || parts.some((p) => p % STEP_BPS !== 0)) return DEFAULT_SPLIT;
-  return split;
-}
-
-/** The form's starting values: the query string first, then the connected wallet, then blanks. */
+/**
+ * The form's starting values: what a launch link set (lib/launch-link.ts reads and checks the query string), then the
+ * connected wallet, then blanks. A link never sets a wallet: the payout wallet is the connected one or empty.
+ */
 export function initialValues(query: Query, connectedWallet: string | null = null): FormValues {
-  const split = splitFromQuery(query);
+  const link = fromLaunchQuery(query);
   return {
     ...EMPTY_VALUES,
-    ...extrasDefaults(split),
-    name: one(query.name).slice(0, QUERY_TEXT_CAP),
-    symbol: one(query.symbol).slice(0, QUERY_TEXT_CAP),
-    split,
+    // The second split starts as a copy of the first, as it does when the first is moved by hand.
+    ...extrasDefaults(link.values.split ?? DEFAULT_SPLIT),
+    ...link.values,
     payoutWallet: connectedWallet ?? "",
   };
 }

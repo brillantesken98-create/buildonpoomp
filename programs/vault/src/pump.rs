@@ -1,6 +1,12 @@
-//! Hand-written CPI bindings for the three pump.fun instructions the vault
-//! uses. Discriminators and account orders come from pump.fun's public IDL
-//! (idl/pump.json). pump.fun validates its own accounts; the vault pins the
+//! Hand-written CPI bindings for the seven instructions of pump.fun's programs
+//! the vault uses: pump `sweep_creator_fee`, `collect_creator_fee_v2` and
+//! `buy_exact_quote_in_v3`; PumpSwap `buy_exact_quote_in_v2`,
+//! `sweep_creator_fee` and `transfer_creator_fees_to_pump_v2`; and the fee
+//! program's `get_fees_with_quote_mint` view. Discriminators, account orders
+//! and account offsets come from pump.fun's public IDLs (the docs repository
+//! github.com/pump-fun/pump-public-docs, checked against commit
+//! e244b35ba70864c029411e81ed1bbd4dee4d2926; the on-chain Anchor IDL accounts
+//! are never used). pump.fun validates its own accounts; the vault pins the
 //! program id and the accounts that decide where money goes.
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::{
@@ -9,6 +15,17 @@ use anchor_lang::solana_program::{
 };
 
 use crate::errors::VaultError;
+
+/// The associated token account of `wallet` for `mint` under `token_program`.
+pub fn ata_address(wallet: &Pubkey, mint: &Pubkey, token_program: &Pubkey) -> Pubkey {
+    anchor_spl::associated_token::get_associated_token_address_with_program_id(wallet, mint, token_program)
+}
+
+/// True when `ai` is a live token account of `token_program` (165 bytes or
+/// more: SPL Token accounts are 165 bytes, Token-2022 ones 165 plus extensions).
+pub fn token_account_ready(ai: &AccountInfo, token_program: &Pubkey) -> bool {
+    ai.owner == token_program && ai.data_len() >= 165
+}
 
 pub const PUMP_PROGRAM_ID: Pubkey = pubkey!("6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P");
 
@@ -41,6 +58,9 @@ pub struct Curve {
     pub depth: u8,
     /// The seed. 0 on layouts that predate the field.
     pub initial_virtual_quote_reserves: u64,
+    /// `BondingCurve.creator_fee`: creator fees the v3 trades parked on the
+    /// curve, waiting for `sweep_creator_fee`. 0 on layouts that predate it.
+    pub creator_fee_waiting: u64,
 }
 
 impl Curve {
@@ -75,7 +95,8 @@ fn pubkey_at(d: &[u8], o: usize) -> Option<Pubkey> {
 /// real_token_reserves, real_quote_reserves, token_total_supply (u64 each),
 /// complete (bool) @48, creator @49, is_mayhem_mode @81, is_cashback_coin @82,
 /// quote_mint @83, creator_fee_bps u64 @115, can_edit_creator_fee @123,
-/// is_holder_reward @124.
+/// is_holder_reward @124, creator_fee u64 @125, protocol_fees u64 @133,
+/// depth @141, initial_virtual_quote_reserves u64 @142.
 pub fn read_curve(ai: &AccountInfo) -> Result<Curve> {
     require_keys_eq!(*ai.owner, PUMP_PROGRAM_ID, VaultError::InvalidBondingCurve);
     let d = ai.try_borrow_data()?;
@@ -94,6 +115,7 @@ pub fn read_curve(ai: &AccountInfo) -> Result<Curve> {
         creator_fee_bps: u64_or_zero(&d, 115),
         depth: d.get(141).copied().unwrap_or(0),
         initial_virtual_quote_reserves: u64_or_zero(&d, 142),
+        creator_fee_waiting: u64_or_zero(&d, 125),
     })
 }
 
@@ -236,7 +258,10 @@ pub fn buy_exact_quote_in_v3(
     data.extend_from_slice(&IX_BUY_EXACT_QUOTE_IN_V3);
     data.extend_from_slice(&spendable_quote_in.to_le_bytes());
     data.extend_from_slice(&min_tokens_out.to_le_bytes());
-    // partial_fill (OptionBool) is left off: it only matters for mayhem coins.
+    // partial_fill (OptionBool) is left off on purpose. pump.fun's docs
+    // (docs/instructions/TRADE_V3.md): "Only used on mayhem coins [...] May be
+    // left off the end of the instruction data." The vault never trades
+    // mayhem coins. Do not add it.
     let ix = Instruction {
         program_id: PUMP_PROGRAM_ID,
         accounts: vec![
@@ -661,4 +686,83 @@ pub fn amm_transfer_creator_fees_to_pump_v2(a: AmmTransferCreatorFeesToPumpV2) -
         ],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn info<'a>(key: &'a Pubkey, owner: &'a Pubkey, lamports: &'a mut u64, data: &'a mut [u8]) -> AccountInfo<'a> {
+        AccountInfo::new(key, false, false, lamports, data, owner, false, 0)
+    }
+
+    /// R1: only a live token account of the right token program is ready.
+    #[test]
+    fn token_account_ready_cases() {
+        let key = Pubkey::new_unique();
+        let token = anchor_spl::token::ID;
+        let token_2022 = anchor_spl::token_2022::ID;
+        let system = anchor_lang::system_program::ID;
+        let ready = |owner: &Pubkey, len: usize, program: &Pubkey| {
+            let mut lamports = 2_039_280u64;
+            let mut data = vec![0u8; len];
+            token_account_ready(&info(&key, owner, &mut lamports, &mut data), program)
+        };
+        // a 165 byte SPL Token account and a 182 byte Token-2022 account
+        assert!(ready(&token, 165, &token));
+        assert!(ready(&token_2022, 182, &token_2022));
+        assert!(ready(&token, 182, &token));
+        // an address nobody has created: system-owned, no data (lamports play no part)
+        assert!(!ready(&system, 0, &token));
+        assert!(!ready(&system, 165, &token));
+        // the other token program's account, or any other owner
+        assert!(!ready(&token_2022, 182, &token));
+        assert!(!ready(&token, 165, &token_2022));
+        assert!(!ready(&Pubkey::new_unique(), 165, &token));
+        // too short to be a token account (a mint is 82 bytes)
+        assert!(!ready(&token, 82, &token));
+        assert!(!ready(&token, 164, &token));
+    }
+
+    /// R1: `ata_address` is the associated token program's own derivation.
+    #[test]
+    fn ata_address_is_the_associated_token_pda() {
+        let wallet = Pubkey::new_unique();
+        let mint = Pubkey::new_unique();
+        for program in [anchor_spl::token::ID, anchor_spl::token_2022::ID] {
+            let (expected, _) = Pubkey::find_program_address(
+                &[wallet.as_ref(), program.as_ref(), mint.as_ref()],
+                &anchor_spl::associated_token::ID,
+            );
+            assert_eq!(ata_address(&wallet, &mint, &program), expected);
+        }
+        // the token program is part of the address
+        assert_ne!(
+            ata_address(&wallet, &mint, &anchor_spl::token::ID),
+            ata_address(&wallet, &mint, &anchor_spl::token_2022::ID)
+        );
+        // a known pair: wrapped SOL account of the system program id under SPL Token
+        let wsol = pubkey!("So11111111111111111111111111111111111111112");
+        let a = ata_address(&anchor_lang::system_program::ID, &wsol, &anchor_spl::token::ID);
+        assert_eq!(a, ata_address(&anchor_lang::system_program::ID, &wsol, &anchor_spl::token::ID));
+        assert_ne!(a, ata_address(&wsol, &anchor_lang::system_program::ID, &anchor_spl::token::ID));
+    }
+
+    /// The curve reader takes `creator_fee` from offset 125 and reads 0 on a shorter account.
+    #[test]
+    fn curve_creator_fee_waiting_offset() {
+        let key = Pubkey::new_unique();
+        let read = |len: usize| {
+            let mut lamports = 1u64;
+            let mut data = vec![0u8; len];
+            if len >= 133 {
+                data[125..133].copy_from_slice(&777u64.to_le_bytes());
+            }
+            read_curve(&info(&key, &PUMP_PROGRAM_ID, &mut lamports, &mut data)).unwrap().creator_fee_waiting
+        };
+        assert_eq!(read(206), 777);
+        assert_eq!(read(133), 777);
+        assert_eq!(read(132), 0);
+        assert_eq!(read(81), 0);
+    }
 }

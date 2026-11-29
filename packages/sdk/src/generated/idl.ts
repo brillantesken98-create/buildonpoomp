@@ -6539,6 +6539,16 @@ export const BOP_VAULT_IDL_JSON: unknown = {
       "code": 6100,
       "name": "DevEpochAboveTranche",
       "msg": "The epoch names a milestone that released no dev tokens, or more than its tranche"
+    },
+    {
+      "code": 6101,
+      "name": "DevBuyCompletesCurve",
+      "msg": "the dev buy would complete the bonding curve"
+    },
+    {
+      "code": 6102,
+      "name": "CurveFeesNotSwept",
+      "msg": "Creator fees are still parked on the bonding curve: run collect first"
     }
   ],
   "types": [
