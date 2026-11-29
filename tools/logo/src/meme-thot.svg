@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick, flustered, with a thought bubble holding one small dot labelled the cel. Caption: me trying to think. He says: i had a thot. it left.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -5px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#ffe7a3"/>
+  <rect y="920" width="1200" height="280" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="184" font-size="150">ME TRYING</text>
+    <text x="600" y="328" font-size="150">TO THINK</text>
+  </g>
+
+  <!-- the thought, mostly empty -->
+  <g fill="#fcfffc" stroke="#0c3630" stroke-width="9">
+    <circle cx="742" cy="662" r="15"/>
+    <circle cx="786" cy="614" r="24"/>
+    <ellipse cx="930" cy="500" rx="200" ry="112"/>
+  </g>
+  <circle cx="842" cy="502" r="13" fill="#0c3630"/>
+  <g stroke="#0c3630" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M818 478 808 468"/><path d="M812 504H798"/><path d="M818 528 808 538"/>
+    <path d="M912 502H874M886 492 874 502 886 512"/>
+  </g>
+  <text x="926" y="516" class="h" font-size="44" fill="#1f3329">the cel</text>
+
+  <!-- poomp -->
+  <g transform="translate(500 791) rotate(-3) scale(1.5)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/>
+    <path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/>
+    <path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/>
+    <circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-150-118C-142-104-136-96-136-88-136-78-144-72-150-72-156-72-164-78-164-88-164-96-158-104-150-118Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+  </g>
+
+  <path d="M0 920H1200" stroke="#0c3630" stroke-width="10"/>
+  <g class="h" text-anchor="middle">
+    <text x="600" y="1036" font-size="64" fill="#1f3329">i had a thot. it left.</text>
+    <text x="600" y="1150" font-size="30" fill="#3a5547">buildonpoomp.fun</text>
+  </g>
+</svg>
