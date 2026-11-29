@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A rising curve. Poomp the brick sits stuck at the bottom of it, flustered. A note says round things rol up here. Caption: the bonding curve versus a brick. He says: am not round. cant rol. send help. Parody, not affiliated with pump.fun.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A rising curve. Poomp the brick sits stuck at the bottom of it, flustered. A note says round things rol up here. Caption: the bonding curve versus a brick. He says: am not round. cant rol. send help.">
 <!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops pose) in the colours of app/globals.css.
      It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
-     never draw its logo here, and keep the not affiliated line.
+     never draw its logo here.
      The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
   <style>
     .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
@@ -35,8 +35,4 @@
     <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
   </g>
   <text x="600" y="1030" class="h" font-size="54" fill="#1f3329" text-anchor="middle">am not round. cant rol. send help.</text>
-  <g class="h" text-anchor="middle" fill="#3a5547">
-    <text x="600" y="1136" font-size="28">buildonpoomp.fun</text>
-    <text x="600" y="1172" font-size="24">parody. not affiliated with pump.fun.</text>
-  </g>
 </svg>

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Mom can we have pump.fun. We have pump.fun at home. Pump.fun at home: poomp the brick, tongue out. Parody, not affiliated with pump.fun.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Mom can we have pump.fun. We have pump.fun at home. Pump.fun at home: poomp the brick, tongue out.">
 <!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (idle pose) in the colours of app/globals.css.
      It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
-     never draw its logo here, and keep the not affiliated line.
+     never draw its logo here.
      The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
   <style>
     .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -3px; }
@@ -33,7 +33,5 @@
   </g>
   <g class="h" text-anchor="middle">
     <text x="600" y="1066" font-size="52" fill="#1f3329">is not pil. is brick.</text>
-    <text x="600" y="1128" font-size="30" fill="#3a5547">buildonpoomp.fun</text>
-    <text x="600" y="1168" font-size="26" fill="#3a5547">parody. not affiliated with pump.fun.</text>
   </g>
 </svg>

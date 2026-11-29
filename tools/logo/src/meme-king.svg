@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick in a crown on a very small hill. Caption: king of the hill. He says: hil is smol. stil king. Parody, not affiliated with pump.fun.">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Poomp the brick in a crown on a very small hill. Caption: king of the hill. He says: hil is smol. stil king.">
 <!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (idle pose) in the colours of app/globals.css.
      It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
-     never draw its logo here, and keep the not affiliated line.
+     never draw its logo here.
      The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
   <style>
     .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
@@ -34,8 +34,4 @@
   </g>
   <path d="M0 1000H330M870 1000H1200" stroke="#0c3630" stroke-width="10"/>
   <text x="600" y="1080" class="h" font-size="56" fill="#1f3329" text-anchor="middle">hil is smol. stil king.</text>
-  <g class="h" text-anchor="middle" fill="#3a5547">
-    <text x="600" y="1136" font-size="28">buildonpoomp.fun</text>
-    <text x="600" y="1172" font-size="24">parody. not affiliated with pump.fun.</text>
-  </g>
 </svg>
