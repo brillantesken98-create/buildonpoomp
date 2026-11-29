@@ -299,17 +299,51 @@ test("refusal: every reason the SDK gives is said in plain words and ends by say
   for (const [, want] of cases) assert.match(want, /(Nothing was (signed|built or signed)\.)$/);
 });
 
+// P0.6: the SDK reads the failing PROGRAM out of the logs and only then looks the number up in that program's own
+// table, so these fixtures are shaped like real simulation logs (the error object the RPC returns, the Anchor line and
+// the runtime's "Program <id> failed" line). A bare number or a bare error name is deliberately NOT recognised: the
+// same number means different things on the two programs, and a stranger program in the transaction must never be able
+// to put a sentence on the page.
 test("refusal: a failed simulation, through the SDK's own explainer, for each pump.fun error it knows", () => {
-  const sim = (logs: string) => explainRefusal(sdk.explainTradeError(logs)).reason;
-  for (const slipped of ["custom program error: 6002", "TooLittleSolReceived", "ExceededSlippage", "BuySlippageBelowMinTokensOut", '{"InstructionError":[2,{"Custom":6042}]}']) {
-    assert.equal(sim(slipped), "The price moved past your slippage setting. Nothing was traded.", slipped);
+  const CURVE = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+  const POOL = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
+  /** A failure the way a validator logs one: the RPC error object, the Anchor line, then the runtime's failed line. */
+  const failed = (program: string, code: number, name: string, index = 2) =>
+    [
+      `{"InstructionError":[${index},{"Custom":${code}}]}`,
+      `Program ${program} invoke [1]`,
+      "Program log: Instruction: Buy",
+      `Program log: AnchorError occurred. Error Code: ${name}. Error Number: ${code}.`,
+      `Program ${program} consumed 31337 of 400000 compute units`,
+      `Program ${program} failed: custom program error: 0x${code.toString(16)}`,
+    ].join("\n");
+  const sim = (logs: string, venue?: "curve" | "pool") => explainRefusal(sdk.explainTradeError(logs, venue)).reason;
+  const SLIPPED = "The price moved past your slippage setting. Nothing was traded.";
+  for (const [program, code, name] of [
+    [CURVE, 6002, "TooMuchSolRequired"],
+    [CURVE, 6003, "TooLittleSolReceived"],
+    [CURVE, 6042, "BuySlippageBelowMinTokensOut"],
+    [POOL, 6004, "ExceededSlippage"],
+    [POOL, 6040, "BuySlippageBelowMinBaseAmountOut"],
+  ] as [string, number, string][]) {
+    assert.equal(sim(failed(program, code, name)), SLIPPED, name);
   }
-  assert.equal(sim("Error Code: BondingCurveComplete. Error Number: 6005."), "The bonding curve has just completed. Trading continues on PumpSwap once pump.fun's migration has run. Nothing was signed.");
-  assert.equal(sim("DisabledBuy"), "pump.fun has paused buying on PumpSwap. Selling still works. Nothing was signed.");
-  assert.equal(sim("DisabledSell"), "pump.fun has paused selling on PumpSwap. Nothing was signed.");
+  assert.equal(sim(failed(CURVE, 6005, "BondingCurveComplete")), "The bonding curve has just completed. Trading continues on PumpSwap once pump.fun's migration has run. Nothing was signed.");
+  assert.equal(sim(failed(POOL, 6020, "DisabledBuy")), "pump.fun has paused buying on PumpSwap. Selling still works. Nothing was signed.");
+  assert.equal(sim(failed(POOL, 6021, "DisabledSell")), "pump.fun has paused selling on PumpSwap. Nothing was signed.");
+  assert.equal(sim(failed(CURVE, 6040, "BuyNotEnoughSolToCoverRent")), "The wallet does not hold enough to make this trade and pay its fees. Nothing was signed.");
   assert.equal(sim("Transfer: insufficient lamports 100, need 200"), "The wallet does not hold enough to make this trade and pay its fees. Nothing was signed.");
-  assert.equal(sim("custom program error: 0x1"), "The wallet does not hold enough to make this trade and pay its fees. Nothing was signed.");
   assert.equal(sim("some other failure"), "The trade would fail right now. Nothing was signed.");
+  // One number, two programs, two different sentences: 6021 is DisabledSell on PumpSwap and NotEnoughTokensToBuy on
+  // the curve, and 6040 is a slippage refusal on PumpSwap but a short wallet on the curve.
+  assert.equal(sim(failed(CURVE, 6021, "NotEnoughTokensToBuy")), "The trade could not be built. Nothing was signed.");
+  assert.notEqual(sim(failed(CURVE, 6040, "BuyNotEnoughSolToCoverRent")), SLIPPED);
+  // A number with no program named at all (the RPC error object on its own) is read as the venue that was traded.
+  assert.equal(sim('{"InstructionError":[2,{"Custom":6040}]}', "pool"), SLIPPED);
+  assert.equal(sim('{"InstructionError":[2,{"Custom":6040}]}', "curve"), "The wallet does not hold enough to make this trade and pay its fees. Nothing was signed.");
+  // A stranger program's failure line is never read as pump.fun's (logs only, no RPC error object to fall back on).
+  const strangerLogs = failed("9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", 6002, "Whatever").split("\n").slice(1).join("\n");
+  assert.equal(sim(strangerLogs), "The trade would fail right now. Nothing was signed.");
   // the builder's own message carries the simulation's tail in brackets: it is kept apart from the sentence
   const withTail = explainRefusal('The price moved past your slippage setting. Nothing was traded. (simulation: {"InstructionError":[3,{"Custom":6042}]}; Program log: a | b | c)');
   assert.equal(withTail.reason, "The price moved past your slippage setting. Nothing was traded.");

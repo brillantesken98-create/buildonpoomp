@@ -2,9 +2,10 @@
 import { Buffer } from "buffer";
 import type BN from "bn.js";
 import { type AccountInfo, type Connection, PublicKey } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getTokenMetadata } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync, getTokenMetadata } from "@solana/spl-token";
 import { FIXED_SUPPLY, INBOX_RESERVE_LAMPORTS, PUMP_AMM_PROGRAM_ID, PUMP_PROGRAM_ID, QUOTE_SOL, WSOL_MINT } from "./constants.js";
-import { bondingCurvePda, canonicalPoolPda, devEpochPda, epochPda, inboxPda, milestonesPda, platformPda, vaultPda } from "./pda.js";
+import { PUMP_LAYOUT } from "./generated/pump-layout.js";
+import { ammCreatorVaultAuthorityPda, bondingCurvePda, canonicalPoolPda, devEpochPda, epochPda, inboxPda, milestonesPda, platformPda, pumpCreatorVaultPda, vaultPda } from "./pda.js";
 import { getProgram, type RawPlatformAccount, type RawRewardEpochAccount, type RawVaultAccount, type RawMilestonesAccount } from "./program.js";
 import { normalizeQuoteMint, type QuoteKind, type QuoteRef } from "./quote.js";
 
@@ -501,30 +502,52 @@ export interface CurveState {
   creatorFeeBps: bigint;
   /** `initial_virtual_quote_reserves`: the seed. 0 on layouts that predate the field. */
   seed: bigint;
+  /**
+   * P0.7: creator fees pump.fun is holding on the curve itself
+   * (`BondingCurve.creator_fee`), waiting for a sweep. They belong to this
+   * coin's vault and the next `collect` brings them in. 0 on a curve shorter
+   * than the field.
+   */
+  creatorFeeWaiting: bigint;
+  /** pump.fun's own unswept protocol fees on the curve. Never ours; shown so a "waiting" figure can be explained. */
+  protocolFeesWaiting: bigint;
+  /** `created_at_slot`: the slot the coin was created in, for the first-slot fee and the early rule. 0 on a curve shorter than the field. */
+  createdAtSlot: bigint;
   /** True once `migrate_v2` has moved everything to the pool (every reserve is zero). */
   migrated: boolean;
 }
-/** The fields of pump's BondingCurve the vault reads, at the offsets the program uses. */
+/**
+ * The fields of pump's BondingCurve the vault reads, at the offsets of the
+ * vendored official IDL (src/generated/pump-layout.ts). A field past the end
+ * of the account reads as 0 or absent, so an older build on another cluster
+ * decodes instead of throwing.
+ */
 export function decodeCurve(address: PublicKey, data: Uint8Array): CurveState {
-  if (data.length < 81) throw new Error("not a bonding curve account");
+  const L = PUMP_LAYOUT.bondingCurve;
+  if (data.length < L.isMayhem) throw new Error("not a bonding curve account");
   const d = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  const virtualToken = d.readBigUInt64LE(8);
-  const realToken = d.readBigUInt64LE(24);
-  const complete = d[48] !== 0;
+  const u64 = (offset: number): bigint => (data.length >= offset + 8 ? d.readBigUInt64LE(offset) : 0n);
+  const flag = (offset: number): boolean => data.length > offset && d[offset] !== 0;
+  const virtualToken = u64(L.virtualToken);
+  const realToken = u64(L.realToken);
+  const complete = flag(L.complete);
   return {
     address,
     virtualToken,
-    virtualQuote: d.readBigUInt64LE(16),
+    virtualQuote: u64(L.virtualQuote),
     realToken,
-    realQuote: d.readBigUInt64LE(32),
+    realQuote: u64(L.realQuote),
     complete,
-    creator: new PublicKey(d.subarray(49, 81)),
-    isMayhemMode: d.length > 81 && d[81] !== 0,
-    isCashbackCoin: d.length > 82 && d[82] !== 0,
-    isHolderReward: d.length > 124 && d[124] !== 0,
-    quoteMint: normalizeQuoteMint(d.length >= 115 ? new PublicKey(d.subarray(83, 115)) : null),
-    creatorFeeBps: d.length >= 123 ? d.readBigUInt64LE(115) : 0n,
-    seed: d.length >= 150 ? d.readBigUInt64LE(142) : 0n,
+    creator: new PublicKey(d.subarray(L.creator, L.creator + 32)),
+    isMayhemMode: flag(L.isMayhem),
+    isCashbackCoin: flag(L.isCashback),
+    isHolderReward: flag(L.isHolderReward),
+    quoteMint: normalizeQuoteMint(data.length >= L.quoteMint + 32 ? new PublicKey(d.subarray(L.quoteMint, L.quoteMint + 32)) : null),
+    creatorFeeBps: u64(L.creatorFeeBps),
+    seed: u64(L.seed),
+    creatorFeeWaiting: u64(L.creatorFee),
+    protocolFeesWaiting: u64(L.protocolFees),
+    createdAtSlot: u64(L.createdAtSlot),
     migrated: complete && virtualToken === 0n && realToken === 0n,
   };
 }
@@ -540,20 +563,33 @@ export interface PoolState {
   virtualQuoteReserves: bigint;
   /** The pool's own creator fee rate (custom pairs); 0 = schedule. */
   creatorFeeBps: bigint;
+  /**
+   * P0.7: creator fees waiting in the pool (`Pool.creator_fees`), swept by the
+   * next `collect_amm`. 0 on a pool shorter than the field.
+   */
+  creatorFeesWaiting: bigint;
+  /** pump.fun's own unswept protocol fees in the pool. Never ours. */
+  protocolFeesWaiting: bigint;
 }
+/** The fields of PumpSwap's Pool the vault reads, at the offsets of the vendored official IDL. */
 export function decodePool(address: PublicKey, data: Uint8Array): PoolState {
-  if (data.length < 211) throw new Error("not a PumpSwap pool account");
+  const L = PUMP_LAYOUT.pool;
+  if (data.length < L.coinCreator) throw new Error("not a PumpSwap pool account");
   const d = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
   const key = (o: number) => new PublicKey(d.subarray(o, o + 32));
+  const u64 = (offset: number): bigint => (data.length >= offset + 8 ? d.readBigUInt64LE(offset) : 0n);
   return {
     address,
-    baseMint: key(43),
-    quoteMint: key(75),
-    poolBaseTokenAccount: key(139),
-    poolQuoteTokenAccount: key(171),
-    coinCreator: d.length >= 243 ? key(211) : null,
-    virtualQuoteReserves: d.length >= 261 ? (d.readBigInt64LE(253) << 64n) + d.readBigUInt64LE(245) : 0n,
-    creatorFeeBps: d.length >= 269 ? d.readBigUInt64LE(261) : 0n,
+    baseMint: key(L.baseMint),
+    quoteMint: key(L.quoteMint),
+    poolBaseTokenAccount: key(L.poolBase),
+    poolQuoteTokenAccount: key(L.poolQuote),
+    coinCreator: data.length >= L.coinCreator + 32 ? key(L.coinCreator) : null,
+    // i128: the low u64 first, then a signed high half
+    virtualQuoteReserves: data.length >= L.virtualQuoteReserves + 16 ? (d.readBigInt64LE(L.virtualQuoteReserves + 8) << 64n) + d.readBigUInt64LE(L.virtualQuoteReserves) : 0n,
+    creatorFeeBps: u64(L.creatorFeeBps),
+    creatorFeesWaiting: u64(L.creatorFees),
+    protocolFeesWaiting: u64(L.protocolFees),
   };
 }
 /** `amount` of an SPL Token / Token-2022 token account. */
@@ -677,6 +713,91 @@ export async function getCoinMarket(connection: Connection, mint: PublicKey, ref
   return out;
 }
 
+// ---- fees waiting at pump.fun (P0.7) --------------------------------------------
+export interface PendingCreatorFees {
+  /** On the bonding curve, waiting for a sweep. 0 once the curve no longer names the inbox as creator. */
+  onCurve: bigint;
+  /** In the PumpSwap pool, waiting for a sweep. 0 once the pool no longer names the inbox. */
+  inPool: bigint;
+  /** Swept into pump.fun's own creator vault for the inbox, waiting for `collect`. Keeps counting after a creator change: the drain still works. */
+  inPumpCreatorVault: bigint;
+  /** The same for PumpSwap's creator vault, waiting for `collect_amm`. */
+  inAmmCreatorVault: bigint;
+  /** Already on the vault's inbox and not split yet (what `unbookedAmount` reports). */
+  unbookedOnInbox: bigint;
+  /** The five above. Quote units. */
+  total: bigint;
+}
+
+/** Adds up what is waiting, from accounts already read. Pure, so the keeper can batch its own reads. */
+export function pendingCreatorFeesFrom(p: {
+  vault: VaultState;
+  curve: CurveState | null;
+  pool: PoolState | null;
+  /** Lamports on pump.fun's creator vault PDA (SOL coins keep legacy fees there) and the balance of its quote token account. */
+  pumpCreatorVaultLamports: bigint;
+  pumpCreatorVaultQuote: bigint;
+  /** Balance of PumpSwap's creator vault token account. */
+  ammCreatorVaultQuote: bigint;
+  /** The inbox's lamports (SOL coin) or its quote token account's balance. */
+  held: bigint;
+  /** Rent-exempt minimum left in a lamport-holding PDA. Default: that of an account with no data. */
+  rentReserve?: bigint;
+}): PendingCreatorFees {
+  const inbox = p.vault.inbox;
+  const isSol = p.vault.quote.kind === QUOTE_SOL;
+  const reserve = p.rentReserve ?? INBOX_RESERVE_LAMPORTS;
+  const aboveRent = p.pumpCreatorVaultLamports > reserve ? p.pumpCreatorVaultLamports - reserve : 0n;
+  const onCurve = p.curve && p.curve.creator.equals(inbox) ? p.curve.creatorFeeWaiting : 0n;
+  const inPool = p.pool && p.pool.coinCreator?.equals(inbox) ? p.pool.creatorFeesWaiting : 0n;
+  const inPumpCreatorVault = p.pumpCreatorVaultQuote + (isSol ? aboveRent : 0n);
+  const inAmmCreatorVault = p.ammCreatorVaultQuote;
+  const unbookedOnInbox = unbookedAmount(p.held, p.vault);
+  return { onCurve, inPool, inPumpCreatorVault, inAmmCreatorVault, unbookedOnInbox, total: onCurve + inPool + inPumpCreatorVault + inAmmCreatorVault + unbookedOnInbox };
+}
+
+/** The inbox's own quote token account (a token quote); the inbox itself holds a SOL coin's quote. */
+const inboxQuoteAccount = (v: VaultState) => (v.quote.kind === QUOTE_SOL ? v.inbox : getAssociatedTokenAddressSync(v.quote.mint, v.inbox, true, v.quote.tokenProgram));
+
+/** The accounts `getPendingCreatorFees` reads for one coin, in the order it reads them. */
+const pendingKeys = (v: VaultState): PublicKey[] => {
+  const creatorVault = pumpCreatorVaultPda(v.inbox);
+  const ammVault = ammCreatorVaultAuthorityPda(v.inbox);
+  const ata = (owner: PublicKey) => getAssociatedTokenAddressSync(v.quote.mint, owner, true, v.quote.tokenProgram);
+  return [bondingCurvePda(v.mint), canonicalPoolPda(v.mint, v.quote.mint), creatorVault, ata(creatorVault), ata(ammVault), v.inbox, inboxQuoteAccount(v)];
+};
+
+/** Reads the seven accounts of `pendingKeys` into the pieces of `pendingCreatorFeesFrom`. */
+function pendingFromInfos(vault: VaultState, infos: (AccountInfo<Buffer> | null)[]): PendingCreatorFees {
+  const [curveInfo, poolInfo, creatorVaultInfo, creatorVaultAta, ammVaultAta, inboxInfo, inboxQuote] = infos;
+  const amount = (a: AccountInfo<Buffer> | null | undefined) => (a ? tokenAccountAmount(a.data) : 0n);
+  return pendingCreatorFeesFrom({
+    vault,
+    curve: ownedBy(curveInfo ?? null, PUMP_PROGRAM_ID) ? decodeCurve(bondingCurvePda(vault.mint), curveInfo!.data) : null,
+    pool: ownedBy(poolInfo ?? null, PUMP_AMM_PROGRAM_ID) ? decodePool(canonicalPoolPda(vault.mint, vault.quote.mint), poolInfo!.data) : null,
+    pumpCreatorVaultLamports: BigInt(creatorVaultInfo?.lamports ?? 0),
+    pumpCreatorVaultQuote: amount(creatorVaultAta),
+    ammCreatorVaultQuote: amount(ammVaultAta),
+    held: vault.quote.kind === QUOTE_SOL ? BigInt(inboxInfo?.lamports ?? 0) : amount(inboxQuote),
+  });
+}
+
+/**
+ * Quote units of this coin's creator fees that pump.fun or the vault is
+ * holding and has not split yet: on the curve, in the pool, in either creator
+ * vault, and on the inbox. One `getMultipleAccountsInfo` call, plus one read
+ * of the vault unless it is passed in.
+ *
+ * Anyone can run the next `collect` / `collect_amm`, and then the vault splits
+ * these by the coin's rules. Nothing here is a promise about when that happens.
+ */
+export async function getPendingCreatorFees(connection: Connection, programId: PublicKey, mint: PublicKey, opts: { vault?: VaultState } = {}): Promise<PendingCreatorFees> {
+  const vault = opts.vault ?? (await getVaultState(connection, mint, { programId }));
+  if (!vault) throw new Error("this coin has no vault under that program id");
+  const infos = await connection.getMultipleAccountsInfo(pendingKeys(vault), "confirmed");
+  return pendingFromInfos(vault, infos);
+}
+
 export interface CoinListing {
   vault: VaultState;
   curve: CurveState | null;
@@ -686,19 +807,22 @@ export interface CoinListing {
   held: bigint;
   /** Fees that arrived and are not split yet, in quote units. */
   unbookedAmount: bigint;
+  /** P0.7: that figure plus everything still waiting at pump.fun. */
+  pendingCreatorFees: PendingCreatorFees;
 }
-/** Vaults plus their bonding curves and balances, in batches of 99 accounts per RPC call. */
+/** Vaults plus their bonding curves, balances and waiting fees, in batches of 98 accounts per RPC call (7 per coin). */
 export async function listCoins(connection: Connection, opts: ListVaultsOptions): Promise<CoinListing[]> {
   const vaults = await listVaults(connection, opts);
-  const quoteAccount = (v: VaultState) => (v.quote.kind === QUOTE_SOL ? v.inbox : PublicKey.findProgramAddressSync([v.inbox.toBytes(), v.quote.tokenProgram.toBytes(), v.quote.mint.toBytes()], new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"))[0]);
-  const keys = vaults.flatMap((v) => [bondingCurvePda(v.mint), v.inbox, quoteAccount(v)]);
+  const keys = vaults.flatMap(pendingKeys);
   const infos: (AccountInfo<Buffer> | null)[] = [];
-  for (let i = 0; i < keys.length; i += 99) infos.push(...(await connection.getMultipleAccountsInfo(keys.slice(i, i + 99))));
+  for (let i = 0; i < keys.length; i += 98) infos.push(...(await connection.getMultipleAccountsInfo(keys.slice(i, i + 98))));
+  const per = 7;
   return vaults.map((vault, i) => {
-    const c = infos[i * 3] ?? null;
+    const mine = infos.slice(i * per, i * per + per);
+    const c = mine[0] ?? null;
     const curve = ownedBy(c, PUMP_PROGRAM_ID) ? decodeCurve(bondingCurvePda(vault.mint), c!.data) : null;
-    const held = vault.quote.kind === QUOTE_SOL ? BigInt(infos[i * 3 + 1]?.lamports ?? 0) : infos[i * 3 + 2] ? tokenAccountAmount(infos[i * 3 + 2]!.data) : 0n;
-    return { vault, curve, curveComplete: !!curve?.complete, held, unbookedAmount: unbookedAmount(held, vault) };
+    const pendingCreatorFees = pendingFromInfos(vault, mine);
+    return { vault, curve, curveComplete: !!curve?.complete, held: vault.quote.kind === QUOTE_SOL ? BigInt(mine[5]?.lamports ?? 0) : mine[6] ? tokenAccountAmount(mine[6]!.data) : 0n, unbookedAmount: pendingCreatorFees.unbookedOnInbox, pendingCreatorFees };
   });
 }
 

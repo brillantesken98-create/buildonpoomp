@@ -58,6 +58,7 @@ import {
   asRemaining,
   impactCapCenti,
   capCreatorShare,
+  V3_ARGS_OFF,
   v1Rules,
   type RewardLeaf,
 } from "./helpers";
@@ -149,7 +150,12 @@ function createV2Ix(mint: PublicKey, user: PublicKey, over: Record<string, any> 
   });
 }
 
-/** init_vault args; maxPlatformFeeBps defaults to the highest fee the tests set (500). */
+/**
+ * init_vault args; maxPlatformFeeBps defaults to the highest fee the tests set
+ * (500). Version 3's three arguments are 0 here, which is what makes this
+ * whole file the "a launch that asks for nothing new is the version 2 launch"
+ * proof.
+ */
 const vaultArgs = (o: Partial<Record<string, any>> = {}) => ({
   rules: rules(),
   maxPlatformFeeBps: 500,
@@ -159,6 +165,7 @@ const vaultArgs = (o: Partial<Record<string, any>> = {}) => ({
   devVestingSecs: bn(0),
   milestones: [],
   milestoneConfirmSecs: bn(0),
+  ...V3_ARGS_OFF,
   ...o,
 });
 

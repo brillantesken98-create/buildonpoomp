@@ -6,7 +6,6 @@
 // Browser-safe: the connection is always a parameter and nothing signs or sends.
 import { Buffer } from "buffer";
 import BN from "bn.js";
-import { sha256 } from "@noble/hashes/sha256";
 import {
   type AddressLookupTableAccount,
   ComputeBudgetProgram,
@@ -17,7 +16,7 @@ import {
   VersionedTransaction,
   type VersionedTransactionResponse,
 } from "@solana/web3.js";
-import { TOKEN_2022_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-token";
+import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-token";
 import {
   PUMP_FEE_CONFIG_PDA,
   PUMP_SDK,
@@ -28,9 +27,11 @@ import {
   type FeeConfig,
   type Global,
 } from "@pump-fun/pump-sdk";
-import { OFFLINE_PUMP_AMM_PROGRAM, OnlinePumpAmmSdk, PUMP_AMM_SDK, buyQuoteInput, computeFeesBps as poolFeesBps, sellBaseInput } from "@pump-fun/pump-swap-sdk";
+import { OnlinePumpAmmSdk, PUMP_AMM_SDK, buyQuoteInput, computeFeesBps as poolFeesBps, sellBaseInput } from "@pump-fun/pump-swap-sdk";
+import { decodeBlock0TaxBps, decodeCurveBlock0, withBlock0 } from "./block0.js";
 import {
   BURN_ADDRESSES,
+  CURVE_FEE_SUPPLY,
   DEFAULT_CURVE_SLIPPAGE_BPS,
   DEFAULT_POOL_SLIPPAGE_BPS,
   FIXED_SUPPLY,
@@ -40,9 +41,13 @@ import {
   MIN_TRADE_SLIPPAGE_BPS,
   PUMP_AMM_PROGRAM_ID,
   PUMP_PROGRAM_ID,
+  USDC_MINT,
   WSOL_MINT,
 } from "./constants.js";
+import { explainTradeError } from "./errors.js";
+import { PUMP_DISCRIMINATORS } from "./generated/pump-layout.js";
 import { boostVaultAuthorityPda, bondingCurvePda, canonicalPoolPda, devLockPda, inboxPda, pumpGlobalPda, pumpPoolAuthorityPda, vaultPda } from "./pda.js";
+import { decodePumpAmmEvent, decodePumpEvent, type DecodedPumpEvent } from "./pump-events.js";
 import { tokenAta } from "./pump.js";
 import { type CoinMarket, type Venue, getCoinMarket, tokenAccountAmount } from "./state.js";
 
@@ -59,6 +64,16 @@ export interface TradeFees {
   lpBps: bigint;
   totalBps: bigint;
 }
+export interface TradeBlock0 {
+  /** `Global.block0_tax_bps` as it stands right now; 0 means the fee is switched off. */
+  bps: bigint;
+  /** The slot the coin was created in: trades in it (or earlier) are the ones in scope. */
+  createdAtSlot: bigint;
+  /** The coin's `tax_exempt_creator`: on this platform the vault's inbox PDA, so only the locked dev buy is exempt. */
+  exemptCreator: PublicKey;
+  /** True when THIS state's quotes carry the fee: the rate is above 0, the read slot is in scope and the trader is not the exempt creator. */
+  applies: boolean;
+}
 export interface TradeState {
   mint: PublicKey;
   /** The wallet the state was read for (its token accounts decide which create instructions a trade needs); null for a quote-only state. */
@@ -74,6 +89,12 @@ export interface TradeState {
   /** True when PumpSwap has buys or sells switched off (pool venue only). */
   buysDisabled: boolean;
   sellsDisabled: boolean;
+  /**
+   * pump.fun's first-slot fee for this coin (P0.4), or null on the pool venue
+   * and on a curve too short to carry the fields. While `applies` is true the
+   * rate is already inside `fees.protocolBps` and inside every quote.
+   */
+  block0: TradeBlock0 | null;
   /** pump.fun SDK objects the quote functions use. Opaque to callers. */
   internal: {
     global: Global | null;
@@ -85,12 +106,23 @@ export interface TradeState {
   };
 }
 
+export interface TradeStateOptions {
+  /**
+   * Quote as if the read slot were the coin's creation slot, without asking
+   * the node for the slot: for a trade built into the launch transaction
+   * itself, where the coin does not exist yet when the quote is made.
+   */
+  assumeCreationSlot?: boolean;
+}
+
 /**
  * Everything a quote and a trade need, read live: the venue, reserves, fee
  * rates in force and pump.fun's own config accounts. Pass `user` to build
- * transactions from it; leave it out for quotes only.
+ * transactions from it; leave it out for quotes only. When pump.fun's
+ * first-slot fee is set and this trade is in scope for it, the rate is read
+ * from the same bytes and carried into every quote made from this state.
  */
-export async function getTradeState(connection: Connection, mint: PublicKey, user?: PublicKey): Promise<TradeState> {
+export async function getTradeState(connection: Connection, mint: PublicKey, user?: PublicKey, opts: TradeStateOptions = {}): Promise<TradeState> {
   const market = await getCoinMarket(connection, mint);
   const base: TradeState = {
     mint,
@@ -104,17 +136,38 @@ export async function getTradeState(connection: Connection, mint: PublicKey, use
     fees: null,
     buysDisabled: false,
     sellsDisabled: false,
+    block0: null,
     internal: { global: null, feeConfig: null, bondingCurve: null, curveBaseTokenBalance: null, mintSupply: market.supply === null ? null : bn(market.supply), swap: null },
   };
   if (market.venue === "curve") {
     const curveKey = bondingCurvePda(mint);
     const [g, fc, c, cb] = await connection.getMultipleAccountsInfo([pumpGlobalPda(), PUMP_FEE_CONFIG_PDA, curveKey, tokenAta(mint, curveKey)], "confirmed");
     if (!g || !fc || !c) throw new Error("pump.fun's accounts for this coin could not be read");
-    const global = PUMP_SDK.decodeGlobal(g);
-    const feeConfig = PUMP_SDK.decodeFeeConfig(fc);
+    // P0.4: the first-slot fee is read from the SAME bytes, so there is no
+    // extra round trip unless a rate is actually set.
+    const bps = decodeBlock0TaxBps(g.data);
+    const curveBlock0 = decodeCurveBlock0(c.data);
+    if (curveBlock0) {
+      let applies = false;
+      if (bps > 0n) {
+        // Pump's rule is `current_slot <= created_at_slot && user != tax_exempt_creator`.
+        // With no wallet given the quote is for "some wallet", and every wallet
+        // but the exempt creator pays, so the fee is shown rather than hidden.
+        const currentSlot = opts.assumeCreationSlot ? curveBlock0.createdAtSlot : BigInt(await connection.getSlot("confirmed"));
+        applies = currentSlot <= curveBlock0.createdAtSlot && !(user ?? PublicKey.default).equals(curveBlock0.taxExemptCreator);
+      }
+      base.block0 = { bps, createdAtSlot: curveBlock0.createdAtSlot, exemptCreator: curveBlock0.taxExemptCreator, applies };
+    }
+    // While the fee applies, pump.fun's own quote code does the arithmetic on
+    // a fee config and Global whose protocol rate carries it.
+    const taxed = withBlock0(PUMP_SDK.decodeFeeConfig(fc), PUMP_SDK.decodeGlobal(g), base.block0?.applies ? bps : 0n);
+    const global = taxed.global;
+    const feeConfig = taxed.feeConfig;
     const bondingCurve = PUMP_SDK.decodeBondingCurve(c);
     base.internal = { ...base.internal, global, feeConfig, bondingCurve, curveBaseTokenBalance: bn(cb ? tokenAccountAmount(cb.data) : 0n) };
-    const f = curveFeesBps({ global, feeConfig, mintSupply: base.internal.mintSupply ?? bondingCurve.tokenTotalSupply, virtualQuoteReserves: bondingCurve.virtualQuoteReserves, virtualTokenReserves: bondingCurve.virtualTokenReserves, quoteMint: bondingCurve.quoteMint, creatorFeeBps: bondingCurve.creatorFeeBps });
+    // P0.5: pump.fun keys a non-mayhem curve's tier on a fixed supply, not on
+    // the live one, so our own buybacks' burns cannot move the tier.
+    const f = curveFeesBps({ global, feeConfig, mintSupply: bn(CURVE_FEE_SUPPLY), virtualQuoteReserves: bondingCurve.virtualQuoteReserves, virtualTokenReserves: bondingCurve.virtualTokenReserves, quoteMint: bondingCurve.quoteMint, creatorFeeBps: bondingCurve.creatorFeeBps });
     const protocolBps = big(f.protocolFeeBps);
     const creatorBps = big(f.creatorFeeBps);
     base.fees = { protocolBps, creatorBps, lpBps: 0n, totalBps: protocolBps + creatorBps };
@@ -161,6 +214,8 @@ export interface TradeQuoteBase {
   feeProtocol: bigint;
   feeCreator: bigint;
   feeLp: bigint;
+  /** The part of `feeProtocol` that is pump.fun's first-slot fee: 0 unless this trade is in scope for it. It goes to pump.fun, not to the coin's vault. */
+  feeBlock0: bigint;
   /** How far this trade moves the spot price, basis points. */
   priceImpactBps: number;
   /** Spot price before and after, as fractions (quote units per coin base unit). */
@@ -211,6 +266,7 @@ export function quoteBuy(state: TradeState, quoteIn: bigint, slippageBps?: numbe
   const before = state.market.price!;
   const net = (quoteIn * BPS) / (BPS + f.totalBps);
   const feeOf = (bps: bigint) => (net * bps) / BPS;
+  const block0Bps = state.block0?.applies ? state.block0.bps : 0n;
   let tokensOut: bigint;
   let after: { num: bigint; den: bigint };
   let crossesGraduation = false;
@@ -260,6 +316,7 @@ export function quoteBuy(state: TradeState, quoteIn: bigint, slippageBps?: numbe
     feeProtocol: feeOf(f.protocolBps),
     feeCreator: feeOf(f.creatorBps),
     feeLp: feeOf(f.lpBps),
+    feeBlock0: feeOf(block0Bps),
     priceImpactBps: impactBps(before, after),
     priceBefore: before,
     priceAfter: after,
@@ -317,6 +374,7 @@ export function quoteSell(state: TradeState, tokensIn: bigint, slippageBps?: num
   }
   if (quoteOut <= 0n) throw new Error("the amount is too small to sell for anything");
   const feeOf = (bps: bigint) => (gross * bps) / BPS;
+  const block0Bps = state.block0?.applies ? state.block0.bps : 0n;
   const minQuoteOut = (quoteOut * (BPS - BigInt(slip))) / BPS;
   return {
     side: "sell",
@@ -328,6 +386,7 @@ export function quoteSell(state: TradeState, tokensIn: bigint, slippageBps?: num
     feeProtocol: feeOf(f.protocolBps),
     feeCreator: feeOf(f.creatorBps),
     feeLp: feeOf(f.lpBps),
+    feeBlock0: feeOf(block0Bps),
     priceImpactBps: impactBps(before, after),
     priceBefore: before,
     priceAfter: after,
@@ -374,17 +433,9 @@ export interface BuiltTrade<Q> {
   unitsConsumed: number | null;
 }
 
-/** A plain-language reason for the pump.fun error codes a trade meets most often. */
-export function explainTradeError(logsOrMessage: string): string {
-  const t = logsOrMessage;
-  if (/6002|TooMuchSolRequired|6003|TooLittleSolReceived|ExceededSlippage|6004|slippage|6042|BuySlippageBelowMinTokensOut|6040/i.test(t)) return "The price moved past your slippage setting. Nothing was traded.";
-  if (/6005|BondingCurveComplete/i.test(t)) return "The bonding curve has just completed. Trading continues on PumpSwap once pump.fun's migration has run.";
-  if (/DisabledBuy/i.test(t)) return "pump.fun has paused buying on PumpSwap. Selling still works.";
-  if (/DisabledSell/i.test(t)) return "pump.fun has paused selling on PumpSwap.";
-  if (/insufficient (funds|lamports)|0x1\b/i.test(t)) return "The wallet does not hold enough to make this trade and pay its fees.";
-  return "The trade would fail right now.";
-}
-
+// P0.6: `explainTradeError` moved to src/errors.ts, where the failing program
+// is read from the logs before a number is looked up. Re-exported from the
+// package entry; this file only uses it for its own simulation failures.
 async function finish<Q>(p: BuildTradeParams, venue: "curve" | "pool", quote: Q, ixs: TransactionInstruction[]): Promise<BuiltTrade<Q>> {
   let blockhash = p.recentBlockhash;
   let lastValidBlockHeight: number | null = null;
@@ -404,11 +455,11 @@ async function finish<Q>(p: BuildTradeParams, venue: "curve" | "pool", quote: Q,
     const sim = await p.connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" });
     if (sim.value.err) {
       const logs = (sim.value.logs ?? []).join("\n");
-      throw new Error(`${explainTradeError(`${JSON.stringify(sim.value.err)}\n${logs}`)} (simulation: ${JSON.stringify(sim.value.err)}${logs ? `; ${(sim.value.logs ?? []).slice(-3).join(" | ")}` : ""})`);
+      throw new Error(`${explainTradeError(`${JSON.stringify(sim.value.err)}\n${logs}`, venue)} (simulation: ${JSON.stringify(sim.value.err)}${logs ? `; ${(sim.value.logs ?? []).slice(-3).join(" | ")}` : ""})`);
     }
     unitsConsumed = sim.value.unitsConsumed ?? null;
   }
-  return { transaction: tx, quote, venue, bytes, recentBlockhash: blockhash, lastValidBlockHeight, tokenAccountCreates: ixs.filter((ix) => ix.programId.toBase58() === "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL").length, unitsConsumed };
+  return { transaction: tx, quote, venue, bytes, recentBlockhash: blockhash, lastValidBlockHeight, tokenAccountCreates: ixs.filter((ix) => ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM_ID)).length, unitsConsumed };
 }
 
 function checkSlippageAck(p: BuildTradeParams, slip: number) {
@@ -574,7 +625,7 @@ export interface MarketCap {
 /** Market cap of a coin, stating the quote unit. Null when the coin does not exist or sits between curve completion and migration (no price). */
 export function marketCapOf(market: CoinMarket): MarketCap | null {
   if (!market.price || !market.venue || !market.quoteMint || market.quoteDecimals === null || market.marketCapFixedSupply === null) return null;
-  const unit = market.quoteMint.equals(WSOL_MINT) ? "SOL" : market.quoteMint.toBase58() === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ? "USDC" : "token";
+  const unit = market.quoteMint.equals(WSOL_MINT) ? "SOL" : market.quoteMint.equals(USDC_MINT) ? "USDC" : "token";
   return {
     quoteMint: market.quoteMint,
     quoteDecimals: market.quoteDecimals,
@@ -684,6 +735,19 @@ export interface TradeRecord {
   feeProtocol: bigint;
   feeCreator: bigint;
   feeLp: bigint;
+  /**
+   * pump.fun's first-slot fee on this trade (`block0_fee`), part of
+   * `feeProtocol`. 0 on a pool trade, on a coin created before pump.fun added
+   * the field, and on a row read by the fallback decoder.
+   */
+  feeBlock0: bigint;
+  /**
+   * pump.fun's buyback slice of this trade (`buyback_fee`): it buys and burns
+   * on the coin's pool later. MEASURED COMMENT, replaced by test E6: upstream
+   * does not say whether this amount sits inside `feeProtocol` or beside it,
+   * so do not add the two together.
+   */
+  feeBuyback: bigint;
   /** Spot price after the trade as a fraction: quote units per coin base unit (reserves after the trade). */
   priceNum: bigint;
   priceDen: bigint;
@@ -717,11 +781,37 @@ function base58Decode(s: string): Uint8Array {
   }
   return Uint8Array.from(bytes);
 }
+// Anchor emits an event as a self-CPI whose data is this tag, then the event's
+// own 8-byte discriminator, then its Borsh body.
 const EVENT_IX_TAG = Uint8Array.from([0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d]);
-const disc = (name: string) => sha256(new TextEncoder().encode(`event:${name}`)).subarray(0, 8);
-const D = { trade: disc("TradeEvent"), postComplete: disc("PostCompleteBuyEvent"), buy: disc("BuyEvent"), sell: disc("SellEvent"), boost: disc("BoostBuyAndBurnEvent") };
+const D = {
+  trade: Uint8Array.from(PUMP_DISCRIMINATORS.pump.events.TradeEvent),
+  postComplete: Uint8Array.from(PUMP_DISCRIMINATORS.pump.events.PostCompleteBuyEvent),
+  buy: Uint8Array.from(PUMP_DISCRIMINATORS.pumpAmm.events.BuyEvent),
+  sell: Uint8Array.from(PUMP_DISCRIMINATORS.pumpAmm.events.SellEvent),
+  boost: Uint8Array.from(PUMP_DISCRIMINATORS.pumpAmm.events.BoostBuyAndBurnEvent),
+};
 const eq = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const fixedCap = (num: bigint, den: bigint) => (den > 0n ? (num * FIXED_SUPPLY) / den : 0n);
+
+// ---- event fields ----------------------------------------------------------
+// Rows are built from field NAMES, so the same builder serves the vendored-IDL
+// decoder (snake_case, every field) and pump-sdk's older decoder (camelCase,
+// without the fields its IDL predates, which then read as 0).
+type EventFields = Readonly<Record<string, unknown>>;
+const camel = (name: string) => name.replace(/_([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
+const field = (d: EventFields, name: string): unknown => (name in d ? d[name] : d[camel(name)]);
+const num = (d: EventFields, name: string): bigint => {
+  const v = field(d, name);
+  return v === undefined || v === null ? 0n : big(v as { toString(): string });
+};
+const pubkey = (d: EventFields, name: string): PublicKey | null => (field(d, name) as PublicKey | undefined) ?? null;
+const isTrue = (d: EventFields, name: string): boolean => field(d, name) === true;
+/** The curve stores the zero key for a SOL coin, and pump-sdk's decoder may leave the field out. */
+const quoteMintOf = (d: EventFields, fallback: PublicKey): PublicKey => {
+  const k = pubkey(d, "quote_mint");
+  return !k || k.equals(PublicKey.default) ? fallback : k;
+};
 
 export interface ParseTradeFilter {
   /** The coin. */
@@ -731,17 +821,136 @@ export interface ParseTradeFilter {
   /** The coin's quote mint, recorded on pool trades (the pool events do not carry it). Default wrapped SOL. */
   quoteMint?: PublicKey;
 }
+type RowCommon = Pick<TradeRecord, "mint" | "signature" | "slot" | "blockTime">;
+
+/** A curve trade (`TradeEvent`). */
+function curveRow(d: EventFields, common: RowCommon, eventIndex: number, filter: ParseTradeFilter): TradeRecord | null {
+  if (!pubkey(d, "mint")?.equals(filter.mint)) return null;
+  const quote = num(d, "quote_amount");
+  const amount = quote > 0n ? quote : num(d, "sol_amount");
+  // MEASURED COMMENT, replaced by test E6: upstream calls `fee`, `creator_fee`
+  // and `buyback_fee` "the amounts charged" without saying whether the buyback
+  // slice sits inside `fee`, so only the two certain ones are added here.
+  const fees = num(d, "fee") + num(d, "creator_fee");
+  const vq = num(d, "virtual_quote_reserves") > 0n ? num(d, "virtual_quote_reserves") : num(d, "virtual_sol_reserves");
+  const vt = num(d, "virtual_token_reserves");
+  const isBuy = isTrue(d, "is_buy");
+  return {
+    ...common,
+    eventIndex,
+    venue: "curve",
+    side: isBuy ? "buy" : "sell",
+    trader: pubkey(d, "user"),
+    tokenAmount: num(d, "token_amount"),
+    quoteAmount: isBuy ? amount + fees : amount - fees,
+    quoteMint: quoteMintOf(d, WSOL_MINT),
+    feeProtocol: num(d, "fee"),
+    feeCreator: num(d, "creator_fee"),
+    feeLp: 0n,
+    feeBlock0: num(d, "block0_fee"),
+    feeBuyback: num(d, "buyback_fee"),
+    priceNum: vq,
+    priceDen: vt,
+    marketCapAfter: fixedCap(vq, vt),
+  };
+}
+
+/** The part of a curve-completing buy pump.fun fills at the new pool's price (`PostCompleteBuyEvent`). */
+function completionRow(d: EventFields, common: RowCommon, eventIndex: number, filter: ParseTradeFilter): TradeRecord | null {
+  if (!pubkey(d, "mint")?.equals(filter.mint)) return null;
+  const priceNum = num(d, "pool_quote_reserves_after");
+  const priceDen = num(d, "pool_base_reserves_after");
+  return {
+    ...common,
+    eventIndex,
+    venue: "curve-completion",
+    side: "buy",
+    trader: pubkey(d, "user"),
+    tokenAmount: num(d, "base_out"),
+    quoteAmount: num(d, "quote_in"),
+    quoteMint: quoteMintOf(d, WSOL_MINT),
+    feeProtocol: num(d, "fee"),
+    feeCreator: num(d, "creator_fee"),
+    feeLp: 0n,
+    feeBlock0: num(d, "block0_fee"),
+    feeBuyback: num(d, "buyback_fee"),
+    priceNum,
+    priceDen,
+    marketCapAfter: fixedCap(priceNum, priceDen),
+  };
+}
+
+/** A pool trade (`BuyEvent` / `SellEvent`). */
+function poolRow(d: EventFields, side: "buy" | "sell", common: RowCommon, eventIndex: number, filter: ParseTradeFilter): TradeRecord | null {
+  if (!filter.pool || !pubkey(d, "pool")?.equals(filter.pool)) return null;
+  const reserves = num(d, "pool_quote_token_reserves") + num(d, "virtual_quote_reserves");
+  const priceNum = side === "buy" ? reserves + num(d, "quote_amount_in_with_lp_fee") : reserves - num(d, "quote_amount_out_without_lp_fee");
+  const priceDen = side === "buy" ? num(d, "pool_base_token_reserves") - num(d, "base_amount_out") : num(d, "pool_base_token_reserves") + num(d, "base_amount_in");
+  const positive = priceNum > 0n ? priceNum : 0n;
+  return {
+    ...common,
+    eventIndex,
+    venue: "pool",
+    side,
+    trader: pubkey(d, "user"),
+    tokenAmount: side === "buy" ? num(d, "base_amount_out") : num(d, "base_amount_in"),
+    quoteAmount: side === "buy" ? num(d, "user_quote_amount_in") : num(d, "user_quote_amount_out"),
+    quoteMint: filter.quoteMint ?? WSOL_MINT,
+    feeProtocol: num(d, "protocol_fee"),
+    feeCreator: num(d, "coin_creator_fee"),
+    feeLp: num(d, "lp_fee"),
+    feeBlock0: 0n, // PumpSwap trades are never in scope for the first-slot fee
+    feeBuyback: num(d, "buyback_fee"),
+    priceNum: positive,
+    priceDen,
+    marketCapAfter: fixedCap(positive, priceDen),
+  };
+}
+
+/** pump.fun buying and burning with the pool's boost vault (`BoostBuyAndBurnEvent`): no trader, and a real price. */
+function boostRow(d: EventFields, common: RowCommon, eventIndex: number, filter: ParseTradeFilter): TradeRecord | null {
+  if (!filter.pool || !pubkey(d, "pool")?.equals(filter.pool)) return null;
+  // P0.10: the event carries the reserves after the burn, so the row no longer
+  // has to be written with a zero price. `virtual_quote_reserves` is signed.
+  const priceNum = num(d, "real_quote_reserves_after") + num(d, "virtual_quote_reserves");
+  const priceDen = num(d, "base_reserves_after");
+  const positive = priceNum > 0n ? priceNum : 0n;
+  return {
+    ...common,
+    eventIndex,
+    venue: "pool",
+    side: "boost",
+    trader: null,
+    tokenAmount: num(d, "base_amount_burned"),
+    quoteAmount: num(d, "quote_amount_in_used"),
+    quoteMint: filter.quoteMint ?? WSOL_MINT,
+    feeProtocol: 0n,
+    feeCreator: 0n,
+    feeLp: 0n,
+    feeBlock0: 0n,
+    feeBuyback: 0n,
+    priceNum: positive,
+    priceDen,
+    marketCapAfter: fixedCap(positive, priceDen),
+  };
+}
+
 /**
  * Every trade of `filter.mint` in a fetched transaction, decoded from pump.fun's
  * and PumpSwap's own events (they are emitted as inner instructions, so the
  * transaction must be fetched with its metadata). Failed transactions give [].
+ *
+ * Events are decoded against the vendored official IDLs. If one does not
+ * decode (a field removed upstream, say), the row is read again with
+ * @pump-fun/pump-sdk's older decoder, which does not know the newest fields
+ * and reports them as 0, so an upgrade never silently drops a trade.
  */
 export function parseTradeEvents(tx: VersionedTransactionResponse | null, signature: string, filter: ParseTradeFilter): TradeRecord[] {
   if (!tx || !tx.meta || tx.meta.err) return [];
   const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta.loadedAddresses ?? undefined });
   const out: TradeRecord[] = [];
   let index = 0;
-  const common = { mint: filter.mint, signature, slot: tx.slot, blockTime: tx.blockTime ?? null };
+  const common: RowCommon = { mint: filter.mint, signature, slot: tx.slot, blockTime: tx.blockTime ?? null };
   for (const group of tx.meta.innerInstructions ?? []) {
     for (const ix of group.instructions) {
       const program = keys.get(ix.programIdIndex);
@@ -756,47 +965,35 @@ export function parseTradeEvents(tx: VersionedTransactionResponse | null, signat
         continue;
       }
       if (data.length < 16 || !eq(data.subarray(0, 8), EVENT_IX_TAG)) continue;
-      const d = data.subarray(8, 16);
-      const body = Buffer.from(data.subarray(16));
+      const payload = data.subarray(8); // the event's own discriminator, then its body
+      const d = payload.subarray(0, 8);
       const eventIndex = index++;
+      let row: TradeRecord | null = null;
+      let decoded: DecodedPumpEvent<string> | null = null;
+      let failed = false;
       try {
-        if (isPump && eq(d, D.trade)) {
-          const e = PUMP_SDK.decodeTradeEventBc(body);
-          if (!e.mint.equals(filter.mint)) continue;
-          const amount = big(e.quoteAmount).valueOf() > 0n ? big(e.quoteAmount) : big(e.solAmount);
-          const fees = big(e.fee) + big(e.creatorFee);
-          const vq = big(e.virtualQuoteReserves) > 0n ? big(e.virtualQuoteReserves) : big(e.virtualSolReserves);
-          const vt = big(e.virtualTokenReserves);
-          out.push({ ...common, eventIndex, venue: "curve", side: e.isBuy ? "buy" : "sell", trader: e.user, tokenAmount: big(e.tokenAmount), quoteAmount: e.isBuy ? amount + fees : amount - fees, quoteMint: e.quoteMint.equals(PublicKey.default) ? WSOL_MINT : e.quoteMint, feeProtocol: big(e.fee), feeCreator: big(e.creatorFee), feeLp: 0n, priceNum: vq, priceDen: vt, marketCapAfter: fixedCap(vq, vt) });
-        } else if (isPump && eq(d, D.postComplete)) {
-          const e = PUMP_SDK.decodePostCompleteBuyEvent(body);
-          if (!e.mint.equals(filter.mint)) continue;
-          const [num, den] = [big(e.poolQuoteReservesAfter), big(e.poolBaseReservesAfter)];
-          out.push({ ...common, eventIndex, venue: "curve-completion", side: "buy", trader: e.user, tokenAmount: big(e.baseOut), quoteAmount: big(e.quoteIn), quoteMint: e.quoteMint.equals(PublicKey.default) ? WSOL_MINT : e.quoteMint, feeProtocol: big(e.fee), feeCreator: big(e.creatorFee), feeLp: 0n, priceNum: num, priceDen: den, marketCapAfter: fixedCap(num, den) });
-        } else if (isAmm && filter.pool && (eq(d, D.buy) || eq(d, D.sell))) {
-          const quoteMint = filter.quoteMint ?? WSOL_MINT;
-          if (eq(d, D.buy)) {
-            const e = PUMP_SDK.decodeBuyEventAmm(body);
-            if (!e.pool.equals(filter.pool)) continue;
-            const num = big(e.poolQuoteTokenReserves) + big(e.virtualQuoteReserves) + big(e.quoteAmountInWithLpFee);
-            const den = big(e.poolBaseTokenReserves) - big(e.baseAmountOut);
-            out.push({ ...common, eventIndex, venue: "pool", side: "buy", trader: e.user, tokenAmount: big(e.baseAmountOut), quoteAmount: big(e.userQuoteAmountIn), quoteMint, feeProtocol: big(e.protocolFee), feeCreator: big(e.coinCreatorFee), feeLp: big(e.lpFee), priceNum: num, priceDen: den, marketCapAfter: fixedCap(num, den) });
-          } else {
-            const e = PUMP_SDK.decodeSellEventAmm(body);
-            if (!e.pool.equals(filter.pool)) continue;
-            const num = big(e.poolQuoteTokenReserves) + big(e.virtualQuoteReserves) - big(e.quoteAmountOutWithoutLpFee);
-            const den = big(e.poolBaseTokenReserves) + big(e.baseAmountIn);
-            out.push({ ...common, eventIndex, venue: "pool", side: "sell", trader: e.user, tokenAmount: big(e.baseAmountIn), quoteAmount: big(e.userQuoteAmountOut), quoteMint, feeProtocol: big(e.protocolFee), feeCreator: big(e.coinCreatorFee), feeLp: big(e.lpFee), priceNum: num > 0n ? num : 0n, priceDen: den, marketCapAfter: fixedCap(num > 0n ? num : 0n, den) });
-          }
-        } else if (isAmm && filter.pool && eq(d, D.boost)) {
-          const e = OFFLINE_PUMP_AMM_PROGRAM.coder.types.decode("boostBuyAndBurnEvent", body) as Record<string, { toString(): string } & PublicKey>;
-          if (!(e.pool as PublicKey).equals(filter.pool)) continue;
-          const num = BigInt(0);
-          out.push({ ...common, eventIndex, venue: "pool", side: "boost", trader: null, tokenAmount: big(e.baseAmountBurned ?? e.base_amount_burned ?? e.baseAmountOut ?? e.base_amount_out ?? "0"), quoteAmount: big(e.quoteAmountInUsed ?? e.quote_amount_in_used ?? "0"), quoteMint: filter.quoteMint ?? WSOL_MINT, feeProtocol: 0n, feeCreator: 0n, feeLp: 0n, priceNum: num, priceDen: 0n, marketCapAfter: 0n });
-        }
+        decoded = isPump ? decodePumpEvent(payload) : decodePumpAmmEvent(payload);
       } catch {
-        // an event layout this SDK does not know: skip it rather than guess
+        failed = true; // a body shorter than this layout: try the older decoder below
       }
+      if (decoded) {
+        if (decoded.name === "TradeEvent") row = curveRow(decoded.data, common, eventIndex, filter);
+        else if (decoded.name === "PostCompleteBuyEvent") row = completionRow(decoded.data, common, eventIndex, filter);
+        else if (decoded.name === "BuyEvent") row = poolRow(decoded.data, "buy", common, eventIndex, filter);
+        else if (decoded.name === "SellEvent") row = poolRow(decoded.data, "sell", common, eventIndex, filter);
+        else if (decoded.name === "BoostBuyAndBurnEvent") row = boostRow(decoded.data, common, eventIndex, filter);
+      } else if (failed) {
+        const body = Buffer.from(payload.subarray(8));
+        try {
+          if (isPump && eq(d, D.trade)) row = curveRow(PUMP_SDK.decodeTradeEventBc(body) as unknown as EventFields, common, eventIndex, filter);
+          else if (isPump && eq(d, D.postComplete)) row = completionRow(PUMP_SDK.decodePostCompleteBuyEvent(body) as unknown as EventFields, common, eventIndex, filter);
+          else if (isAmm && eq(d, D.buy)) row = poolRow(PUMP_SDK.decodeBuyEventAmm(body) as unknown as EventFields, "buy", common, eventIndex, filter);
+          else if (isAmm && eq(d, D.sell)) row = poolRow(PUMP_SDK.decodeSellEventAmm(body) as unknown as EventFields, "sell", common, eventIndex, filter);
+        } catch {
+          // an event layout neither decoder knows: skip it rather than guess
+        }
+      }
+      if (row) out.push(row);
     }
   }
   return out;

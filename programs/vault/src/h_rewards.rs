@@ -58,8 +58,15 @@ pub fn post_rewards_epoch(
         min_leaf_amount
     };
     v.last_epoch_posted_at = now;
+    let bucket_before = v.rewards_amount;
     v.rewards_amount = v.rewards_amount.checked_sub(total_amount).ok_or(VaultError::EpochAboveBucket)?;
     v.rewards_reserved_amount = add(v.rewards_reserved_amount, total_amount)?;
+    // F1: a real round restarts the stall clock; a dust round leaves it alone,
+    // so posting crumbs cannot hold the fallback off for ever.
+    if stall_reset_by_round(bucket_before, total_amount) {
+        v.rewards_due_since = 0;
+        touch_rewards_due(v, now);
+    }
     let epoch_id = v.next_epoch;
     v.next_epoch = add(v.next_epoch, 1)?;
 
@@ -185,6 +192,9 @@ pub fn expire_rewards_epoch(ctx: Context<ExpireRewardsEpoch>) -> Result<()> {
     let v = &mut ctx.accounts.vault;
     v.rewards_reserved_amount = sub(v.rewards_reserved_amount, unclaimed)?;
     v.rewards_amount = add(v.rewards_amount, unclaimed)?;
+    // F1: money coming back may make the bucket due, but never moves a date
+    // that is already running forward.
+    touch_rewards_due(v, now);
     emit!(RewardsEpochExpired {
         mint: v.mint,
         epoch_id: e.epoch_id,
@@ -206,6 +216,9 @@ pub fn cancel_rewards_epoch(ctx: Context<CancelRewardsEpoch>) -> Result<()> {
     let v = &mut ctx.accounts.vault;
     v.rewards_reserved_amount = sub(v.rewards_reserved_amount, unclaimed)?;
     v.rewards_amount = add(v.rewards_amount, unclaimed)?;
+    // F1: a cancel never resets the clock (the guardian cancelling a bad round
+    // must not buy the operator another whole period).
+    touch_rewards_due(v, now);
     emit!(RewardsEpochCancelled {
         mint: v.mint,
         epoch_id: e.epoch_id,
@@ -264,6 +277,10 @@ pub fn post_dev_epoch(
         VaultError::EpochTooSoon
     );
     v.last_dev_epoch_posted_at = now;
+    // F1: a dev round moves no quote, so this never starts or moves the
+    // rewards clock; it is here so every handler that touches a bucket does
+    // the same thing (plan 4.5).
+    touch_rewards_due(v, now);
     v.dev_dist_pending_tokens = sub(v.dev_dist_pending_tokens, total_tokens)?;
     v.dev_dist_reserved_tokens = add(v.dev_dist_reserved_tokens, total_tokens)?;
     let epoch_id = v.next_dev_epoch;
@@ -417,6 +434,9 @@ pub fn cancel_dev_epoch(ctx: Context<CancelDevEpoch>) -> Result<()> {
     let v = &mut ctx.accounts.vault;
     v.dev_dist_reserved_tokens = sub(v.dev_dist_reserved_tokens, unclaimed)?;
     v.dev_dist_pending_tokens = add(v.dev_dist_pending_tokens, unclaimed)?;
+    // F1: the returned tranche gets a full stall period of its own, so a late
+    // cancel cannot be followed by a burn in the same breath.
+    v.stall_anchor_ts = now;
     emit!(DevEpochCancelled {
         mint: v.mint,
         epoch_id: e.epoch_id,
@@ -438,6 +458,21 @@ pub fn pay_team_member(ctx: Context<PayTeamMember>, index: u8, create_if_missing
     let idx = index as usize;
     require!(idx < (v.team_len as usize).min(MAX_TEAM), VaultError::InvalidTeam);
     require_keys_eq!(ctx.accounts.member_wallet.key(), v.team[idx].wallet, VaultError::WrongRecipient);
+    // F7: the only wallet this refuses is a claim link of THIS slot that is
+    // still open. Every other wallet is paid as in version 2, program-owned or
+    // not, so a version 2 vault whose team wallet happens to be an account of
+    // ours keeps working.
+    {
+        let w = ctx.accounts.member_wallet.to_account_info();
+        if is_ours::<HeldShare>(&w) {
+            let data = w.try_borrow_data()?;
+            let hs = HeldShare::try_deserialize(&mut &data[..])?;
+            require!(
+                !(hs.mint == v.mint && hs.slot == index && hs.status == HELD_STATUS_OPEN),
+                VaultError::HeldShareNotClaimed
+            );
+        }
+    }
     let amount = v.team_owed[idx];
     require!(amount > 0, VaultError::NothingToPay);
     v.team_owed[idx] = 0;

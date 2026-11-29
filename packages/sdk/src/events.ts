@@ -4,7 +4,7 @@ import { PublicKey } from "@solana/web3.js";
 import { bopVaultIdl } from "./program.js";
 import { BOP_VAULT_IDL_JSON } from "./generated/idl.js";
 
-/** One of the program's 35 event names (see `VAULT_EVENT_NAMES`), PascalCase as in the IDL. */
+/** One of the program's 45 event names (see `VAULT_EVENT_NAMES`), PascalCase as in the IDL. */
 export type VaultEventName = string;
 
 /** A decoded field: u64/i64 as bigint, keys as PublicKey, byte arrays as Uint8Array, nested structs and lists as objects and arrays. */

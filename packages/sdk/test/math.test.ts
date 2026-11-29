@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+  PUMP_NAME_MAX_BYTES,
+  PUMP_SYMBOL_MAX_BYTES,
+  PUMP_URI_MAX_BYTES,
+  coinTextProblemMessage,
+  maxDevBuy,
+  quoteDevBuy,
+  validateCoinText,
   chooseBuybackSpend,
   curveBuybackPlan,
   curveRemainingCost,
@@ -333,4 +343,98 @@ test("solToLamports / lamportsToSol", () => {
   assert.equal(lamportsToSol(5_000n), "0.000005");
   assert.equal(lamportsToSol(0n), "0");
   assert.equal(lamportsToSol(-1n), "-0.000000001");
+});
+
+// ---- U7 (P0.2, P0.3): what pump.fun accepts as text, and as a dev buy -------
+test("validateCoinText counts UTF-8 bytes, which is what pump.fun's limits are in", () => {
+  const ok = { name: "poomp brick", symbol: "BRICK", uri: "x".repeat(200) };
+  assert.deepEqual(validateCoinText(ok), []);
+  assert.deepEqual(validateCoinText({ ...ok, name: "a".repeat(32) }), []);
+  assert.deepEqual(validateCoinText({ ...ok, name: "a".repeat(33) }), [{ field: "name", bytes: 33, max: 32 }]);
+  assert.deepEqual(validateCoinText({ ...ok, symbol: "a".repeat(13) }), []);
+  assert.deepEqual(validateCoinText({ ...ok, symbol: "a".repeat(14) }), [{ field: "symbol", bytes: 14, max: 13 }]);
+  assert.deepEqual(validateCoinText({ ...ok, uri: "x".repeat(201) }), [{ field: "uri", bytes: 201, max: 200 }]);
+  // multi-byte: 16 two-byte characters fit, 17 do not, although 17 characters look shorter than 32
+  assert.equal(new TextEncoder().encode("é".repeat(16)).length, 32);
+  assert.deepEqual(validateCoinText({ ...ok, name: "é".repeat(16) }), []);
+  assert.deepEqual(validateCoinText({ ...ok, name: "é".repeat(17) }), [{ field: "name", bytes: 34, max: 32 }]);
+  // one emoji takes four bytes, so eight of them fill a ticker and nine do not
+  assert.equal(new TextEncoder().encode("\u{1F9F1}").length, 4);
+  assert.deepEqual(validateCoinText({ ...ok, symbol: "\u{1F9F1}".repeat(3) }), []);
+  assert.deepEqual(validateCoinText({ ...ok, symbol: "\u{1F9F1}".repeat(4) }), [{ field: "symbol", bytes: 16, max: 13 }]);
+  // every field that is too long is reported, with a sentence a form can show
+  const all = validateCoinText({ name: "a".repeat(41), symbol: "b".repeat(20), uri: "c".repeat(300) });
+  assert.deepEqual(all.map((p) => p.field), ["name", "symbol", "uri"]);
+  assert.equal(coinTextProblemMessage(all[0]!), "name is 41 bytes, pump.fun allows 32");
+  assert.deepEqual([PUMP_NAME_MAX_BYTES, PUMP_SYMBOL_MAX_BYTES, PUMP_URI_MAX_BYTES], [32, 13, 200]);
+});
+
+test("maxDevBuy leaves the bonding curve open, and one notch more completes it", async (t) => {
+  const fresh = { initialVirtualToken: 1_073_000_000_000_000n, initialRealToken: 793_100_000_000_000n, seed: 30_000_000_000n };
+  const feeBps = 125n;
+  const max = maxDevBuy(fresh, feeBps);
+  const toComplete = curveRemainingCost({ virtualToken: fresh.initialVirtualToken, virtualQuote: fresh.seed, realToken: fresh.initialRealToken });
+  // the cap is the gross cost of the whole curve, less one unit
+  assert.equal(max, (toComplete * (10_000n + feeBps) + 9_999n) / 10_000n - 1n);
+  assert.ok(max > toComplete, "the cap is a spend, so it is above the net cost");
+  // the net amount of a spend at the cap stays under what completes the curve
+  for (const bps of [0n, 30n, 95n, 125n, 625n, 1_000n]) {
+    const cap = maxDevBuy(fresh, bps);
+    assert.ok((cap * 10_000n) / (10_000n + bps) < toComplete, `net at the cap is still under completion (${bps} bps)`);
+  }
+  assert.equal(maxDevBuy({ ...fresh, seed: 0n }, feeBps), 0n, "a curve with no seed takes nothing");
+
+  // measured against pump.fun's own quote code on the local mainnet snapshot
+  const sdkPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const files = ["4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf", "8Wf5TiAheLUqBrKXeYg2JtAFFMWtKdG2BSFgqUcPVwTt"].map((k) =>
+    path.resolve(sdkPath, `../../scripts/spike/fixtures/mainnet/accounts/${k}.json`),
+  );
+  if (!files.every((f) => fs.existsSync(f))) return t.skip("mainnet snapshot not present");
+  const { PUMP_SDK, newBondingCurve, getBuyV3TokenAmountFromQuoteAmount } = await import("@pump-fun/pump-sdk");
+  const { PublicKey } = await import("@solana/web3.js");
+  const BN = (await import("bn.js")).default;
+  const info = (f: string) => {
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    return { data: Buffer.from(j.account.data[0], "base64"), owner: new PublicKey(j.account.owner), lamports: j.account.lamports, executable: false, rentEpoch: 0 };
+  };
+  const global = PUMP_SDK.decodeGlobal(info(files[0]!));
+  const feeConfig = PUMP_SDK.decodeFeeConfig(info(files[1]!));
+  const curve = { ...newBondingCurve(global, PublicKey.default, null, undefined, false), creator: new PublicKey("NsckqkMshq7aoEHnUPA6vDnsquoSiLbVX8LmnZfeieU") };
+  const supply = new BN("1000000000000000");
+  const tokensFor = (amount: bigint) =>
+    BigInt(getBuyV3TokenAmountFromQuoteAmount({ global, feeConfig, mintSupply: supply, bondingCurve: curve, amount: new BN(amount.toString()), curveBaseTokenBalance: supply }).toString());
+  const remaining = BigInt(curve.realTokenReserves.toString());
+  // the schedule on the snapshot is 95 + 30 bps
+  assert.ok(tokensFor(max) < remaining, "at the cap the curve still has coins for sale");
+  assert.equal(tokensFor(max), 793_099_999_990_736n);
+  assert.equal(tokensFor(max + 10n), remaining, "ten units more buys the whole curve, which completes it");
+});
+
+test("quoteDevBuy refuses an amount that would complete the curve in the launch", async () => {
+  const { PublicKey } = await import("@solana/web3.js");
+  // the fee view is a simulated (never sent) call; this stands in for the node
+  const fees = (lp: bigint, protocol: bigint, creator: bigint) => {
+    const b = Buffer.alloc(24);
+    b.writeBigUInt64LE(lp, 0);
+    b.writeBigUInt64LE(protocol, 8);
+    b.writeBigUInt64LE(creator, 16);
+    return b.toString("base64");
+  };
+  let simulated = 0;
+  const conn = {
+    simulateTransaction: async () => {
+      simulated++;
+      return { value: { err: null, logs: [], returnData: { data: [fees(0n, 95n, 30n)], programId: "x" }, unitsConsumed: 1 } };
+    },
+  } as unknown as Parameters<typeof quoteDevBuy>[0];
+  const { SOL_QUOTE } = await import("../src/index.js");
+  const quote = { quote: SOL_QUOTE, decimals: 9, seed: 30_000_000_000n, initialVirtualToken: 1_073_000_000_000_000n, initialRealToken: 793_100_000_000_000n, pumpQuoteAccounts: null, quoteCoinGraduated: null };
+  const payer = new PublicKey("NsckqkMshq7aoEHnUPA6vDnsquoSiLbVX8LmnZfeieU");
+  const max = maxDevBuy(quote, 125n);
+  const at = await quoteDevBuy(conn, { amount: max, slippageBps: 300, payer, quote });
+  assert.equal(at.maxAmount, max);
+  assert.ok(at.minTokensOut > 0n && at.expectedTokensBeforeFees > at.minTokensOut);
+  await assert.rejects(quoteDevBuy(conn, { amount: max + 1n, slippageBps: 300, payer, quote }), /would complete the bonding curve/);
+  await assert.rejects(quoteDevBuy(conn, { amount: max * 2n, slippageBps: 300, payer, quote }), /the most this coin's curve takes is/);
+  assert.ok(simulated >= 3, "every call reads the fee schedule live");
 });

@@ -14,6 +14,7 @@ import {
   TransactionMessage,
   VersionedTransaction,
 } from "@solana/web3.js";
+import { getAccountLenForMint, unpackMint } from "@solana/spl-token";
 import { OnlinePumpSdk, PUMP_SDK } from "@pump-fun/pump-sdk";
 import { PUMP_AMM_SDK } from "@pump-fun/pump-swap-sdk";
 import {
@@ -36,7 +37,23 @@ import {
 } from "./constants.js";
 import { fetchPumpFees } from "./fees.js";
 import { activateInstruction, devBuyInstruction, initVaultInstruction, type Ctx, type MilestoneArgsInput, type SplitInput, type TeamMemberInput, type VaultRules } from "./instructions.js";
-import { curveMarketCap, gradCapOf, maxBig, milestoneFloors, minOutFloor, solToLamports, validateDevLock, validateLoyalty, validateMilestones, validateRules, validateTeam } from "./math.js";
+import { PUMP_FIELDS } from "./generated/pump-layout.js";
+import {
+  coinTextProblemMessage,
+  curveMarketCap,
+  gradCapOf,
+  maxBig,
+  maxDevBuy,
+  milestoneFloors,
+  minOutFloor,
+  solToLamports,
+  validateCoinText,
+  validateDevLock,
+  validateLoyalty,
+  validateMilestones,
+  validateRules,
+  validateTeam,
+} from "./math.js";
 import { ammGlobalConfigPda, bondingCurvePda, inboxPda, milestonesPda, pumpGlobalPda, vaultPda } from "./pda.js";
 import { getProgram } from "./program.js";
 import { pumpBuyAccounts } from "./pump.js";
@@ -199,7 +216,7 @@ export interface LaunchPlan {
   rules: VaultRules;
   milestoneTable: MilestoneArgsInput[];
   milestoneConfirmSeconds: number;
-  devBuy: { amount: bigint; minTokensOut: bigint; maxTokensOut: bigint; expectedTokensBeforeFees: bigint } | null;
+  devBuy: { amount: bigint; minTokensOut: bigint; maxTokensOut: bigint; expectedTokensBeforeFees: bigint; /** The most this curve takes without completing (P0.3). */ maxAmount: bigint } | null;
   /** Custom pairs: the creator fee rate sent to pump.fun (null = none sent: pump.fun's schedule or minimum applies) and the limits read on chain. */
   creatorFee: { sentBps: number | null; limits: CreatorFeeLimits } | null;
   cost: LaunchCost;
@@ -266,8 +283,10 @@ export async function getCreatorFeeLimits(connection: Connection): Promise<Creat
   const [g, gc] = await connection.getMultipleAccountsInfo([pumpGlobalPda(), ammGlobalConfigPda()], "confirmed");
   if (!g) throw new Error("pump.fun's Global account was not found on this cluster");
   const global = PUMP_SDK.decodeGlobal(g);
-  // min_configurable_creator_fee_bps: u64 LE at byte 1088 (pump-sdk 4.3.1 does not decode it); 30 at creation today
-  const minRaw = g.data.length >= 1096 ? Number(g.data.readBigUInt64LE(1088)) : 0;
+  // min_configurable_creator_fee_bps (pump-sdk 4.3.1 does not decode it); 30 at
+  // creation today. A cluster whose Global is shorter than the field reads 0.
+  const minOffset = PUMP_FIELDS.global.min_configurable_creator_fee_bps.offset;
+  const minRaw = g.data.length >= minOffset + 8 ? Number(g.data.readBigUInt64LE(minOffset)) : 0;
   const amm = gc ? PUMP_AMM_SDK.decodeGlobalConfig(gc) : null;
   return {
     configurable: global.creatorFeeConfigurable,
@@ -312,18 +331,28 @@ export async function resolveLaunchQuote(connection: Connection, choice: LaunchQ
   throw new Error("this mint is SOL or USDC on pump.fun: choose that pair instead of a custom pair");
 }
 
-/** `min_tokens_out` of a dev buy on a fresh curve, and the fee-free quote it is derived from. `amount` in quote units. */
+/**
+ * `min_tokens_out` of a dev buy on a fresh curve, and the fee-free quote it is
+ * derived from. `amount` in quote units.
+ *
+ * Throws above `maxDevBuy`: `buy_exact_quote_in_v3` spends the whole budget
+ * and completes the curve past its end (pump.fun's synthetic migration), and
+ * the vault program refuses a dev buy that would do that
+ * (`DevBuyCompletesCurve`), so the launch would revert.
+ */
 export async function quoteDevBuy(
   connection: Connection,
   p: { amount: bigint; slippageBps: number; payer: PublicKey; quote?: ResolvedLaunchQuote; creatorFeeBps?: number },
-): Promise<{ minTokensOut: bigint; expectedTokensBeforeFees: bigint; feeBps: bigint }> {
+): Promise<{ minTokensOut: bigint; expectedTokensBeforeFees: bigint; feeBps: bigint; maxAmount: bigint }> {
   const q = p.quote ?? (await resolveLaunchQuote(connection));
   const virtualToken = q.initialVirtualToken;
   const fees = await fetchPumpFees(connection, { configProgram: PUMP_PROGRAM_ID, marketCap: curveMarketCap({ virtualToken, virtualQuote: q.seed }), payer: p.payer, quoteMint: q.quote.mint });
   // a custom pair charges its own creator rate when that is higher than the schedule's
   const feeBps = fees.lpBps + fees.protocolBps + maxBig(fees.creatorBps, BigInt(p.creatorFeeBps ?? 0));
+  const maxAmount = maxDevBuy(q, feeBps);
+  if (p.amount > maxAmount) throw new Error(`a dev buy of ${p.amount} would complete the bonding curve in the launch itself: the most this coin's curve takes is ${maxAmount}`);
   const minOut = minOutFloor(virtualToken, q.seed, p.amount, feeBps, BigInt(p.slippageBps));
-  return { minTokensOut: minOut > 0n ? minOut : 1n, expectedTokensBeforeFees: minOutFloor(virtualToken, q.seed, p.amount, 0n, 0n), feeBps };
+  return { minTokensOut: minOut > 0n ? minOut : 1n, expectedTokensBeforeFees: minOutFloor(virtualToken, q.seed, p.amount, 0n, 0n), feeBps, maxAmount };
 }
 
 const toSplit = (s: LaunchSplit): SplitInput => ({ buybackBps: s.buybackBurnBps, holdersBps: s.holderRewardsBps, creatorBps: s.creatorPayoutBps, reserveBps: s.burnReserveBps ?? 0 });
@@ -339,6 +368,8 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   const ctx: Ctx = { connection, programId };
   if (p.mayhemMode) throw new Error("mayhem-mode coins are not supported: the vault program refuses to bind to them, so the coin's rules could never take effect");
   if (!p.name.trim() || !p.symbol.trim() || !p.uri.trim()) throw new Error("name, symbol and uri are required");
+  const text = validateCoinText({ name: p.name, symbol: p.symbol, uri: p.uri });
+  if (text.length) throw new Error(`invalid launch: ${text.map(coinTextProblemMessage).join("; ")}`);
   if (p.creatorPayoutWallet.equals(PublicKey.default)) throw new Error("creatorPayoutWallet must be a real address");
 
   const choice = p.quote ?? { kind: "sol" as const };
@@ -454,7 +485,7 @@ export async function buildLaunchTransaction(p: BuildLaunchParams): Promise<Laun
   let bindIx: TransactionInstruction;
   if (p.devBuy) {
     const quote = await quoteDevBuy(connection, { amount: devAmount, slippageBps: p.devBuy.slippageBps, payer: launcher, quote: rq, creatorFeeBps: creatorFee?.sentBps ?? 0 });
-    devBuy = { amount: devAmount, minTokensOut: quote.minTokensOut, maxTokensOut: p.devBuy.maxTokensOut ?? 0n, expectedTokensBeforeFees: quote.expectedTokensBeforeFees };
+    devBuy = { amount: devAmount, minTokensOut: quote.minTokensOut, maxTokensOut: p.devBuy.maxTokensOut ?? 0n, expectedTokensBeforeFees: quote.expectedTokensBeforeFees, maxAmount: quote.maxAmount };
     bindIx = await devBuyInstruction(ctx, { mint, authority: launcher, quote: q, minTokensOut: quote.minTokensOut, maxTokensOut: devBuy.maxTokensOut, minSeed: seedRange.min, maxSeed: seedRange.max, hasMilestones: items.length > 0 });
   } else {
     bindIx = await activateInstruction(ctx, { mint, quote: q, minSeed: seedRange.min, maxSeed: seedRange.max, authority: isCustomQuote(q) ? launcher : undefined });
@@ -533,6 +564,21 @@ export interface LaunchCost {
   /** Quote tokens the launch takes (0 for a SOL coin). */
   totalQuoteTokens: bigint;
 }
+/**
+ * Bytes a token account for `quote` takes: read from the mint's own account
+ * (Token-2022 extensions included), with the plain SPL Token length as the
+ * fallback when the mint cannot be read.
+ */
+async function quoteAccountLen(connection: Connection, quote: QuoteRef): Promise<number> {
+  try {
+    const info = await connection.getAccountInfo(quote.mint, "confirmed");
+    if (!info) return 165;
+    return getAccountLenForMint(unpackMint(quote.mint, info, info.owner));
+  } catch {
+    return 165;
+  }
+}
+
 /** What a launch takes from the launcher's wallet, itemised, for any quote. */
 export async function estimateLaunchCost(connection: Connection, p: { programId: PublicKey; quote?: QuoteRef; devBuyAmount?: bigint; milestones?: boolean }): Promise<LaunchCost> {
   const q = p.quote ?? SOL_QUOTE;
@@ -541,7 +587,9 @@ export async function estimateLaunchCost(connection: Connection, p: { programId:
   const vaultRent = await rent(program.account.vault.size);
   const milestonesRent = p.milestones ? await rent(program.account.milestones.size) : 0n;
   const token = !isSolQuote(q);
-  const inboxQuoteAccountRent = token ? await rent(q.kind === QUOTE_PUMP_COIN ? 182 : 165) : 0n;
+  // The inbox's quote token account is sized from the quote mint itself, so a
+  // mint with extensions beyond the pump.fun coin's is costed right.
+  const inboxQuoteAccountRent = token ? await rent(await quoteAccountLen(connection, q)) : 0n;
   const customPairRentPrepay = isCustomQuote(q) ? CUSTOM_PAIR_RENT_PREPAY_LAMPORTS : 0n;
   const devBuyAmount = p.devBuyAmount ?? 0n;
   const refundableCushion = devBuyAmount > 0n && !token ? RENT_CUSHION_LAMPORTS : 0n;

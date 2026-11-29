@@ -48,7 +48,7 @@ pub fn buyback_and_burn<'info>(
             seed_range: None,
             range_required: true,
         };
-        ensure_active(&mut ctx.accounts.vault, vault_key, &input)?;
+        ensure_active(&mut ctx.accounts.vault, vault_key, now, &input)?;
     }
     let a = &ctx.accounts;
     let v = &a.vault;
@@ -381,7 +381,7 @@ pub fn dev_buy<'info>(
             seed_range: Some((min_seed, max_seed)),
             range_required: true,
         };
-        ensure_active(&mut ctx.accounts.vault, vault_key, &input)?;
+        ensure_active(&mut ctx.accounts.vault, vault_key, now, &input)?;
     }
     let a = &ctx.accounts;
     let v = &a.vault;
@@ -535,6 +535,7 @@ pub fn dev_buy<'info>(
         lock_start_ts: now,
         cliff_secs: v.dev_cliff_secs,
         vesting_secs: v.dev_vesting_secs,
+        vest_start: v.dev_vest_start,
     });
     Ok(())
 }

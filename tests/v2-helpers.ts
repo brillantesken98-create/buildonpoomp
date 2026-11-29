@@ -193,6 +193,8 @@ export interface RulesOpt {
   loyaltyLookbackSecs?: number;
   minEligibleBalance?: bigint;
   reserveDeadlineTs?: number;
+  /** F1: 0 = no stall fallback (the default). */
+  rewardsStallSecs?: number;
   lock?: boolean;
 }
 export const defaultTeamWallet = Keypair.generate();
@@ -211,6 +213,9 @@ export function rulesOf(o: RulesOpt = {}) {
       loyaltyLookbackSecs: bn(o.loyaltyLookbackSecs ?? 0),
       minEligibleBalance: bn(o.minEligibleBalance ?? 0n),
       reserveDeadlineTs: bn(o.reserveDeadlineTs ?? 0),
+      // Version 3, off unless a test asks for it: with this at 0 the rule set
+      // is the one version 2 sent.
+      rewardsStallSecs: o.rewardsStallSecs ?? 0,
       lock: o.lock ?? false,
     },
     remaining: asRemaining(team.map((t) => t.wallet)),
@@ -240,6 +245,25 @@ export interface LaunchOpt {
   bind?: "activate" | "devbuy" | "none";
   seedRange?: [bigint, bigint];
   maxTokensOut?: bigint;
+  // ---- version 3. All off by default, so every version 2 test sends the
+  //      arguments version 2 sent, plus three zeros. ----
+  /** F3: slots of the early-buy window (0 = no rule). */
+  sniperWindowSlots?: number;
+  /** F6: 0 = the dev lock's clock starts at the dev buy, 1 = at graduation. */
+  devVestStart?: number;
+  /** F5: seconds the creator's fee share is held (0 = no hold). */
+  trialSecs?: number;
+  /**
+   * F7: instructions to run before init_vault in the same transaction, which
+   * is where `register_held_share` goes (it must precede the vault and it
+   * needs the same two signers).
+   */
+  before?: TransactionInstruction[];
+  /**
+   * The coin's mint keypair, when the test has to know the mint before the
+   * launch (to derive a held share's address, say). A fresh one otherwise.
+   */
+  mintKp?: Keypair;
 }
 export function initVaultIx(mint: PublicKey, o: LaunchOpt = {}): Promise<TransactionInstruction> {
   const q = o.quote ?? Q_SOL;
@@ -256,6 +280,9 @@ export function initVaultIx(mint: PublicKey, o: LaunchOpt = {}): Promise<Transac
       devVestingSecs: bn(o.devVestingSecs ?? 0),
       milestones: ms.map((x) => ({ threshold: bn(x.threshold), reserveReleaseBps: x.reserveReleaseBps ?? 0, devReleaseBps: x.devReleaseBps ?? 0 })),
       milestoneConfirmSecs: bn(ms.length ? (o.confirmSecs ?? CONFIRM_SECS) : 0),
+      sniperWindowSlots: o.sniperWindowSlots ?? 0,
+      devVestStart: o.devVestStart ?? 0,
+      trialSecs: o.trialSecs ?? 0,
     })
     .accountsPartial({
       launcher: who,
@@ -469,10 +496,12 @@ export function payPlatformIx(mint: PublicKey, q: Quote) {
 export async function launch(o: LaunchOpt = {}) {
   const q = o.quote ?? Q_SOL;
   const who = o.launcher ?? launcher;
-  const mintKp = Keypair.generate();
+  const mintKp = o.mintKp ?? Keypair.generate();
   const mint = mintKp.publicKey;
   if (q.kind !== 0 && o.devBuy) await mintQuote(q, who.publicKey, o.devBuy);
-  await mustSend(conn, "init_vault", [await initVaultIx(mint, o)], [who, mintKp]);
+  // `before` holds register_held_share, which must run before the vault
+  // exists and needs the same two signers, so it rides in this transaction.
+  await mustSend(conn, "init_vault", [...(o.before ?? []), await initVaultIx(mint, o)], [who, mintKp], 800_000);
   const over: Record<string, any> = o.creatorFeeBps !== undefined ? { creatorFeeBps: new BN(o.creatorFeeBps) } : {};
   await mustSend(conn, "create_v2", [await createV2Ix(mint, who.publicKey, q, over)], [who, mintKp], 800_000);
   const seed = (await curveOf(mint)).seed;

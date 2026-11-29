@@ -243,7 +243,7 @@ before(async () => {
     loadMigrations: (dir: string) => unknown[];
   };
   const applied = await migrate(db, loadMigrations(path.join(ROOT, "packages/db")));
-  assert.deepEqual(applied.applied, ["0000_schema", "0001_coin_metadata", "0002_metadata_limits", "0003_vault_v2", "0004_trades"]);
+  assert.deepEqual(applied.applied, ["0000_schema", "0001_coin_metadata", "0002_metadata_limits", "0003_vault_v2", "0004_trades", "0005_growth_v3"]);
 
   cfg = loadConfig({
     RPC_URL: RPC,

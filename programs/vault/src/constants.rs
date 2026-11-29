@@ -92,6 +92,18 @@ mod timelocks {
     pub const MIN_SAMPLE_PERIOD_SLOTS: u64 = 9_000;
     /// Reserve deadline: at least this far ahead, at most MAX_RESERVE_DEADLINE_SECS.
     pub const MIN_RESERVE_DEADLINE_SECS: i64 = 7 * 24 * 60 * 60;
+    // ---- version 3 ----
+    /// F1: shortest rewards stall period a creator may set (14 days of notice).
+    pub const MIN_REWARDS_STALL_SECS: u32 = 14 * 24 * 60 * 60;
+    /// F5: shortest and longest hold of the creator share.
+    pub const MIN_TRIAL_SECS: u32 = 3 * 24 * 60 * 60;
+    /// F5: how long after the hold ends the creator may still collect it.
+    pub const TRIAL_COMMIT_WINDOW_SECS: i64 = 14 * 24 * 60 * 60;
+    /// F6: floor on cliff + vesting when the clock starts at graduation, so
+    /// "vesting from graduation" can never mean "everything the same second".
+    pub const MIN_GRAD_VEST_SECS: i64 = 7 * 24 * 60 * 60;
+    /// F7: shortest deadline a claim link may carry.
+    pub const MIN_HELD_DEADLINE_SECS: i64 = 30 * 24 * 60 * 60;
 }
 #[cfg(feature = "short-timelocks")]
 mod timelocks {
@@ -110,6 +122,12 @@ mod timelocks {
     pub const MAX_SAMPLE_AGE_SLOTS: u64 = 2_000;
     pub const MIN_SAMPLE_PERIOD_SLOTS: u64 = 4;
     pub const MIN_RESERVE_DEADLINE_SECS: i64 = 20;
+    // ---- version 3 ----
+    pub const MIN_REWARDS_STALL_SECS: u32 = 20;
+    pub const MIN_TRIAL_SECS: u32 = 4;
+    pub const TRIAL_COMMIT_WINDOW_SECS: i64 = 8;
+    pub const MIN_GRAD_VEST_SECS: i64 = 10;
+    pub const MIN_HELD_DEADLINE_SECS: i64 = 20;
 }
 pub use timelocks::*;
 
@@ -168,3 +186,51 @@ pub const DEV_MIN_LEAF_DIVISOR: u64 = 10_000;
 pub const MAX_DEV_LEAVES: u32 = 10_000;
 /// Fixed supply used for every milestone reading (1e9 coins, 6 decimals).
 pub const FIXED_SUPPLY: u128 = 1_000_000_000_000_000;
+
+// ---------------------------------------------------------------------------
+// version 3
+// ---------------------------------------------------------------------------
+
+// ---- F1: the rewards stall fallback ----
+/// SOL coins: the holder bucket must hold at least this much before the stall
+/// clock runs, so dust can never trigger the fallback. Equals the keeper's
+/// own smallest reward round.
+pub const REWARDS_STALL_FLOOR_LAMPORTS: u64 = 50_000_000;
+/// Token quotes: the floor is max(seed / this, 1), which is five times the
+/// keeper's smallest round (seed / 3_000).
+pub const REWARDS_STALL_FLOOR_SEED_DIVISOR: u64 = 600;
+/// Longest stall period a creator may set.
+pub const MAX_REWARDS_STALL_SECS: u32 = 365 * 24 * 60 * 60;
+/// A reward round only restarts the stall clock when it takes at least this
+/// share (1 / 10) of the bucket. A dust round leaves the clock alone.
+pub const STALL_RESET_DIVISOR: u64 = 10;
+
+// ---- F3: the early-buy window (recorded on chain, applied off chain) ----
+pub const MAX_SNIPER_WINDOW_SLOTS: u8 = 150;
+
+// ---- F5: the creator holds its share first ----
+pub const MAX_TRIAL_SECS: u32 = 90 * 24 * 60 * 60;
+/// Vault.trial_state
+pub const TRIAL_OFF: u8 = 0;
+pub const TRIAL_RUNNING: u8 = 1;
+pub const TRIAL_COLLECTED: u8 = 2;
+pub const TRIAL_WALKED: u8 = 3;
+pub const TRIAL_LAPSED: u8 = 4;
+/// forfeit() reasons, carried in TrialForfeited.reason.
+pub const FORFEIT_WALKED: u8 = 0;
+pub const FORFEIT_LAPSED: u8 = 1;
+
+// ---- F6: when the dev lock's clock starts ----
+pub const DEV_VEST_FROM_BUY: u8 = 0;
+pub const DEV_VEST_FROM_GRADUATION: u8 = 1;
+
+// ---- F7: a team share held for a claim link ----
+pub const HELD_SEED: &[u8] = b"held";
+pub const MAX_HELD_DEADLINE_SECS: i64 = 730 * 24 * 60 * 60;
+/// HeldShare.kind. Only one kind exists; the byte is there so a later kind
+/// cannot be mistaken for this one.
+pub const HELD_KIND_LINK: u8 = 1;
+/// HeldShare.status
+pub const HELD_STATUS_OPEN: u8 = 0;
+pub const HELD_STATUS_CLAIMED: u8 = 2;
+pub const HELD_STATUS_EXPIRED: u8 = 3;

@@ -391,6 +391,140 @@ export type BopVault = {
       "args": []
     },
     {
+      "name": "burnStalledDevTokens",
+      "docs": [
+        "Permissionless, same rule: a fired dev tranche nobody shared out burns."
+      ],
+      "discriminator": [
+        255,
+        2,
+        84,
+        222,
+        171,
+        241,
+        138,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          },
+          "relations": [
+            "milestones"
+          ]
+        },
+        {
+          "name": "milestones",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  108,
+                  101,
+                  115,
+                  116,
+                  111,
+                  110,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "inbox",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  98,
+                  111,
+                  120
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true
+        },
+        {
+          "name": "devLockTokenAccount",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  118,
+                  95,
+                  108,
+                  111,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        }
+      ],
+      "args": [
+        {
+          "name": "milestoneIndex",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "buybackAndBurn",
       "docs": [
         "Permissionless crank: buys the coin on its bonding curve with the",
@@ -1503,6 +1637,67 @@ export type BopVault = {
       ]
     },
     {
+      "name": "claimHeldShare",
+      "docs": [
+        "The claim key only, once: points the slot at a real wallet."
+      ],
+      "discriminator": [
+        92,
+        172,
+        249,
+        15,
+        8,
+        128,
+        200,
+        21
+      ],
+      "accounts": [
+        {
+          "name": "claimKey",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "heldShare",
+          "writable": true
+        },
+        {
+          "name": "newWallet",
+          "docs": [
+            "claim key signs, so the transaction cannot be re-pointed in flight."
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "claimReward",
       "docs": [
         "Permissionless, SOL coins: the lamports always go to the holder named",
@@ -1775,6 +1970,64 @@ export type BopVault = {
         {
           "name": "createIfMissing",
           "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "closeHeldShare",
+      "docs": [
+        "The payer takes the rent back from a share nobody is using."
+      ],
+      "discriminator": [
+        188,
+        62,
+        128,
+        251,
+        226,
+        219,
+        215,
+        76
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "heldShare"
+          ]
+        },
+        {
+          "name": "vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "held_share.mint",
+                "account": "heldShare"
+              }
+            ]
+          }
+        },
+        {
+          "name": "heldShare",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
         }
       ]
     },
@@ -2641,6 +2894,56 @@ export type BopVault = {
       ]
     },
     {
+      "name": "commitTrial",
+      "docs": [
+        "Vault authority only, in the window after the hold ends: the held share",
+        "is credited to the team. Does not lock the rules."
+      ],
+      "discriminator": [
+        237,
+        188,
+        150,
+        170,
+        16,
+        117,
+        59,
+        77
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "devBuy",
       "docs": [
         "Vault authority only, once. Spends the deposit on the curve with the",
@@ -3175,6 +3478,58 @@ export type BopVault = {
         }
       ],
       "args": []
+    },
+    {
+      "name": "expireHeldShare",
+      "docs": [
+        "Permissionless after the deadline: the slot's share goes to buy and",
+        "burn, now and from now on."
+      ],
+      "discriminator": [
+        10,
+        159,
+        222,
+        187,
+        63,
+        182,
+        44,
+        65
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        },
+        {
+          "name": "heldShare",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        }
+      ]
     },
     {
       "name": "expireRewardsEpoch",
@@ -4635,6 +4990,84 @@ export type BopVault = {
       ]
     },
     {
+      "name": "registerHeldShare",
+      "docs": [
+        "Launcher and the coin's mint keypair, before the vault exists. Reserves",
+        "team slot `slot` for a one-off claim key with a deadline."
+      ],
+      "discriminator": [
+        82,
+        106,
+        167,
+        25,
+        58,
+        137,
+        36,
+        97
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "mint",
+          "docs": [
+            "The coin's mint keypair, which also signs pump.fun's create_v2."
+          ],
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "docs": [
+            "in the handler with `is_ours`), so a share can never be registered for",
+            "a coin that already trades."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "heldShare",
+          "writable": true
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "slot",
+          "type": "u8"
+        },
+        {
+          "name": "claimKey",
+          "type": "pubkey"
+        },
+        {
+          "name": "deadlineTs",
+          "type": "i64"
+        }
+      ]
+    },
+    {
       "name": "releaseDevTokens",
       "docs": [
         "Permissionless. Sends the vested part of the creator portion of the",
@@ -4751,6 +5184,50 @@ export type BopVault = {
         176,
         41,
         60
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "releaseStalledRewards",
+      "docs": [
+        "Permissionless, only with the creator's stall rule on: the holder",
+        "bucket sat due for a whole period, so it goes to buy and burn. Rounds",
+        "already posted stay claimable."
+      ],
+      "discriminator": [
+        107,
+        197,
+        96,
+        46,
+        62,
+        91,
+        0,
+        162
       ],
       "accounts": [
         {
@@ -4985,6 +5462,48 @@ export type BopVault = {
                   114,
                   109
                 ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "settleTrial",
+      "docs": [
+        "Permissionless, after the window: the same end as walking away."
+      ],
+      "discriminator": [
+        68,
+        6,
+        114,
+        205,
+        176,
+        74,
+        222,
+        54
+      ],
+      "accounts": [
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
               }
             ]
           }
@@ -5523,9 +6042,72 @@ export type BopVault = {
         }
       ],
       "args": []
+    },
+    {
+      "name": "walkAway",
+      "docs": [
+        "Vault authority only: gives the held share up to buy and burn and locks",
+        "the rules for good."
+      ],
+      "discriminator": [
+        201,
+        163,
+        105,
+        221,
+        68,
+        233,
+        96,
+        77
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "vault"
+          ]
+        },
+        {
+          "name": "vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "vault.mint",
+                "account": "vault"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
     }
   ],
   "accounts": [
+    {
+      "name": "heldShare",
+      "discriminator": [
+        96,
+        125,
+        199,
+        2,
+        81,
+        18,
+        38,
+        57
+      ]
+    },
     {
       "name": "milestones",
       "discriminator": [
@@ -5698,6 +6280,19 @@ export type BopVault = {
       ]
     },
     {
+      "name": "devVestingStarted",
+      "discriminator": [
+        95,
+        77,
+        107,
+        187,
+        229,
+        171,
+        104,
+        255
+      ]
+    },
+    {
       "name": "feesCollected",
       "discriminator": [
         233,
@@ -5721,6 +6316,58 @@ export type BopVault = {
         245,
         156,
         192
+      ]
+    },
+    {
+      "name": "heldShareClaimed",
+      "discriminator": [
+        108,
+        215,
+        114,
+        102,
+        190,
+        131,
+        16,
+        146
+      ]
+    },
+    {
+      "name": "heldShareClosed",
+      "discriminator": [
+        81,
+        97,
+        61,
+        66,
+        80,
+        232,
+        77,
+        112
+      ]
+    },
+    {
+      "name": "heldShareExpired",
+      "discriminator": [
+        44,
+        127,
+        1,
+        244,
+        195,
+        73,
+        243,
+        188
+      ]
+    },
+    {
+      "name": "heldShareRegistered",
+      "discriminator": [
+        253,
+        75,
+        80,
+        232,
+        241,
+        173,
+        188,
+        28
       ]
     },
     {
@@ -5971,6 +6618,32 @@ export type BopVault = {
       ]
     },
     {
+      "name": "stalledDevTokensBurned",
+      "discriminator": [
+        161,
+        76,
+        129,
+        134,
+        224,
+        166,
+        91,
+        175
+      ]
+    },
+    {
+      "name": "stalledRewardsReleased",
+      "discriminator": [
+        156,
+        50,
+        179,
+        182,
+        210,
+        187,
+        13,
+        26
+      ]
+    },
+    {
       "name": "teamMemberPaid",
       "discriminator": [
         241,
@@ -5981,6 +6654,45 @@ export type BopVault = {
         166,
         98,
         9
+      ]
+    },
+    {
+      "name": "trialCommitted",
+      "discriminator": [
+        101,
+        115,
+        239,
+        248,
+        18,
+        176,
+        34,
+        61
+      ]
+    },
+    {
+      "name": "trialForfeited",
+      "discriminator": [
+        203,
+        234,
+        65,
+        117,
+        55,
+        86,
+        123,
+        54
+      ]
+    },
+    {
+      "name": "trialStarted",
+      "discriminator": [
+        148,
+        69,
+        184,
+        116,
+        101,
+        5,
+        108,
+        162
       ]
     },
     {
@@ -6551,6 +7263,111 @@ export type BopVault = {
       "code": 6102,
       "name": "curveFeesNotSwept",
       "msg": "Creator fees are still parked on the bonding curve: run collect first"
+    },
+    {
+      "code": 6103,
+      "name": "invalidRewardsStall",
+      "msg": "The rewards stall period is outside the allowed range"
+    },
+    {
+      "code": 6104,
+      "name": "rewardsStallOff",
+      "msg": "This coin has no rewards stall rule"
+    },
+    {
+      "code": 6105,
+      "name": "rewardsNotStalled",
+      "msg": "The holder bucket is not stalled"
+    },
+    {
+      "code": 6106,
+      "name": "devNotStalled",
+      "msg": "This dev tranche is not stalled"
+    },
+    {
+      "code": 6107,
+      "name": "sniperWindowTooLong",
+      "msg": "The early window is longer than the allowed maximum"
+    },
+    {
+      "code": 6108,
+      "name": "invalidTrial",
+      "msg": "The hold settings are invalid for this coin"
+    },
+    {
+      "code": 6109,
+      "name": "trialNotRunning",
+      "msg": "No hold is running on this coin"
+    },
+    {
+      "code": 6110,
+      "name": "trialNotOver",
+      "msg": "The hold is not over yet"
+    },
+    {
+      "code": 6111,
+      "name": "trialLapsed",
+      "msg": "The window to collect the held share has passed"
+    },
+    {
+      "code": 6112,
+      "name": "trialNotLapsed",
+      "msg": "The window to collect the held share has not passed yet"
+    },
+    {
+      "code": 6113,
+      "name": "invalidDevVesting",
+      "msg": "Dev vesting from graduation needs a dev buy and a long enough schedule"
+    },
+    {
+      "code": 6114,
+      "name": "invalidTeamWallet",
+      "msg": "A team wallet may not be one of this coin's own program addresses"
+    },
+    {
+      "code": 6115,
+      "name": "invalidHeldShare",
+      "msg": "The held share for this slot was not registered, is not open or has passed its deadline"
+    },
+    {
+      "code": 6116,
+      "name": "invalidHeldDeadline",
+      "msg": "The claim link deadline is outside the allowed range"
+    },
+    {
+      "code": 6117,
+      "name": "heldShareNotOpen",
+      "msg": "The held share is not open"
+    },
+    {
+      "code": 6118,
+      "name": "heldDeadlinePassed",
+      "msg": "The claim link deadline has passed"
+    },
+    {
+      "code": 6119,
+      "name": "heldShareNotClaimed",
+      "msg": "This team slot is held for a claim link that has not been claimed"
+    },
+    {
+      "code": 6120,
+      "name": "heldSlotFixed",
+      "msg": "A held team slot cannot be moved or dropped"
+    },
+    {
+      "code": 6121,
+      "name": "wrongClaimKey",
+      "msg": "Signer is not this share's claim key"
+    },
+    {
+      "code": 6122,
+      "name": "heldShareNotExpired",
+      "msg": "The claim link deadline has not passed yet"
+    },
+    {
+      "code": 6123,
+      "name": "vaultAlreadyExists",
+      "msg": "A vault already exists for this coin"
     }
   ],
   "types": [
@@ -6669,6 +7486,13 @@ export type BopVault = {
           {
             "name": "vestingSecs",
             "type": "i64"
+          },
+          {
+            "name": "vestStart",
+            "docs": [
+              "F6: 0 = the clock starts here, 1 = at the graduation latch."
+            ],
+            "type": "u8"
           }
         ]
       }
@@ -6844,6 +7668,33 @@ export type BopVault = {
       }
     },
     {
+      "name": "devVestingStarted",
+      "docs": [
+        "F6: the graduation latch started the dev lock's clock."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "startTs",
+            "type": "i64"
+          },
+          {
+            "name": "cliffEndTs",
+            "type": "i64"
+          },
+          {
+            "name": "vestEndTs",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
       "name": "feesCollected",
       "type": {
         "kind": "struct",
@@ -6915,6 +7766,21 @@ export type BopVault = {
           {
             "name": "curveComplete",
             "type": "bool"
+          },
+          {
+            "name": "toTrialEscrow",
+            "docs": [
+              "F5: the creator share held while the hold runs."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "creatorRedirected",
+            "docs": [
+              "F5 and F7: the creator share sent to the buyback bucket instead of the",
+              "team (hold forfeited, or an expired claim link's slot)."
+            ],
+            "type": "u64"
           }
         ]
       }
@@ -6946,6 +7812,190 @@ export type BopVault = {
           {
             "name": "bookedUnderBondingSplit",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "heldShare",
+      "docs": [
+        "F7: a team share waiting for a claim link. PDA: [\"held\", mint, [slot u8]].",
+        "",
+        "The account's own address is what sits in `Vault.team[slot].wallet` until",
+        "the claim key points the slot at a real wallet, so no money ever leaves the",
+        "vault for a second escrow. Registered before the vault exists (the mint",
+        "keypair is the only proof of \"this is the launcher\" at that point), which",
+        "is also why it can never be made for a coin that already trades."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "vault",
+            "docs": [
+              "[\"vault\", mint]. Stored for the checks and for indexing."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "payer",
+            "docs": [
+              "Paid the rent; the only key that can close an unused share."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "claimKey",
+            "docs": [
+              "The random one-off key inside the claim link. Never derived from a",
+              "wallet signature, so one leaked signature cannot open another slot."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "docs": [
+              "Default until claimed."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "kind",
+            "docs": [
+              "1 = claim link (HELD_KIND_LINK)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "status",
+            "docs": [
+              "0 open, 2 claimed, 3 expired."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "deadlineTs",
+            "type": "i64"
+          },
+          {
+            "name": "createdAt",
+            "type": "i64"
+          },
+          {
+            "name": "claimedAt",
+            "type": "i64"
+          },
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "heldShareClaimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u8"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "heldShareClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "heldShareExpired",
+      "docs": [
+        "F7: nobody claimed in time; what the slot had been credited moved to the",
+        "buyback bucket and every later credit goes there too."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u8"
+          },
+          {
+            "name": "moved",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "heldShareRegistered",
+      "docs": [
+        "F7: a team slot was registered as held for a claim link, before the vault."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u8"
+          },
+          {
+            "name": "heldShare",
+            "type": "pubkey"
+          },
+          {
+            "name": "claimKey",
+            "type": "pubkey"
+          },
+          {
+            "name": "deadlineTs",
+            "type": "i64"
           }
         ]
       }
@@ -7028,6 +8078,31 @@ export type BopVault = {
           {
             "name": "milestoneConfirmSecs",
             "type": "i64"
+          },
+          {
+            "name": "sniperWindowSlots",
+            "docs": [
+              "F3. 0 = no early-buy rule. Otherwise how many slots from the coin's",
+              "first the rule covers, at most MAX_SNIPER_WINDOW_SLOTS. Immutable, and",
+              "recorded only: no on-chain code acts on it, the keeper applies it."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "devVestStart",
+            "docs": [
+              "F6. 0 = the dev lock's clock starts at the dev buy (version 2's",
+              "behaviour). 1 = it starts at the graduation latch. Immutable."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "trialSecs",
+            "docs": [
+              "F5. 0 = no hold. Otherwise how long the creator's own fee share is held",
+              "before it can be collected at all. Immutable."
+            ],
+            "type": "u32"
           }
         ]
       }
@@ -8058,6 +9133,16 @@ export type BopVault = {
             "type": "i64"
           },
           {
+            "name": "rewardsStallSecs",
+            "docs": [
+              "F1. 0 = no stall fallback. Otherwise the period after which anyone may",
+              "send the holder bucket to buy and burn, and burn a stalled dev tranche.",
+              "Changing it (switching it on included) restarts both clocks, so every",
+              "change costs a full period of notice."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "lock",
             "docs": [
               "true = the rules can never be changed again."
@@ -8141,6 +9226,10 @@ export type BopVault = {
           {
             "name": "locked",
             "type": "bool"
+          },
+          {
+            "name": "rewardsStallSecs",
+            "type": "u32"
           }
         ]
       }
@@ -8267,6 +9356,57 @@ export type BopVault = {
       }
     },
     {
+      "name": "stalledDevTokensBurned",
+      "docs": [
+        "F1: a fired dev tranche nobody ever shared out was burned."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "milestoneIndex",
+            "type": "u8"
+          },
+          {
+            "name": "tokens",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "stalledRewardsReleased",
+      "docs": [
+        "F1: the holder bucket sat due for a whole stall period, so it was bought",
+        "and burned instead. Rounds already posted are untouched."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "dueSince",
+            "type": "i64"
+          },
+          {
+            "name": "stallSecs",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
       "name": "teamMember",
       "docs": [
         "One team wallet and its share of the creator share. Shares sum to 10_000."
@@ -8305,6 +9445,86 @@ export type BopVault = {
           {
             "name": "amount",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "trialCommitted",
+      "docs": [
+        "F5: the creator collected the held share into the team's balances."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "released",
+            "type": "u64"
+          },
+          {
+            "name": "teamLen",
+            "type": "u8"
+          },
+          {
+            "name": "at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "trialForfeited",
+      "docs": [
+        "F5: the held share went to buy and burn, and the rules are locked."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "reason",
+            "docs": [
+              "0 = the creator walked away, 1 = the window lapsed."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "trialStarted",
+      "docs": [
+        "F5: the hold started at binding."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "endTs",
+            "type": "i64"
+          },
+          {
+            "name": "commitByTs",
+            "type": "i64"
           }
         ]
       }
@@ -8744,11 +9964,89 @@ export type BopVault = {
             "type": "u64"
           },
           {
+            "name": "rewardsStallSecs",
+            "docs": [
+              "958. F1. 0 = no stall fallback. Else MIN..=MAX_REWARDS_STALL_SECS."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "rewardsDueSince",
+            "docs": [
+              "962. F1. When the holder bucket became due. 0 = not due."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "sniperWindowSlots",
+            "docs": [
+              "970. F3. 0 = no rule. Else 1..=MAX_SNIPER_WINDOW_SLOTS. Immutable.",
+              "Recorded for everyone to read; no on-chain code acts on it."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "devVestStart",
+            "docs": [
+              "971. F6. 0 = clock at the dev buy. 1 = at the graduation latch. Immutable."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "trialSecs",
+            "docs": [
+              "972. F5. 0 = off. Else MIN..=MAX_TRIAL_SECS. Immutable."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "trialState",
+            "docs": [
+              "976. F5. 0 off or not started, 1 running, 2 collected, 3 walked away,",
+              "4 lapsed."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "trialEndTs",
+            "docs": [
+              "977. F5. Set at binding, not at init: a vault made early cannot shorten",
+              "its own hold."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "trialEscrowAmount",
+            "docs": [
+              "985. F5. A bucket, in quote units. Part of accounted()."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "heldExpired",
+            "docs": [
+              "993. F7. Bit i: slot i's claim link expired, so its share books to the",
+              "buyback bucket from then on."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "stallAnchorTs",
+            "docs": [
+              "994. F1. Notice anchor: the last time the stall period changed or a dev",
+              "round was cancelled. A returned tranche cannot be burned at once."
+            ],
+            "type": "i64"
+          },
+          {
             "name": "reserved",
+            "docs": [
+              "1002. Held back: F4 18 bytes, F8 1, 1 spare. Append in that order."
+            ],
             "type": {
               "array": [
                 "u8",
-                64
+                20
               ]
             }
           }
@@ -8986,6 +10284,22 @@ export type BopVault = {
           {
             "name": "rentPrepaidLamports",
             "type": "u64"
+          },
+          {
+            "name": "rewardsStallSecs",
+            "type": "u32"
+          },
+          {
+            "name": "sniperWindowSlots",
+            "type": "u8"
+          },
+          {
+            "name": "devVestStart",
+            "type": "u8"
+          },
+          {
+            "name": "trialSecs",
+            "type": "u32"
           }
         ]
       }

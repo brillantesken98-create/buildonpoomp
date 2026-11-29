@@ -4,18 +4,23 @@
 // by pump.fun alone, so it is always read live; no rate and no date is compiled
 // in here. @pump-fun/pump-sdk 4.3.1 does not know these fields, so they are
 // read at the byte offsets pump.fun's docs give (BLOCK0_TAX.md).
+import type BN from "bn.js";
 import { type Connection, PublicKey } from "@solana/web3.js";
 import { GLOBAL_PDA } from "@pump-fun/pump-sdk";
 import { BPS_DENOMINATOR, PUMP_PROGRAM_ID } from "./constants.js";
+import { PUMP_LAYOUT } from "./generated/pump-layout.js";
 import type { PumpFees } from "./math.js";
 import { inboxPda } from "./pda.js";
 
+// Offsets come from the vendored official IDLs (src/generated/pump-layout.ts),
+// so there is one source for them; a live cluster can still run a shorter
+// build, which every reader below treats as "the field is not there".
 /** Global.block0_tax_bps: u64 LE, the last field of pump's Global account (which grew from 1096 to 1104 bytes). */
-export const GLOBAL_BLOCK0_TAX_OFFSET = 1096;
+export const GLOBAL_BLOCK0_TAX_OFFSET: number = PUMP_LAYOUT.global.block0TaxBps;
 /** BondingCurve.created_at_slot: u64 LE (the account grew from 166 to 206 bytes). */
-export const CURVE_CREATED_AT_SLOT_OFFSET = 166;
+export const CURVE_CREATED_AT_SLOT_OFFSET: number = PUMP_LAYOUT.bondingCurve.createdAtSlot;
 /** BondingCurve.tax_exempt_creator: 32-byte pubkey, bytes 174..206. */
-export const CURVE_TAX_EXEMPT_CREATOR_OFFSET = 174;
+export const CURVE_TAX_EXEMPT_CREATOR_OFFSET: number = PUMP_LAYOUT.bondingCurve.taxExemptCreator;
 /** The highest rate pump's program accepts (its error 6112, Block0TaxBpsOutOfRange). */
 export const MAX_BLOCK0_TAX_BPS = 10_000n;
 
@@ -193,6 +198,62 @@ export interface Block0Description {
   ownWalletBuyExempt: false;
 }
 
+// ---- wallet quotes ------------------------------------------------------------------
+/** The three rates of one pump.fun fee schedule, as its SDK holds them. */
+interface ScheduleFees {
+  lpFeeBps: BN;
+  protocolFeeBps: BN;
+  creatorFeeBps: BN;
+}
+interface ScheduleTier {
+  fees: ScheduleFees;
+}
+/** The parts of pump.fun's FeeConfig that decide a rate. Shaped structurally so this file needs none of its SDK's types. */
+export interface Block0FeeConfig {
+  flatFees: ScheduleFees;
+  feeTiers: ScheduleTier[];
+  stableFeeTiers?: ScheduleTier[];
+  exoticFlatFees?: ScheduleFees;
+}
+/** The part of pump.fun's Global that decides a rate when there is no fee config. */
+export interface Block0Global {
+  feeBasisPoints: BN;
+}
+
+const isZeroFees = (f: ScheduleFees) => f.lpFeeBps.isZero() && f.protocolFeeBps.isZero() && f.creatorFeeBps.isZero();
+/** A value of the same big-number class as `like`, so this file never constructs one of its own. */
+const bnLike = (like: BN, value: bigint): BN => new (like.constructor as new (v: string, radix: number) => BN)(value.toString(), 10);
+
+/**
+ * Copies of pump.fun's fee config and Global whose PROTOCOL rate is `bps`
+ * higher everywhere a bonding-curve trade can read it: every market-cap tier,
+ * the stable tiers, the flat schedules, and Global's fallback rate. The
+ * creator and liquidity rates are untouched, and neither input is mutated.
+ *
+ * Feeding these to pump.fun's own quote functions makes them price a trade in
+ * a coin's creation slot exactly as the program charges it, instead of
+ * re-implementing their rounding here. Checked against a measured 500 bps
+ * buy (`scripts/spike/results/06-block0-tax-500bps.json`) in test/block0.test.ts.
+ *
+ * An all-zero `exoticFlatFees` means "unset" to pump.fun, and the flat
+ * schedule is used instead, so that one is left at zero.
+ */
+export function withBlock0<F extends Block0FeeConfig | null, G extends Block0Global>(feeConfig: F, global: G, bps: bigint): { feeConfig: F; global: G } {
+  if (bps < 0n || bps > MAX_BLOCK0_TAX_BPS) throw new Error(`block0 rate must be 0 to ${MAX_BLOCK0_TAX_BPS} basis points`);
+  if (bps === 0n) return { feeConfig, global };
+  const raise = (f: ScheduleFees): ScheduleFees => ({ ...f, protocolFeeBps: f.protocolFeeBps.add(bnLike(f.protocolFeeBps, bps)) });
+  const tiers = (list: ScheduleTier[] | undefined) => list?.map((t) => ({ ...t, fees: raise(t.fees) }));
+  const taxedGlobal = { ...global, feeBasisPoints: global.feeBasisPoints.add(bnLike(global.feeBasisPoints, bps)) } as G;
+  if (!feeConfig) return { feeConfig, global: taxedGlobal };
+  const taxed = {
+    ...feeConfig,
+    flatFees: raise(feeConfig.flatFees),
+    feeTiers: tiers(feeConfig.feeTiers) ?? [],
+    ...(feeConfig.stableFeeTiers ? { stableFeeTiers: tiers(feeConfig.stableFeeTiers) } : {}),
+    ...(feeConfig.exoticFlatFees && !isZeroFees(feeConfig.exoticFlatFees) ? { exoticFlatFees: raise(feeConfig.exoticFlatFees) } : {}),
+  } as F;
+  return { feeConfig: taxed, global: taxedGlobal };
+}
 /** Plain facts about a rate for the launch form and coin pages to word themselves. */
 export function describeBlock0(bps: bigint): Block0Description {
   if (bps < 0n || bps > MAX_BLOCK0_TAX_BPS) throw new Error(`block0 rate must be 0 to ${MAX_BLOCK0_TAX_BPS} basis points`);

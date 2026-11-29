@@ -35,6 +35,131 @@ pub fn require_claim_window(secs: i64) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// "is this one of our accounts?"
+// ---------------------------------------------------------------------------
+
+/// The one test for "this account is ours and holds a `T`". Nothing in version
+/// 3 uses lamports or `data_is_empty()` to decide whether one of our accounts
+/// exists: an address a stranger pre-funded is system-owned and therefore not
+/// ours, however many lamports sit on it, and "the vault does not exist"
+/// always means `vault.owner != crate::ID`.
+pub fn is_ours<T: anchor_lang::Discriminator>(ai: &AccountInfo) -> bool {
+    if ai.owner != &crate::ID {
+        return false;
+    }
+    let want = T::DISCRIMINATOR;
+    match ai.try_borrow_data() {
+        Ok(data) => data.len() >= want.len() && data[..want.len()] == *want,
+        Err(_) => false,
+    }
+}
+
+/// The addresses of ours that are keyed by this mint, and so can never be a
+/// team wallet of this coin: one HeldShare per slot, the milestones account and
+/// the dev lock token account. Canonical bumps only: a bump a caller passed is
+/// never trusted, because a wrong one would dodge the comparison.
+pub struct ReservedAddresses {
+    pub held: [Pubkey; MAX_TEAM],
+    pub milestones: Pubkey,
+    pub dev_lock: Pubkey,
+}
+
+pub fn reserved_addresses(mint: &Pubkey) -> ReservedAddresses {
+    let mut held = [Pubkey::default(); MAX_TEAM];
+    for (slot, h) in held.iter_mut().enumerate() {
+        *h = held_share_address(mint, slot as u8);
+    }
+    ReservedAddresses {
+        held,
+        milestones: Pubkey::find_program_address(&[MILESTONES_SEED, mint.as_ref()], &crate::ID).0,
+        dev_lock: Pubkey::find_program_address(&[DEV_LOCK_SEED, mint.as_ref()], &crate::ID).0,
+    }
+}
+
+pub fn held_share_address(mint: &Pubkey, slot: u8) -> Pubkey {
+    Pubkey::find_program_address(&[HELD_SEED, mint.as_ref(), &[slot]], &crate::ID).0
+}
+
+// ---------------------------------------------------------------------------
+// F1: the rewards stall clock
+// ---------------------------------------------------------------------------
+
+/// How much the holder bucket must hold before the stall clock runs at all,
+/// so dust can never trigger the fallback.
+pub fn rewards_stall_floor(v: &Vault) -> u64 {
+    if v.is_sol() {
+        REWARDS_STALL_FLOOR_LAMPORTS
+    } else {
+        (v.seed / REWARDS_STALL_FLOOR_SEED_DIVISOR).max(1)
+    }
+}
+
+/// F1: does a reward round restart the stall clock? Only a round that takes
+/// at least a tenth of the bucket does, so posting crumbs cannot hold the
+/// fallback off for ever. A bucket of 0 is always "a tenth or more".
+pub fn stall_reset_by_round(bucket_before: u64, total_amount: u64) -> bool {
+    total_amount >= bucket_before / STALL_RESET_DIVISOR
+}
+
+/// The clock is `rewards_due_since` alone: it starts when the bucket first
+/// reaches the floor with the rule on, and it never moves forward on its own.
+/// Rule off or bucket under the floor: no clock.
+pub fn touch_rewards_due(v: &mut Vault, now: i64) {
+    if v.rewards_stall_secs == 0 || v.rewards_amount < rewards_stall_floor(v) {
+        v.rewards_due_since = 0;
+    } else if v.rewards_due_since == 0 {
+        v.rewards_due_since = now;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// F5: the creator holds its share first
+// ---------------------------------------------------------------------------
+
+/// A hold whose collect window has passed settles itself inside the next
+/// booking, so no crank is needed and nobody can hold it back.
+pub fn trial_tick(v: &mut Vault, now: i64) -> Result<()> {
+    if v.trial_state == TRIAL_RUNNING && now >= v.trial_commit_by() {
+        forfeit(v, now, FORFEIT_LAPSED)?;
+    }
+    Ok(())
+}
+
+/// The held share goes to buy and burn and the rules lock, so "the creator
+/// share now goes to the buyback" becomes a permanent, checkable fact.
+pub fn forfeit(v: &mut Vault, now: i64, reason: u8) -> Result<()> {
+    let amount = v.trial_escrow_amount;
+    v.trial_escrow_amount = 0;
+    v.buyback_amount = add(v.buyback_amount, amount)?;
+    v.trial_state = if reason == FORFEIT_WALKED { TRIAL_WALKED } else { TRIAL_LAPSED };
+    v.locked = true;
+    emit!(TrialForfeited { mint: v.mint, amount, reason, at: now });
+    emit_rules(v);
+    Ok(())
+}
+
+/// The whole rule set, the team list included. Emitted whenever the rules
+/// change, so an indexer never has to guess.
+pub fn emit_rules(v: &Vault) {
+    emit!(RulesUpdated {
+        mint: v.mint,
+        creator_wallet: v.creator_wallet,
+        splits: v.splits,
+        team: v.team[..(v.team_len as usize).min(MAX_TEAM)].to_vec(),
+        buyback_max_spend: v.buyback_max_spend,
+        buyback_min_interval_secs: v.buyback_min_interval_secs,
+        buyback_max_slippage_bps: v.buyback_max_slippage_bps,
+        loyalty_mode: v.loyalty_mode,
+        loyalty_boost_bps: v.loyalty_boost_bps,
+        loyalty_lookback_secs: v.loyalty_lookback_secs,
+        min_eligible_balance: v.min_eligible_balance,
+        reserve_deadline_ts: v.reserve_deadline_ts,
+        locked: v.locked,
+        rewards_stall_secs: v.rewards_stall_secs,
+    });
+}
+
 pub fn emit_platform_updated(p: &Platform) {
     emit!(PlatformUpdated {
         admin: p.admin,
@@ -435,8 +560,11 @@ pub fn bindable(v: &Vault, i: &BindInput) -> Result<bool> {
     })
 }
 
-/// Runs the binding check once and remembers the result.
-pub fn ensure_active(v: &mut Vault, vault_key: Pubkey, i: &BindInput) -> Result<()> {
+/// Runs the binding check once and remembers the result. Every binding route
+/// goes through here, which is also where a hold starts: its clock runs from
+/// the moment the coin exists, so a launcher cannot shorten it by making the
+/// vault early and the coin later.
+pub fn ensure_active(v: &mut Vault, vault_key: Pubkey, now: i64, i: &BindInput) -> Result<()> {
     if v.active {
         return Ok(());
     }
@@ -457,6 +585,18 @@ pub fn ensure_active(v: &mut Vault, vault_key: Pubkey, i: &BindInput) -> Result<
         grad_cap: v.grad_cap,
         pump_creator_fee_bps_at_launch: v.pump_creator_fee_bps_at_launch,
     });
+    // F5: the hold starts now.
+    if v.trial_secs > 0 {
+        v.trial_state = TRIAL_RUNNING;
+        v.trial_end_ts = now
+            .checked_add(v.trial_secs as i64)
+            .ok_or(VaultError::MathOverflow)?;
+        emit!(TrialStarted {
+            mint: v.mint,
+            end_ts: v.trial_end_ts,
+            commit_by_ts: v.trial_commit_by(),
+        });
+    }
     Ok(())
 }
 
@@ -496,6 +636,9 @@ pub struct BookFlags {
 /// stays unbooked and is part of the next call's income, so nothing is ever
 /// lost or double counted. Returns what was booked.
 pub fn allocate(v: &mut Vault, held_now: u64, phase: usize, now: i64, f: BookFlags) -> Result<u64> {
+    // F5: a lapsed hold settles itself before anything new is booked, so this
+    // income is already routed by the settled state.
+    trial_tick(v, now)?;
     let fresh = held_now
         .checked_sub(v.accounted()?)
         .ok_or(VaultError::InboxUnderfunded)?;
@@ -507,12 +650,29 @@ pub fn allocate(v: &mut Vault, held_now: u64, phase: usize, now: i64, f: BookFla
     let creator_share = mul_div(rest, split.creator_bps as u64, BPS_DENOMINATOR)?;
     let reserve_share = mul_div(rest, split.reserve_bps as u64, BPS_DENOMINATOR)?;
 
-    // F3: the creator share is credited per team member.
+    // The creator share, in one routing order (plan 4.5):
+    //   (a) the hold was forfeited: all of it to buy and burn;
+    //   (b) the hold is running: all of it held in the escrow bucket;
+    //   (c) otherwise per team member, and a member whose claim link expired
+    //       books to buy and burn instead.
     let mut to_creator: u64 = 0;
-    for idx in 0..(v.team_len as usize).min(MAX_TEAM) {
-        let credit = mul_div(creator_share, v.team[idx].bps as u64, BPS_DENOMINATOR)?;
-        v.team_owed[idx] = add(v.team_owed[idx], credit)?;
-        to_creator = add(to_creator, credit)?;
+    let mut to_trial_escrow: u64 = 0;
+    let mut creator_redirected: u64 = 0;
+    if v.trial_forfeited() {
+        creator_redirected = creator_share;
+    } else if v.trial_state == TRIAL_RUNNING {
+        to_trial_escrow = creator_share;
+        v.trial_escrow_amount = add(v.trial_escrow_amount, creator_share)?;
+    } else {
+        for idx in 0..(v.team_len as usize).min(MAX_TEAM) {
+            let credit = mul_div(creator_share, v.team[idx].bps as u64, BPS_DENOMINATOR)?;
+            if v.held_expired & (1u8 << idx) != 0 {
+                creator_redirected = add(creator_redirected, credit)?;
+            } else {
+                v.team_owed[idx] = add(v.team_owed[idx], credit)?;
+                to_creator = add(to_creator, credit)?;
+            }
+        }
     }
 
     // F4: fired milestones release their cumulative share of every reserve
@@ -525,13 +685,19 @@ pub fn allocate(v: &mut Vault, held_now: u64, phase: usize, now: i64, f: BookFla
     let to_reserve = reserve_share - reserve_to_buyback;
 
     let booked = add(
-        add(add(add(to_platform, to_buyback)?, to_holders)?, to_creator)?,
-        reserve_share,
+        add(
+            add(add(add(to_platform, to_buyback)?, to_holders)?, to_creator)?,
+            reserve_share,
+        )?,
+        add(to_trial_escrow, creator_redirected)?,
     )?;
     let dust = sub(fresh, booked)?;
 
     v.platform_amount = add(v.platform_amount, to_platform)?;
-    v.buyback_amount = add(add(v.buyback_amount, to_buyback)?, reserve_to_buyback)?;
+    v.buyback_amount = add(
+        add(add(v.buyback_amount, to_buyback)?, reserve_to_buyback)?,
+        creator_redirected,
+    )?;
     v.rewards_amount = add(v.rewards_amount, to_holders)?;
     v.reserve_amount = add(v.reserve_amount, to_reserve)?;
     v.total_reserve_booked = add(v.total_reserve_booked, reserve_share)?;
@@ -553,7 +719,11 @@ pub fn allocate(v: &mut Vault, held_now: u64, phase: usize, now: i64, f: BookFla
         via_pump_cpi: f.via_pump_cpi,
         via_amm_cpi: f.via_amm_cpi,
         curve_complete: f.curve_complete,
+        to_trial_escrow,
+        creator_redirected,
     });
+    // F1: the stall clock last, on the bucket as it now stands.
+    touch_rewards_due(v, now);
     Ok(booked)
 }
 
@@ -569,6 +739,18 @@ pub fn latch(v: &mut Vault, now: i64, slot: u64, via: u8, booked: u64) {
         via,
         booked_under_bonding_split: booked,
     });
+    // F6: mode 1's clock starts here, and only here.
+    if v.dev_vest_start == DEV_VEST_FROM_GRADUATION && v.dev_buy_done {
+        if let Some(start) = v.dev_clock_start() {
+            let cliff_end = start.saturating_add(v.dev_cliff_secs);
+            emit!(DevVestingStarted {
+                mint: v.mint,
+                start_ts: start,
+                cliff_end_ts: cliff_end,
+                vest_end_ts: cliff_end.saturating_add(v.dev_vesting_secs),
+            });
+        }
+    }
 }
 
 /// Moves the whole reserve to the buyback bucket.
@@ -960,4 +1142,369 @@ pub fn check_claim_window(platform: &Platform, claim_window_secs: i64) -> Result
         VaultError::ClaimWindowTooShort
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::blank_vault;
+
+    fn info<'a>(key: &'a Pubkey, owner: &'a Pubkey, lamports: &'a mut u64, data: &'a mut [u8]) -> AccountInfo<'a> {
+        AccountInfo::new(key, false, false, lamports, data, owner, false, 0)
+    }
+
+    /// A vault with the version 2 shape of a plain SOL coin: one split, one
+    /// team member at 100 percent, and every version 3 byte zero.
+    fn v2_vault(creator_bps: u16) -> Vault {
+        let mut v = blank_vault();
+        v.mint = Pubkey::new_unique();
+        v.quote_kind = QUOTE_SOL;
+        let s = Split {
+            buyback_bps: 5_000,
+            holders_bps: 3_000,
+            creator_bps,
+            reserve_bps: BPS_DENOMINATOR as u16 - 8_000 - creator_bps,
+        };
+        v.splits = [s, s];
+        v.team[0] = TeamMember { wallet: Pubkey::new_unique(), bps: BPS_DENOMINATOR as u16 };
+        v.team_len = 1;
+        v.platform_fee_bps = 100;
+        v
+    }
+
+    fn flags() -> BookFlags {
+        BookFlags {
+            pump_called: false,
+            via_pump_cpi: false,
+            via_amm_cpi: false,
+            curve_complete: false,
+        }
+    }
+
+    // ---- is_ours ---------------------------------------------------------
+
+    /// R1 of the plan's rule 9: lamports and an empty data buffer never decide
+    /// whether one of our accounts exists. A system-owned address someone
+    /// pre-funded is not ours, however much sits on it.
+    #[test]
+    fn is_ours_ignores_lamports() {
+        let key = Pubkey::new_unique();
+        let system = anchor_lang::system_program::ID;
+        let ours = crate::ID;
+
+        // a system account with plenty of lamports and no data: not ours
+        let mut lamports = 100_000_000u64;
+        let mut data: Vec<u8> = vec![];
+        assert!(!is_ours::<HeldShare>(&info(&key, &system, &mut lamports, &mut data)));
+        // a system account someone wrote a copy of our discriminator into
+        let mut data = HeldShare::DISCRIMINATOR.to_vec();
+        assert!(!is_ours::<HeldShare>(&info(&key, &system, &mut lamports, &mut data)));
+        // ours, with the right discriminator
+        let mut data = vec![0u8; 8 + HeldShare::INIT_SPACE];
+        data[..8].copy_from_slice(HeldShare::DISCRIMINATOR);
+        assert!(is_ours::<HeldShare>(&info(&key, &ours, &mut lamports, &mut data)));
+        // ours, but holding another account type
+        assert!(!is_ours::<Vault>(&info(&key, &ours, &mut lamports, &mut data)));
+        // ours, zero lamports and no data (closed or never created)
+        let mut zero = 0u64;
+        let mut empty: Vec<u8> = vec![];
+        assert!(!is_ours::<HeldShare>(&info(&key, &ours, &mut zero, &mut empty)));
+        // ours, truncated to fewer bytes than a discriminator
+        let mut short = vec![0u8; 4];
+        assert!(!is_ours::<HeldShare>(&info(&key, &ours, &mut zero, &mut short)));
+    }
+
+    #[test]
+    fn reserved_addresses_are_the_canonical_pdas() {
+        let mint = Pubkey::new_unique();
+        let r = reserved_addresses(&mint);
+        assert_eq!(
+            r.milestones,
+            Pubkey::find_program_address(&[MILESTONES_SEED, mint.as_ref()], &crate::ID).0
+        );
+        assert_eq!(
+            r.dev_lock,
+            Pubkey::find_program_address(&[DEV_LOCK_SEED, mint.as_ref()], &crate::ID).0
+        );
+        for slot in 0..MAX_TEAM {
+            assert_eq!(
+                r.held[slot],
+                Pubkey::find_program_address(&[HELD_SEED, mint.as_ref(), &[slot as u8]], &crate::ID).0
+            );
+        }
+        // all eight slots are different addresses, and none is the milestones
+        // or the dev lock account
+        for a in 0..MAX_TEAM {
+            assert_ne!(r.held[a], r.milestones);
+            assert_ne!(r.held[a], r.dev_lock);
+            for b in 0..a {
+                assert_ne!(r.held[a], r.held[b]);
+            }
+        }
+        // the mint is part of every address
+        let other = reserved_addresses(&Pubkey::new_unique());
+        assert_ne!(r.held[0], other.held[0]);
+    }
+
+    // ---- F1: the stall clock ---------------------------------------------
+
+    #[test]
+    fn stall_floor_for_each_quote() {
+        let mut v = blank_vault();
+        v.quote_kind = QUOTE_SOL;
+        assert_eq!(rewards_stall_floor(&v), REWARDS_STALL_FLOOR_LAMPORTS);
+        // a token quote scales with the curve's seed, and never reaches 0
+        v.quote_kind = QUOTE_USDC;
+        v.seed = 600_000;
+        assert_eq!(rewards_stall_floor(&v), 1_000);
+        v.seed = 600;
+        assert_eq!(rewards_stall_floor(&v), 1);
+        v.seed = 599;
+        assert_eq!(rewards_stall_floor(&v), 1);
+        v.seed = 0;
+        assert_eq!(rewards_stall_floor(&v), 1);
+    }
+
+    #[test]
+    fn touch_rewards_due_starts_the_clock_once() {
+        let mut v = blank_vault();
+        v.quote_kind = QUOTE_SOL;
+
+        // rule off: no clock, whatever the bucket holds
+        v.rewards_amount = REWARDS_STALL_FLOOR_LAMPORTS * 10;
+        touch_rewards_due(&mut v, 100);
+        assert_eq!(v.rewards_due_since, 0);
+
+        // rule on, bucket under the floor: still no clock
+        v.rewards_stall_secs = MIN_REWARDS_STALL_SECS;
+        v.rewards_amount = REWARDS_STALL_FLOOR_LAMPORTS - 1;
+        touch_rewards_due(&mut v, 100);
+        assert_eq!(v.rewards_due_since, 0);
+
+        // at the floor: the clock starts
+        v.rewards_amount = REWARDS_STALL_FLOOR_LAMPORTS;
+        touch_rewards_due(&mut v, 100);
+        assert_eq!(v.rewards_due_since, 100);
+
+        // more income never moves a running clock forward
+        v.rewards_amount += 1_000;
+        touch_rewards_due(&mut v, 5_000);
+        assert_eq!(v.rewards_due_since, 100);
+
+        // falling under the floor clears it
+        v.rewards_amount = 1;
+        touch_rewards_due(&mut v, 6_000);
+        assert_eq!(v.rewards_due_since, 0);
+
+        // switching the rule off clears it too
+        v.rewards_amount = REWARDS_STALL_FLOOR_LAMPORTS;
+        touch_rewards_due(&mut v, 7_000);
+        assert_eq!(v.rewards_due_since, 7_000);
+        v.rewards_stall_secs = 0;
+        touch_rewards_due(&mut v, 8_000);
+        assert_eq!(v.rewards_due_since, 0);
+    }
+
+    /// The 10 percent rule: a real round restarts the clock, a dust round does
+    /// not, so an operator cannot keep the fallback shut with crumbs.
+    #[test]
+    fn only_a_tenth_of_the_bucket_resets_the_clock() {
+        assert!(stall_reset_by_round(1_000, 100));
+        assert!(stall_reset_by_round(1_000, 101));
+        assert!(!stall_reset_by_round(1_000, 99));
+        assert!(!stall_reset_by_round(1_000, 1));
+        assert!(!stall_reset_by_round(1_000, 0));
+        // the division rounds down, so a round at the boundary counts
+        assert!(stall_reset_by_round(109, 10));
+        assert!(!stall_reset_by_round(110, 10));
+        // an empty bucket: any round counts (nothing is being held back)
+        assert!(stall_reset_by_round(0, 0));
+        // no overflow at the top
+        assert!(stall_reset_by_round(u64::MAX, u64::MAX / 10));
+    }
+
+    // ---- allocate --------------------------------------------------------
+
+    /// R-COEX: with every version 3 byte zero, `allocate` books exactly what
+    /// version 2 booked. The expected figures are computed here from version
+    /// 2's own formula, over a sweep of incomes and splits.
+    #[test]
+    fn allocate_with_zero_v3_bytes_equals_v2() {
+        for creator_bps in [0u16, 1, 2_000, 1_999, 10_000 - 8_000] {
+            for fresh in [0u64, 1, 2, 7, 999, 1_000, 123_456, 10_000_001, u32::MAX as u64] {
+                let mut v = v2_vault(creator_bps);
+                let before = v.accounted().unwrap();
+                let booked = allocate(&mut v, before + fresh, 0, 1_000, flags()).unwrap();
+
+                // version 2's formula, independently
+                let to_platform = fresh * 100 / 10_000;
+                let rest = fresh - to_platform;
+                let to_buyback = rest * 5_000 / 10_000;
+                let to_holders = rest * 3_000 / 10_000;
+                let creator_share = rest * creator_bps as u64 / 10_000;
+                let reserve_share = rest * (10_000 - 8_000 - creator_bps as u64) / 10_000;
+                let expect_booked = to_platform + to_buyback + to_holders + creator_share + reserve_share;
+
+                assert_eq!(booked, expect_booked, "fresh {fresh} creator {creator_bps}");
+                assert_eq!(v.platform_amount, to_platform);
+                // nothing fired, so the whole reserve share is reserved
+                assert_eq!(v.buyback_amount, to_buyback);
+                assert_eq!(v.rewards_amount, to_holders);
+                assert_eq!(v.reserve_amount, reserve_share);
+                assert_eq!(v.team_owed[0], creator_share);
+                assert_eq!(v.total_collected, expect_booked);
+                // version 3's own state stays untouched
+                assert_eq!(v.trial_escrow_amount, 0);
+                assert_eq!(v.trial_state, TRIAL_OFF);
+                assert_eq!(v.rewards_due_since, 0);
+                // conservation: the buckets grew by exactly what was booked,
+                // and the remainder is still unbooked income
+                assert_eq!(v.accounted().unwrap(), before + expect_booked);
+                assert!(fresh - expect_booked < 8, "dust must stay tiny");
+            }
+        }
+    }
+
+    /// F5: while the hold runs the creator share is held; when it is forfeited
+    /// it goes to buy and burn. Nothing is created or lost on either route.
+    #[test]
+    fn trial_routing_and_conservation() {
+        let fresh = 1_000_000u64;
+        let to_platform = fresh * 100 / 10_000;
+        let rest = fresh - to_platform;
+        let creator_share = rest * 2_000 / 10_000;
+        let to_buyback = rest * 5_000 / 10_000;
+
+        // running: into the escrow, nothing to the team
+        let mut v = v2_vault(2_000);
+        v.trial_secs = MIN_TRIAL_SECS;
+        v.trial_state = TRIAL_RUNNING;
+        v.trial_end_ts = 1_000_000;
+        let booked = allocate(&mut v, fresh, 0, 1_000, flags()).unwrap();
+        assert_eq!(v.trial_escrow_amount, creator_share);
+        assert_eq!(v.team_owed[0], 0);
+        assert_eq!(v.buyback_amount, to_buyback);
+        assert_eq!(v.accounted().unwrap(), booked);
+
+        // forfeited (walked away or lapsed): to buy and burn
+        for state in [TRIAL_WALKED, TRIAL_LAPSED] {
+            let mut v = v2_vault(2_000);
+            v.trial_secs = MIN_TRIAL_SECS;
+            v.trial_state = state;
+            let booked = allocate(&mut v, fresh, 0, 1_000, flags()).unwrap();
+            assert_eq!(v.team_owed[0], 0);
+            assert_eq!(v.trial_escrow_amount, 0);
+            assert_eq!(v.buyback_amount, to_buyback + creator_share);
+            assert_eq!(v.accounted().unwrap(), booked);
+        }
+
+        // collected: back to the ordinary per-member route
+        let mut v = v2_vault(2_000);
+        v.trial_secs = MIN_TRIAL_SECS;
+        v.trial_state = TRIAL_COLLECTED;
+        allocate(&mut v, fresh, 0, 1_000, flags()).unwrap();
+        assert_eq!(v.team_owed[0], creator_share);
+        assert_eq!(v.trial_escrow_amount, 0);
+    }
+
+    /// A hold whose collect window has passed settles itself inside the next
+    /// booking: no crank is needed and nobody can hold it back.
+    #[test]
+    fn trial_tick_settles_a_lapsed_hold_inside_allocate() {
+        let running = || {
+            let mut v = v2_vault(2_000);
+            v.trial_secs = MIN_TRIAL_SECS;
+            v.trial_state = TRIAL_RUNNING;
+            v.trial_end_ts = 1_000;
+            v.trial_escrow_amount = 500;
+            v
+        };
+        let mut v = running();
+        let commit_by = v.trial_commit_by();
+
+        // one second before the window closes: still running
+        let mut early = running();
+        allocate(&mut early, 500 + 1_000_000, 0, commit_by - 1, flags()).unwrap();
+        assert_eq!(early.trial_state, TRIAL_RUNNING);
+        assert!(early.trial_escrow_amount > 500);
+        assert!(!early.locked);
+
+        // at the moment it closes: forfeited, the escrow is in the buyback
+        // bucket, the rules are locked, and this income is routed as forfeited
+        allocate(&mut v, 500 + 1_000_000, 0, commit_by, flags()).unwrap();
+        assert_eq!(v.trial_state, TRIAL_LAPSED);
+        assert_eq!(v.trial_escrow_amount, 0);
+        assert!(v.locked);
+        let to_platform = 1_000_000 * 100 / 10_000;
+        let rest = 1_000_000 - to_platform;
+        assert_eq!(
+            v.buyback_amount,
+            500 + rest * 5_000 / 10_000 + rest * 2_000 / 10_000
+        );
+        assert_eq!(v.team_owed[0], 0);
+    }
+
+    /// F7: a slot whose claim link expired books to buy and burn from then on,
+    /// and only that slot does.
+    #[test]
+    fn held_expired_routing() {
+        let fresh = 1_000_000u64;
+        let to_platform = fresh * 100 / 10_000;
+        let rest = fresh - to_platform;
+        let creator_share = rest * 2_000 / 10_000;
+
+        let mut v = v2_vault(2_000);
+        v.team[0].bps = 6_000;
+        v.team[1] = TeamMember { wallet: Pubkey::new_unique(), bps: 4_000 };
+        v.team_len = 2;
+        // slot 1's link expired
+        v.held_expired = 1 << 1;
+        let booked = allocate(&mut v, fresh, 0, 1_000, flags()).unwrap();
+        let slot0 = creator_share * 6_000 / 10_000;
+        let slot1 = creator_share * 4_000 / 10_000;
+        assert_eq!(v.team_owed[0], slot0);
+        assert_eq!(v.team_owed[1], 0);
+        assert_eq!(v.buyback_amount, rest * 5_000 / 10_000 + slot1);
+        assert_eq!(v.accounted().unwrap(), booked);
+
+        // a bit set for a slot the team does not have changes nothing
+        let mut v = v2_vault(2_000);
+        v.held_expired = 1 << 7;
+        allocate(&mut v, fresh, 0, 1_000, flags()).unwrap();
+        assert_eq!(v.team_owed[0], creator_share);
+    }
+
+    /// The stall clock is touched at the end of every booking, on the bucket
+    /// as it then stands.
+    #[test]
+    fn allocate_touches_the_stall_clock() {
+        let mut v = v2_vault(2_000);
+        v.rewards_stall_secs = MIN_REWARDS_STALL_SECS;
+        // a small income leaves the holder bucket under the floor
+        allocate(&mut v, 1_000, 0, 4_242, flags()).unwrap();
+        assert!(v.rewards_amount < REWARDS_STALL_FLOOR_LAMPORTS);
+        assert_eq!(v.rewards_due_since, 0);
+        // a large one puts it over, and the clock starts at that booking
+        let held = v.accounted().unwrap() + 10 * REWARDS_STALL_FLOOR_LAMPORTS;
+        allocate(&mut v, held, 0, 9_999, flags()).unwrap();
+        assert!(v.rewards_amount >= REWARDS_STALL_FLOOR_LAMPORTS);
+        assert_eq!(v.rewards_due_since, 9_999);
+    }
+
+    /// Forfeiting moves money between two buckets and locks the rules; it
+    /// never changes what the vault is accounted for in total.
+    #[test]
+    fn forfeit_conserves_and_locks() {
+        let mut v = v2_vault(2_000);
+        v.trial_state = TRIAL_RUNNING;
+        v.trial_escrow_amount = 777;
+        v.buyback_amount = 23;
+        let before = v.accounted().unwrap();
+        forfeit(&mut v, 5, FORFEIT_WALKED).unwrap();
+        assert_eq!(v.trial_state, TRIAL_WALKED);
+        assert_eq!(v.trial_escrow_amount, 0);
+        assert_eq!(v.buyback_amount, 800);
+        assert_eq!(v.accounted().unwrap(), before);
+        assert!(v.locked);
+    }
 }

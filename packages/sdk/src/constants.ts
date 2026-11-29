@@ -37,11 +37,32 @@ export const REWARDS_AUTHORITY_TIMELOCK_SECS = 48 * 60 * 60;
 export const INBOX_RESERVE_LAMPORTS = 890_880n;
 /** Market-cap scale pump.fun's fee tiers use for a bonding curve (1e9 tokens * 1e6 decimals). */
 export const CURVE_MARKET_CAP_SUPPLY = 1_000_000_000_000_000n;
+/**
+ * Supply pump.fun keys a non-mayhem curve's fee tier on: a fixed 1e15, never
+ * the mint's live supply, so burns cannot move the tier. pump.fun's own quote
+ * code substitutes this (`ONE_BILLION_SUPPLY`), the vault program uses it too
+ * (`programs/vault/src/pump.rs`), and we never trade mayhem coins.
+ */
+export const CURVE_FEE_SUPPLY = 1_000_000_000_000_000n;
 export const LAMPORTS_PER_SOL = 1_000_000_000n;
 /** Largest serialized transaction a Solana node accepts. */
 export const MAX_TRANSACTION_BYTES = 1232;
 
+// ---- pump.fun coin text limits ------------------------------------------------
+// pump.fun's `create_v2` refuses longer values (its errors NameTooLong 6043,
+// SymbolTooLong 6044, UriTooLong 6045). Whether it counts bytes or characters
+// is settled by test E3; until then the SDK counts UTF-8 bytes, which is what
+// the program's Borsh strings are measured in.
+export const PUMP_NAME_MAX_BYTES = 32;
+export const PUMP_SYMBOL_MAX_BYTES = 13;
+export const PUMP_URI_MAX_BYTES = 200;
+
 // ---- version 2 ---------------------------------------------------------------
+/**
+ * USDC on mainnet. On any other cluster a USDC launch only works if pump.fun's
+ * Global there lists this same mint as a quote (`resolveLaunchQuote` refuses
+ * otherwise, and `checkPumpCompat` reports it as the `usdc` capability).
+ */
 export const USDC_MINT = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 /** Vault.quote_kind. */
 export const QUOTE_SOL = 0;

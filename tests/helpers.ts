@@ -136,10 +136,37 @@ export function v1Rules(o: {
     loyaltyLookbackSecs: new BN(0),
     minEligibleBalance: new BN(0),
     reserveDeadlineTs: new BN(0),
+    rewardsStallSecs: 0,
     lock: false,
     ...rest,
   };
 }
+/**
+ * Version 3's init_vault arguments with every new feature off. With these the
+ * launch is the one version 2 sent, which is the "nothing new changes
+ * anything" guard of the existing suites.
+ */
+export const V3_ARGS_OFF = {
+  sniperWindowSlots: 0,
+  devVestStart: 0,
+  trialSecs: 0,
+} as const;
+/** Mirrors of the version 3 constants (programs/vault/src/constants.rs). */
+export const MAX_SNIPER_WINDOW_SLOTS = 150;
+export const REWARDS_STALL_FLOOR_LAMPORTS = 50_000_000n;
+export const REWARDS_STALL_FLOOR_SEED_DIVISOR = 600n;
+export const STALL_RESET_DIVISOR = 10n;
+/** The test build's short time locks (cargo feature `short-timelocks`). */
+export const MIN_REWARDS_STALL_SECS = 20;
+export const MIN_TRIAL_SECS = 4;
+export const TRIAL_COMMIT_WINDOW_SECS = 8;
+export const MIN_GRAD_VEST_SECS = 10;
+export const MIN_HELD_DEADLINE_SECS = 20;
+export const MAX_HELD_DEADLINE_SECS = 730 * 24 * 60 * 60;
+export const TRIAL_STATE = { off: 0, running: 1, collected: 2, walked: 3, lapsed: 4 } as const;
+export const HELD_STATUS = { open: 0, claimed: 2, expired: 3 } as const;
+export const heldSharePda = (mint: PublicKey, slot: number) =>
+  pda([Buffer.from("held"), mint.toBuffer(), Buffer.from([slot])]);
 /** The accounts a SOL coin leaves out (Anchor sends the program id for null). */
 export const NO_TOKEN_QUOTE = {
   quoteTokenProgram: null,

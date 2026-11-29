@@ -6,7 +6,7 @@ import { PublicKey, type VersionedTransaction } from "@solana/web3.js";
 import {
   type BuyQuote, type SellQuote, type TradeState,
   block0Applies, block0BuyFees, bondingCurvePda, buildBuyTransaction, buildMigrateTransaction, buildSellTransaction, curveProgressOf,
-  decodeBlock0TaxBps, decodeCurveBlock0, explainTradeError, getTradeState, inboxPda, pumpGlobalPda, quoteBuy, quoteSell, tokenAccountAmount, tokenAta,
+  decodeBlock0TaxBps, decodeCurveBlock0, explainTradeError, getTradeState, inboxPda, pumpGlobalPda, quoteBuy, quoteSell, tokenAccountAmount, tokenAta, tradeFailureOf,
 } from "@bop/sdk";
 import type { Signer } from "@/lib/wallet/store";
 import { type Holdings, type QuoteFigures, type Side, LANDED_FAILED, NEVER_LANDED, explainRefusal, tradeKey } from "@/lib/trade";
@@ -141,7 +141,9 @@ export async function prepareTrade(p: { mint: string; wallet: string; side: Side
     const sim = await connection.simulateTransaction(made.transaction, { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed", accounts: { encoding: "base64", addresses: watch.map((k) => k.toBase58()) } });
     if (sim.value.err) {
       const logs = (sim.value.logs ?? []).join("\n");
-      const said = explainTradeError(`${JSON.stringify(sim.value.err)}\n${logs}`);
+      // The venue matters: the same custom error number means different things on the bonding curve and on PumpSwap,
+      // and the RPC's error object alone carries no program, so the SDK reads it as the venue that was traded.
+      const said = explainTradeError(`${JSON.stringify(sim.value.err)}\n${logs}`, made.venue);
       return fail({ kind: "simulation", ...explainRefusal(said), detail: `${JSON.stringify(sim.value.err)} ${(sim.value.logs ?? []).slice(-3).join(" | ")}`.slice(0, 400) });
     }
     const after = sim.value.accounts;
@@ -170,8 +172,10 @@ export async function prepareTrade(p: { mint: string; wallet: string; side: Side
  */
 function inPlainWords(sent: { ok: false } & Failure): { ok: false } & Failure {
   if (sent.sent || (sent.kind !== "simulation" && sent.kind !== "insufficient")) return sent;
-  const known = explainTradeError(`${sent.reason}\n${sent.detail ?? ""}`);
-  if (known === "The trade would fail right now.") return sent;
+  // Asked structurally, not by comparing sentences: the SDK's own wording is free to change.
+  const text = `${sent.reason}\n${sent.detail ?? ""}`;
+  if (tradeFailureOf(text) === "unknown") return sent;
+  const known = explainTradeError(text);
   const landed = /reached the chain and failed there/.test(sent.reason);
   return { ...sent, reason: landed ? `${LANDED_FAILED} ${known}` : `${known} The network refused the trade before it was sent, so nothing left your wallet.` };
 }

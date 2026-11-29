@@ -20,7 +20,8 @@ Everything builds instructions or unsigned transactions. Nothing in this package
 8. [Instruction builders](#instruction-builders)
 9. [Events](#events)
 10. [PDAs, quotes and constants](#pdas-quotes-and-constants)
-11. [Types](#types)
+11. [pump.fun compatibility (P0)](#pumpfun-compatibility-p0)
+12. [Types](#types)
 
 ## Use it from another package
 
@@ -34,9 +35,9 @@ In the consumer (`apps/web`, `apps/keeper`): depend on `"@bop/sdk": "file:../../
 |---|---|
 | `npm run build` | regenerate `src/generated` from `idl/`, compile to `dist/` |
 | `npm run typecheck` | `tsc --noEmit` over `src` and `test` |
-| `npm test` | build, then the unit tests (51) |
+| `npm test` | build, then the unit tests (80) |
 
-The typed client is generated from `idl/bop_vault.json` and `idl/bop_vault.ts`, which `scripts/test-vault.sh` copies from `target/` after `anchor build` (42 instructions, 4 account types, 35 events).
+The typed client is generated from `idl/bop_vault.json` and `idl/bop_vault.ts`, which `scripts/test-vault.sh` copies from `target/` after `anchor build` (51 instructions, 5 account types, 45 events, 124 errors). Version 3 appends: the 42 version 2 instructions keep their discriminators and account lists, and error codes 6000 to 6102 never move.
 
 ## What changed from version 1
 
@@ -193,8 +194,8 @@ await connection.sendRawTransaction(signed.serialize());
 
 | Export | Returns |
 |---|---|
-| `getTradeState(connection, mint, user?)` | `TradeState`: `market` (`CoinMarket`), `venue`, `quoteMint`, `quoteTokenProgram`, `quoteDecimals`, `quoteIsSol`, `fees` (`TradeFees`: `protocolBps`, `creatorBps`, `lpBps`, `totalBps`, the rates in force), `buysDisabled`, `sellsDisabled`. Pass `user` to build transactions from it. |
-| `quoteBuy(state, quoteIn, slippageBps?)` | `BuyQuote`: `tokensOut`, `minTokensOut`, `worstCaseLossQuote`, `crossesGraduation`, plus `TradeQuoteBase` (`venue`, `quoteMint`, `quoteDecimals`, `slippageBps`, `fees`, `feeProtocol`, `feeCreator`, `feeLp`, `priceImpactBps`, `priceBefore`, `priceAfter`, `slot`). `quoteIn` is what the wallet pays at most, fees included. |
+| `getTradeState(connection, mint, user?, options?)` | `TradeState`: `market` (`CoinMarket`), `venue`, `quoteMint`, `quoteTokenProgram`, `quoteDecimals`, `quoteIsSol`, `fees` (`TradeFees`: `protocolBps`, `creatorBps`, `lpBps`, `totalBps`, the rates in force), `buysDisabled`, `sellsDisabled`, `block0` (pump.fun's first-slot fee, `TradeBlock0` or null: see below). Pass `user` to build transactions from it, and `TradeStateOptions` to quote a trade sent inside a launch. |
+| `quoteBuy(state, quoteIn, slippageBps?)` | `BuyQuote`: `tokensOut`, `minTokensOut`, `worstCaseLossQuote`, `crossesGraduation`, plus `TradeQuoteBase` (`venue`, `quoteMint`, `quoteDecimals`, `slippageBps`, `fees`, `feeProtocol`, `feeCreator`, `feeLp`, `feeBlock0`, `priceImpactBps`, `priceBefore`, `priceAfter`, `slot`). `quoteIn` is what the wallet pays at most, fees included. |
 | `quoteSell(state, tokensIn, slippageBps?)` | `SellQuote`: `quoteOut` (after fees), `minQuoteOut`, `worstCaseLossQuote`, plus `TradeQuoteBase` |
 | `buildBuyTransaction({ connection, user, mint, quoteIn, slippageBps?, acknowledgeHighSlippage?, computeUnitPriceMicroLamports?, computeUnitLimit?, lookupTables?, recentBlockhash?, simulate?, state? })` | `BuiltTrade<BuyQuote>`: `transaction` (unsigned v0, `user` is the only signer), `quote`, `venue`, `bytes`, `recentBlockhash`, `lastValidBlockHeight`, `tokenAccountCreates`, `unitsConsumed` |
 | `buildSellTransaction({ connection, user, mint, tokensIn, ... })` | `BuiltTrade<SellQuote>` (`BuildTradeParams` plus `tokensIn`) |
@@ -208,9 +209,11 @@ await connection.sendRawTransaction(signed.serialize());
 | `fetchRecentTrades(connection, filter, { venue?, limit?, until? })` | `FetchTradesResult`: `trades` (oldest first) and `newest`. One RPC call per transaction: for a quick list only. The chart reads the keeper's `trades` table. |
 | `tradePrice(record, coinDecimals?)` | a trade's price in quote units per whole coin, as a decimal string with 12 decimals |
 | `resolveSlippageBps(venue, slippageBps?)` | the slippage a trade is built with; throws outside the range |
-| `explainTradeError(logsOrMessage)` | a plain sentence for pump.fun's common trade errors |
+| `explainTradeError(logsOrMessage, venue?)` | one plain sentence for a failed or simulated trade; `tradeFailureOf` gives the class instead. See [pump.fun compatibility](#pumpfun-compatibility-p0). |
 
-`TradeRecord` (the row shape of the `trades` table and of the recent-trades feed): `mint`, `signature`, `eventIndex`, `slot`, `blockTime`, `venue` (`"curve"`, `"curve-completion"`, `"pool"`), `side` (`"buy"`, `"sell"`, `"boost"`), `trader` (null for `"boost"`), `tokenAmount`, `quoteAmount` (what the trader paid or received, fees included), `quoteMint`, `feeProtocol`, `feeCreator`, `feeLp` (copied from pump.fun's event), `priceNum`, `priceDen` (reserves after the trade), `marketCapAfter` (price x 1e9 coins).
+`TradeRecord` (the row shape of the `trades` table and of the recent-trades feed): `mint`, `signature`, `eventIndex`, `slot`, `blockTime`, `venue` (`"curve"`, `"curve-completion"`, `"pool"`), `side` (`"buy"`, `"sell"`, `"boost"`), `trader` (null for `"boost"`), `tokenAmount`, `quoteAmount` (what the trader paid or received, fees included), `quoteMint`, `feeProtocol`, `feeCreator`, `feeLp`, `feeBlock0` (part of `feeProtocol`: pump.fun's first-slot fee), `feeBuyback` (pump.fun's buyback slice; whether it sits inside `feeProtocol` is not confirmed, so do not add them together) - every fee figure copied from pump.fun's event - `priceNum`, `priceDen` (reserves after the trade), `marketCapAfter` (price x 1e9 coins). Boost rows carry a real price now, from the reserves the event reports after the burn.
+
+Events are decoded with Anchor's Borsh coder over the vendored official IDLs, so the fields pump-sdk 4.3.1 predates are read. If an event does not decode, the row is read again with pump-sdk's older decoder, which reports the fields it does not know as 0, so an upgrade upstream never silently drops a trade.
 
 Rules the builders follow:
 
@@ -352,6 +355,137 @@ Others: `PUMP_PROGRAM_ID`, `PUMP_AMM_PROGRAM_ID`, `PUMP_FEE_PROGRAM_ID`, `WSOL_M
 
 pump.fun's first-block fee (unchanged from version 1): `getBlock0Tax`, `decodeBlock0TaxBps`, `decodeCurveBlock0`, `block0Applies`, `block0AppliesAtLaunch`, `block0BuyFees`, `describeBlock0`, `GLOBAL_BLOCK0_TAX_OFFSET`, `CURVE_CREATED_AT_SLOT_OFFSET`, `CURVE_TAX_EXEMPT_CREATOR_OFFSET`, `MAX_BLOCK0_TAX_BPS`, with the types `Block0Tax`, `CurveBlock0`, `Block0AppliesParams`, `Block0AtLaunchParams`, `Block0BuyParams`, `Block0BuySide`, `Block0BuyFees`, `Block0Description`.
 
+## pump.fun compatibility (P0)
+
+pump.fun is somebody else's program and it changes. Everything in this section
+exists so a change shows up as a sentence instead of a silent wrong number.
+
+**The vendored official IDLs are the only source for pump.fun's layouts, error
+numbers and discriminators.** They live in `idl/pump/` with the docs commit and
+the day they were read in `idl/pump/SOURCE.json`; `src/generated/pump-layout.ts`
+is generated from them. The on-chain Anchor IDL accounts of pump.fun's programs
+are stale on every cluster and are never read.
+
+| Export | What it is |
+|---|---|
+| `PUMP_LAYOUT` | Size and the byte offsets this code reads, per account: `global`, `bondingCurve`, `pool`, `ammGlobalConfig`. Numbers of the vendored IDL, not a claim about a live cluster. |
+| `PUMP_FIELDS` | Every field of those four accounts by its IDL name, as `PumpField` (`offset`, `size`). |
+| `PUMP_ERRORS`, `PUMP_AMM_ERRORS`, `PUMP_FEES_ERRORS` | Error number to name, per program. The same number means a different thing on each. |
+| `PUMP_DISCRIMINATORS` | The 8-byte discriminators of the instructions, events and accounts this code base uses, and `cpi`: the instructions the vault program calls itself. |
+| `PUMP_IDL_SOURCE`, `PUMP_IDL_ADDRESSES` | Where the vendored IDLs came from (repository, commit, `fetchedAt`), and the program addresses they carry. |
+| `VAULT_ERRORS` | The vault program's own error numbers and names, read from its IDL. |
+
+### Does this cluster still match? `checkPumpCompat`
+
+```ts
+import { checkPumpCompat, pumpCompatSummary } from "@bop/sdk";
+
+const report = await checkPumpCompat(connection, { mint: anyCoinOfThisCluster });
+if (!report.ok) show("Paused. pump.fun's program on this network does not match what this site was built for.");
+```
+
+Read-only: it reads accounts, and never signs, sends or simulates.
+`CheckPumpCompatOptions`: `mint` (any coin of that cluster, so a bonding curve
+can be measured), `genesisHash` (skips one round trip), `hashPrograms` (reads
+and hashes each program's whole executable; off by default, the hourly keeper
+check turns it on). `pumpCompatKeys(mint?)` lists the accounts it reads, for a
+caller that batches its own.
+
+`PumpCompatReport`:
+
+- `ok` is false only when a program is missing or not executable, the fee
+  config or PumpSwap's global config is missing, an account is shorter than the
+  last offset a path in use reads, or a recorded capability says an instruction
+  the vault calls is absent here. That, and only that, pauses launching and trading.
+- `caps` (`PumpCaps`, each `PumpCapState` = `true`, `false` or `null` for "nobody
+  measured it"): `block0Tax`, `createdAtSlot`, `v3Trades`, `sweeps`, `usdc`. A
+  field past the end of an account reads as 0 and turns its capability off; that
+  is not a problem by itself. `usdc` is false where that cluster's Global does
+  not list the USDC mint this SDK pins, and then USDC launches stay hidden.
+- `warnings` and `upstreamChanged`: an account LONGER than the vendored IDL
+  describes means pump.fun has added fields. A note and a chip, never a pause.
+- `configFingerprint`: a hash of the settings pump.fun can change without a
+  deploy (the first-slot fee rate, the create flag, PumpSwap's disable flags and
+  the fee config account). A change is a note, not a pause.
+- `programs` (`PumpProgramStatus`): `id`, `executable`, `lastDeploySlot` (from an
+  upgradeable program's ProgramData), `dataHash` (with `hashPrograms`).
+- `cluster`: `genesisHash`, `label`, `globalSize`, `feeConfigFound`,
+  `ammGlobalConfigFound`, `curveSize`.
+- `pumpCompatSummary(report)` is one line for a log or a status row.
+- `VAULT_CPI_INSTRUCTIONS` is the list of pump.fun instructions the vault calls
+  itself, taken from the vendored IDLs.
+
+Which instructions a cluster's build actually has cannot be read from an
+account. `PUMP_CAPS` (rows of `PumpClusterCaps`, looked up with
+`pumpCapsFor(genesisHash)`, compared against `PUMP_CAPS_IDL_COMMIT`) holds what a
+read-only survey of a cluster measured. **It is empty: that survey needs the
+owner's approval and has not been run**, so every recorded capability is `null`,
+unknown, and no cluster is reported as able or unable to do anything nobody
+measured.
+
+### Why a trade failed: `explainTradeError` and friends
+
+```ts
+import { explainTradeError, tradeFailureOf, decodePumpError } from "@bop/sdk";
+
+show(explainTradeError(simulation.logs, "pool"));          // one fixed sentence
+const failure = tradeFailureOf(simulation.logs, "pool");   // map it to your own copy instead
+```
+
+| Export | What it does |
+|---|---|
+| `decodePumpError(logsOrMessage, { vaultProgramId? })` | `PumpError`: `program` (`PumpProgramName`: `"pump"`, `"pumpswap"`, `"pumpfees"`, `"vault"`, `"other"`), `code`, `name`. The failing program is read from the logs first, then the number is looked up in that program's own table, so no two programs' errors are ever mixed up. The innermost failing frame is the real reason. Only pump.fun's three programs and the vault program id you pass are accepted, so another program in the same transaction cannot make a sentence appear. |
+| `pumpErrorName(program, code)` | the name that program's IDL gives a number |
+| `classifyTradeError(error, venue?)` | `TradeFailure`: `"slippage"`, `"curve-complete"`, `"wallet-short"`, `"paused-buy"`, `"paused-sell"`, `"coin-type"`, `"first-slot-route"`, `"amount-too-big"`, `"unknown"` |
+| `tradeFailureOf(logsOrMessage, venue?)` | the class, with a short balance reported by the system or token program folded into `"wallet-short"` |
+| `explainTradeError(logsOrMessage, venue?)` | one plain sentence, from `TRADE_FAILURE_SENTENCES` |
+| `TRADE_FAILURE_SENTENCES` | the sentence per class. No price, no time, no promise. The site may map `TradeFailure` to its own copy. |
+
+### pump.fun's first-slot fee in a quote
+
+`getTradeState` reads pump.fun's first-slot fee ("block 0 tax") from the same
+bytes it already fetches, so there is no extra round trip unless a rate is
+actually set. `TradeState.block0` is `TradeBlock0 | null`: `bps`,
+`createdAtSlot`, `exemptCreator`, `applies`. While `applies` is true the rate is
+inside `fees.protocolBps` and inside every quote made from that state, and
+`BuyQuote.feeBlock0` / `SellQuote.feeBlock0` say how much of the protocol fee it
+is. `TradeStateOptions.assumeCreationSlot` quotes as if the read slot were the
+coin's creation slot, for a trade built into the launch transaction itself.
+
+`withBlock0(feeConfig, global, bps)` makes the copies of pump.fun's fee config
+(`Block0FeeConfig`) and Global (`Block0Global`) that carry the rate: it raises
+the protocol rate of every tier and the fallback rate, and nothing else. Quotes
+then go through pump.fun's own code instead of re-implementing its rounding.
+Checked against a measured 500 bps buy on the local snapshot.
+
+### Fees waiting at pump.fun
+
+```ts
+import { getPendingCreatorFees } from "@bop/sdk";
+const waiting = await getPendingCreatorFees(connection, programId, mint);
+```
+
+`PendingCreatorFees`: `onCurve`, `inPool`, `inPumpCreatorVault`,
+`inAmmCreatorVault`, `unbookedOnInbox` and `total`, in quote units. Anyone can
+run the next `collect` / `collect_amm`, and then the vault splits them by the
+coin's rules; this is not a promise about when that happens. `CurveState` carries
+`creatorFeeWaiting`, `protocolFeesWaiting` and `createdAtSlot`, `PoolState`
+carries `creatorFeesWaiting` and `protocolFeesWaiting` (0 on an account too short
+to hold the field). `pendingCreatorFeesFrom(parts)` is the same sum over accounts
+a caller has already read, and `listCoins` reports `pendingCreatorFees` next to
+`unbookedAmount`. After pump.fun redirects a coin's creator, `onCurve` and
+`inPool` go to 0 and the two creator vaults keep counting, because the drain
+calls still bring those in.
+
+### Limits a launch has to respect
+
+| Export | Limit |
+|---|---|
+| `PUMP_NAME_MAX_BYTES`, `PUMP_SYMBOL_MAX_BYTES`, `PUMP_URI_MAX_BYTES` | 32, 13 and 200 UTF-8 bytes. One emoji takes four. |
+| `validateCoinText({ name, symbol, uri })` | a `CoinTextProblem` per value that is too long (`field`, `bytes`, `max`); `coinTextProblemMessage(problem)` words it. `buildLaunchTransaction` refuses before it builds anything. |
+| `maxDevBuy(resolvedQuote, feeBps)` | the largest dev buy that still leaves the bonding curve open. `buy_exact_quote_in_v3` spends the whole budget and completes the curve past its end, and the program refuses a dev buy that would do that (`DevBuyCompletesCurve`), so `quoteDevBuy` throws above this and reports it as `maxAmount`. |
+| `CURVE_FEE_SUPPLY` | the fixed 1e15 supply pump.fun keys a curve's fee tier on. Burns never move the tier. |
+
 ## Types
 
 Launch: `BuildLaunchParams`, `LaunchQuote`, `LaunchRules`, `LaunchSplit`, `LaunchBuybackLimits`, `LaunchDevBuy`, `LaunchLoyalty`, `LaunchMilestone`, `LaunchMilestones`, `LaunchPlan`, `LaunchTransaction`, `LaunchCost`, `CreatorFeeLimits`, `ResolvedLaunchQuote`, `UnsignedTransactionParams`.
@@ -364,6 +498,8 @@ Arithmetic: `Split`, `SplitRules`, `FeeSplit`, `RulesInput`, `LoyaltyInput`, `Mi
 
 Rewards: `RewardLeaf`, `RewardTree`, `EpochPlanInput`, `EpochPlan`, `PlannedLeaf`, `DevEpochPlan`, `HolderWeight`, `EpochFile`, `EpochFilePeriod`, `EpochFileSample`, `VerifyEpochFileOptions`.
 
-Trading: `TradeState`, `TradeFees`, `TradeQuoteBase`, `BuyQuote`, `SellQuote`, `BuildTradeParams`, `BuiltTrade`, `CurveProgress`, `MarketCap`, `GraduationStatus`, `TopHolders`, `TopHolder`, `HolderLabel`, `TradeRecord`, `ParseTradeFilter`, `FetchTradesResult`.
+Trading: `TradeState`, `TradeStateOptions`, `TradeBlock0`, `TradeFees`, `TradeQuoteBase`, `BuyQuote`, `SellQuote`, `BuildTradeParams`, `BuiltTrade`, `CurveProgress`, `MarketCap`, `GraduationStatus`, `TopHolders`, `TopHolder`, `HolderLabel`, `TradeRecord`, `ParseTradeFilter`, `FetchTradesResult`.
+
+pump.fun compatibility: `PumpError`, `PumpProgramName`, `TradeFailure`, `PumpCompatReport`, `CheckPumpCompatOptions`, `PumpCaps`, `PumpCapState`, `PumpProgramStatus`, `PumpClusterCaps`, `PumpField`, `PendingCreatorFees`, `CoinTextProblem`, `Block0FeeConfig`, `Block0Global`.
 
 Events and program: `VaultEvent`, `VaultEventName`, `VaultEventValue`, `JsonValue`, `BopVault`, `BopVaultProgram`, `RawVaultAccount`, `RawPlatformAccount`, `RawRewardEpochAccount`, `RawMilestonesAccount`, `RawRulesArgs`, `RawInitVaultArgs`, `RawVaultEvents`, `PumpBuyAccounts`, `CollectAccounts`, `CollectAmmAccounts`, `BuybackAmmAccounts`.

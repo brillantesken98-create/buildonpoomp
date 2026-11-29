@@ -209,4 +209,51 @@ pub enum VaultError {
     DevBuyCompletesCurve,
     #[msg("Creator fees are still parked on the bonding curve: run collect first")]
     CurveFeesNotSwept,
+    // ---- appended in version 3 (F1) ----
+    #[msg("The rewards stall period is outside the allowed range")]
+    InvalidRewardsStall,
+    #[msg("This coin has no rewards stall rule")]
+    RewardsStallOff,
+    #[msg("The holder bucket is not stalled")]
+    RewardsNotStalled,
+    #[msg("This dev tranche is not stalled")]
+    DevNotStalled,
+    // ---- F3 ----
+    #[msg("The early window is longer than the allowed maximum")]
+    SniperWindowTooLong,
+    // ---- F5 ----
+    #[msg("The hold settings are invalid for this coin")]
+    InvalidTrial,
+    #[msg("No hold is running on this coin")]
+    TrialNotRunning,
+    #[msg("The hold is not over yet")]
+    TrialNotOver,
+    #[msg("The window to collect the held share has passed")]
+    TrialLapsed,
+    #[msg("The window to collect the held share has not passed yet")]
+    TrialNotLapsed,
+    // ---- F6 ----
+    #[msg("Dev vesting from graduation needs a dev buy and a long enough schedule")]
+    InvalidDevVesting,
+    // ---- F7 ----
+    #[msg("A team wallet may not be one of this coin's own program addresses")]
+    InvalidTeamWallet,
+    #[msg("The held share for this slot was not registered, is not open or has passed its deadline")]
+    InvalidHeldShare,
+    #[msg("The claim link deadline is outside the allowed range")]
+    InvalidHeldDeadline,
+    #[msg("The held share is not open")]
+    HeldShareNotOpen,
+    #[msg("The claim link deadline has passed")]
+    HeldDeadlinePassed,
+    #[msg("This team slot is held for a claim link that has not been claimed")]
+    HeldShareNotClaimed,
+    #[msg("A held team slot cannot be moved or dropped")]
+    HeldSlotFixed,
+    #[msg("Signer is not this share's claim key")]
+    WrongClaimKey,
+    #[msg("The claim link deadline has not passed yet")]
+    HeldShareNotExpired,
+    #[msg("A vault already exists for this coin")]
+    VaultAlreadyExists,
 }

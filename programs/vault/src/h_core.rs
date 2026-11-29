@@ -143,6 +143,12 @@ struct RuleCtx {
     now: i64,
     /// Addresses a team wallet may never be.
     forbidden: [Pubkey; 3],
+    /// The coin's mint, for the addresses of ours keyed by it (F7).
+    mint: Pubkey,
+    /// True at `init_vault`: a held slot may be introduced, and the HeldShare
+    /// account itself is the team wallet account, so it is read here.
+    /// False at `update_rules`: no new held slot, and the ones there stay.
+    at_init: bool,
 }
 
 /// Checks a rule set. `prev` is the vault being updated (None at init).
@@ -218,9 +224,20 @@ fn validate_rules(
         require!(d == 0, VaultError::InvalidReserveDeadline);
     }
 
+    // F1: the rewards stall rule.
+    require!(
+        r.rewards_stall_secs == 0
+            || (MIN_REWARDS_STALL_SECS..=MAX_REWARDS_STALL_SECS).contains(&r.rewards_stall_secs),
+        VaultError::InvalidRewardsStall
+    );
+
     // F3: the team list.
     let n = r.team_bps.len();
     require!((1..=MAX_TEAM).contains(&n) && wallets.len() == n, VaultError::InvalidTeam);
+    // F7: addresses of ours keyed by this mint. A team wallet may be slot i's
+    // own HeldShare and nothing else of ours; lamports play no part, so a
+    // pre-funded address that was never registered is refused.
+    let reserved = reserved_addresses(&rc.mint);
     let mut team = [TeamMember::default(); 8];
     let mut sum: u64 = 0;
     for (idx, w) in wallets.iter().enumerate() {
@@ -232,14 +249,52 @@ fn validate_rules(
         for other in team.iter().take(idx) {
             require!(other.wallet != key, VaultError::InvalidTeam);
         }
+        require!(
+            key != reserved.milestones && key != reserved.dev_lock,
+            VaultError::InvalidTeamWallet
+        );
+        for (j, h) in reserved.held.iter().enumerate() {
+            require!(j == idx || key != *h, VaultError::InvalidTeamWallet);
+        }
+        if key == reserved.held[idx] {
+            if rc.at_init {
+                // The account passed as the team wallet IS the HeldShare, so
+                // it is checked here and now. Lamports play no part: an
+                // address that was pre-funded but never registered fails.
+                require!(is_ours::<HeldShare>(w), VaultError::InvalidHeldShare);
+                let data = w.try_borrow_data()?;
+                let hs = HeldShare::try_deserialize(&mut &data[..])?;
+                require!(
+                    hs.status == HELD_STATUS_OPEN
+                        && hs.deadline_ts > rc.now
+                        && hs.mint == rc.mint
+                        && hs.slot as usize == idx,
+                    VaultError::InvalidHeldShare
+                );
+            } else {
+                // update_rules may keep a held slot that is already there (its
+                // share may change) but may never introduce a new one.
+                let was_held = prev
+                    .map(|v| (idx < (v.team_len as usize).min(MAX_TEAM)) && v.team[idx].wallet == key)
+                    .unwrap_or(false);
+                require!(was_held, VaultError::HeldSlotFixed);
+            }
+        }
         team[idx] = TeamMember { wallet: key, bps: r.team_bps[idx] };
         sum += r.team_bps[idx] as u64;
     }
     require!(sum == BPS_DENOMINATOR, VaultError::InvalidTeam);
     if let Some(v) = prev {
-        // Money already credited to a wallet cannot be redirected: a slot
-        // whose wallet changes or disappears must be owed nothing.
         for idx in 0..(v.team_len as usize).min(MAX_TEAM) {
+            // F7: a held slot stays on its HeldShare key, at its own index,
+            // with the list at least that long. Only the claim (or the
+            // expiry) ever moves it, and its share may still be resized.
+            if v.team[idx].wallet == reserved.held[idx] {
+                require!(idx < n && team[idx].wallet == v.team[idx].wallet, VaultError::HeldSlotFixed);
+                continue;
+            }
+            // Money already credited to a wallet cannot be redirected: a slot
+            // whose wallet changes or disappears must be owed nothing.
             if idx >= n || team[idx].wallet != v.team[idx].wallet {
                 require!(v.team_owed[idx] == 0, VaultError::TeamSlotOwed);
             }
@@ -261,25 +316,8 @@ fn apply_rules(v: &mut Vault, r: &RulesArgs, team: [TeamMember; 8], team_len: u8
     v.loyalty_lookback_secs = r.loyalty_lookback_secs;
     v.min_eligible_balance = r.min_eligible_balance;
     v.reserve_deadline_ts = r.reserve_deadline_ts;
+    v.rewards_stall_secs = r.rewards_stall_secs;
     v.locked = r.lock;
-}
-
-fn emit_rules(v: &Vault) {
-    emit!(RulesUpdated {
-        mint: v.mint,
-        creator_wallet: v.creator_wallet,
-        splits: v.splits,
-        team: v.team[..(v.team_len as usize).min(MAX_TEAM)].to_vec(),
-        buyback_max_spend: v.buyback_max_spend,
-        buyback_min_interval_secs: v.buyback_min_interval_secs,
-        buyback_max_slippage_bps: v.buyback_max_slippage_bps,
-        loyalty_mode: v.loyalty_mode,
-        loyalty_boost_bps: v.loyalty_boost_bps,
-        loyalty_lookback_secs: v.loyalty_lookback_secs,
-        min_eligible_balance: v.min_eligible_balance,
-        reserve_deadline_ts: v.reserve_deadline_ts,
-        locked: v.locked,
-    });
 }
 
 pub fn init_vault<'info>(ctx: Context<'_, '_, 'info, 'info, InitVault<'info>>, args: InitVaultArgs) -> Result<()> {
@@ -340,6 +378,44 @@ pub fn init_vault<'info>(ctx: Context<'_, '_, 'info, 'info, InitVault<'info>>, a
         VaultError::InvalidMilestones
     );
 
+    // ---- version 3 arguments. 0 means off for each of them, so a launch that
+    //      asks for nothing new is byte-for-byte the launch version 2 sent.
+    // F3: a window nobody reads on chain, recorded for everyone to check.
+    require!(
+        args.sniper_window_slots <= MAX_SNIPER_WINDOW_SLOTS,
+        VaultError::SniperWindowTooLong
+    );
+    // F6: "clock starts at graduation" needs something to vest and a schedule
+    // long enough to mean anything.
+    require!(args.dev_vest_start <= DEV_VEST_FROM_GRADUATION, VaultError::InvalidDevVesting);
+    if args.dev_vest_start == DEV_VEST_FROM_GRADUATION {
+        require!(args.dev_buy_amount > 0, VaultError::InvalidDevVesting);
+        require!(
+            args.dev_cliff_secs
+                .checked_add(args.dev_vesting_secs)
+                .ok_or(VaultError::MathOverflow)?
+                >= MIN_GRAD_VEST_SECS,
+            VaultError::InvalidDevVesting
+        );
+    }
+    // F5: a hold needs a creator share to hold, and only a vault anyone can
+    // bind may have one: on the others nobody but the creator could start the
+    // clock, so "it lapses by itself" would not be true.
+    if args.trial_secs > 0 {
+        require!(
+            (MIN_TRIAL_SECS..=MAX_TRIAL_SECS).contains(&args.trial_secs),
+            VaultError::InvalidTrial
+        );
+        require!(
+            args.rules.splits.iter().any(|s| s.creator_bps > 0),
+            VaultError::InvalidTrial
+        );
+        require!(
+            (kind == QUOTE_SOL || kind == QUOTE_USDC) && !dev_has_shares,
+            VaultError::InvalidTrial
+        );
+    }
+
     let vault_key = ctx.accounts.vault.key();
     let rc = RuleCtx {
         quote_kind: kind,
@@ -347,6 +423,8 @@ pub fn init_vault<'info>(ctx: Context<'_, '_, 'info, 'info, InitVault<'info>>, a
         dev_has_shares,
         now,
         forbidden: [ctx.accounts.inbox.key(), vault_key, ctx.accounts.mint.key()],
+        mint: ctx.accounts.mint.key(),
+        at_init: true,
     };
     let (team, team_len) = validate_rules(&args.rules, ctx.remaining_accounts, &rc, None)?;
 
@@ -469,7 +547,19 @@ pub fn init_vault<'info>(ctx: Context<'_, '_, 'info, 'info, InitVault<'info>>, a
     v.has_milestones = has_milestones;
     v.ms_first_threshold = ms.first().map(|m| m.threshold).unwrap_or(0);
     v.ms_min_dev_threshold = min_dev_threshold;
-    v._reserved = [0; 64];
+    // ---- version 3. apply_rules already wrote rewards_stall_secs. ----
+    v.rewards_due_since = 0;
+    v.sniper_window_slots = args.sniper_window_slots;
+    v.dev_vest_start = args.dev_vest_start;
+    v.trial_secs = args.trial_secs;
+    v.trial_state = TRIAL_OFF;
+    v.trial_end_ts = 0;
+    v.trial_escrow_amount = 0;
+    v.held_expired = 0;
+    // The notice anchor starts now, so a rule switched on at launch still
+    // gives a full period before anything can be burned.
+    v.stall_anchor_ts = now;
+    v._reserved = [0; 20];
 
     if let Some(m) = ctx.accounts.milestones.as_mut() {
         m.vault = vault_key;
@@ -515,6 +605,10 @@ pub fn init_vault<'info>(ctx: Context<'_, '_, 'info, 'info, InitVault<'info>>, a
         milestone_count: ms.len() as u8,
         milestone_confirm_secs: if has_milestones { args.milestone_confirm_secs } else { 0 },
         rent_prepaid_lamports: rent_prepaid,
+        rewards_stall_secs: v.rewards_stall_secs,
+        sniper_window_slots: v.sniper_window_slots,
+        dev_vest_start: v.dev_vest_start,
+        trial_secs: v.trial_secs,
     });
     Ok(())
 }
@@ -532,9 +626,20 @@ pub fn update_rules<'info>(ctx: Context<'_, '_, 'info, 'info, UpdateRules<'info>
         dev_has_shares: v.dev_has_shares,
         now,
         forbidden: [inbox, vault_key, v.mint],
+        mint: v.mint,
+        at_init: false,
     };
     let (team, team_len) = validate_rules(&args, ctx.remaining_accounts, &rc, Some(v))?;
+    let stall_changed = v.rewards_stall_secs != args.rewards_stall_secs;
     apply_rules(v, &args, team, team_len);
+    // F1: switching the rule on, off or to another period is a notice. Both
+    // clocks restart, so a change always costs the creator a full period
+    // before anything can be released or burned.
+    if stall_changed {
+        v.stall_anchor_ts = now;
+        v.rewards_due_since = 0;
+    }
+    touch_rewards_due(v, now);
     emit_rules(v);
     Ok(())
 }
@@ -553,6 +658,7 @@ pub fn raise_buyback_slippage(ctx: Context<UpdateRules>, new_slippage_bps: u16) 
 // ---------------------------------------------------------------------------
 
 pub fn activate(ctx: Context<Activate>, min_seed: u64, max_seed: u64) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
     require!(!ctx.accounts.vault.active, VaultError::VaultAlreadyActive);
     // A vault that promises dev-token releases binds only by actually buying.
     require!(!ctx.accounts.vault.dev_has_shares, VaultError::DevBuyRequired);
@@ -574,7 +680,7 @@ pub fn activate(ctx: Context<Activate>, min_seed: u64, max_seed: u64) -> Result<
         seed_range: Some((min_seed, max_seed)),
         range_required: true,
     };
-    ensure_active(&mut ctx.accounts.vault, vault_key, &input)
+    ensure_active(&mut ctx.accounts.vault, vault_key, now, &input)
 }
 
 pub fn close_unbound_vault(ctx: Context<CloseUnboundVault>) -> Result<()> {
@@ -696,7 +802,7 @@ pub fn collect(ctx: Context<Collect>) -> Result<()> {
             seed_range: None,
             range_required: true,
         };
-        ensure_active(&mut ctx.accounts.vault, vault_key, &input)?;
+        ensure_active(&mut ctx.accounts.vault, vault_key, now, &input)?;
     }
     let curve = pump::read_curve(&ctx.accounts.bonding_curve)?;
     let attached = curve.attached(&inbox_key);
@@ -1021,4 +1127,290 @@ pub fn sweep_inbox_lamports(ctx: Context<SweepInboxLamports>) -> Result<()> {
     inbox_pay(&a.inbox, &a.treasury, &a.system_program, seeds, extra)?;
     emit!(InboxLamportsSwept { mint: mint_key, treasury: a.treasury.key(), lamports: extra });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::blank_vault;
+
+    const NOW: i64 = 1_000_000;
+
+    fn rules(team_bps: Vec<u16>) -> RulesArgs {
+        let s = Split { buyback_bps: 5_000, holders_bps: 3_000, creator_bps: 2_000, reserve_bps: 0 };
+        RulesArgs {
+            creator_wallet: Pubkey::new_unique(),
+            splits: [s, s],
+            team_bps,
+            buyback_max_spend: MIN_BUYBACK_MAX_SPEND_LAMPORTS,
+            buyback_min_interval_secs: MIN_BUYBACK_INTERVAL_SECS,
+            buyback_max_slippage_bps: MIN_BUYBACK_SLIPPAGE_BPS,
+            loyalty_mode: 0,
+            loyalty_boost_bps: 0,
+            loyalty_lookback_secs: 0,
+            min_eligible_balance: 0,
+            reserve_deadline_ts: 0,
+            rewards_stall_secs: 0,
+            lock: false,
+        }
+    }
+
+    /// The bytes of a HeldShare account of ours, ready to be a team wallet.
+    fn held_data(mint: Pubkey, slot: u8, status: u8, deadline_ts: i64) -> Vec<u8> {
+        let hs = HeldShare {
+            vault: Pubkey::new_unique(),
+            mint,
+            payer: Pubkey::new_unique(),
+            claim_key: Pubkey::new_unique(),
+            wallet: Pubkey::default(),
+            slot,
+            bump: 255,
+            kind: HELD_KIND_LINK,
+            status,
+            deadline_ts,
+            created_at: NOW - 1,
+            claimed_at: 0,
+            _reserved: [0; 64],
+        };
+        let mut out = HeldShare::DISCRIMINATOR.to_vec();
+        hs.serialize(&mut out).unwrap();
+        out
+    }
+
+    struct Slot {
+        key: Pubkey,
+        owner: Pubkey,
+        lamports: u64,
+        data: Vec<u8>,
+    }
+
+    fn plain(key: Pubkey) -> Slot {
+        Slot { key, owner: anchor_lang::system_program::ID, lamports: 0, data: vec![] }
+    }
+
+    /// Runs `validate_rules` the way `init_vault` and `update_rules` do.
+    fn run(
+        r: &RulesArgs,
+        slots: &mut [Slot],
+        mint: Pubkey,
+        at_init: bool,
+        prev: Option<&Vault>,
+    ) -> Result<([TeamMember; 8], u8)> {
+        let infos: Vec<AccountInfo> = slots
+            .iter_mut()
+            .map(|s| AccountInfo::new(&s.key, false, false, &mut s.lamports, &mut s.data, &s.owner, false, 0))
+            .collect();
+        let rc = RuleCtx {
+            quote_kind: QUOTE_SOL,
+            has_milestones: false,
+            dev_has_shares: false,
+            now: NOW,
+            forbidden: [Pubkey::new_unique(), Pubkey::new_unique(), mint],
+            mint,
+            at_init,
+        };
+        validate_rules(r, &infos, &rc, prev)
+    }
+
+    fn code(e: &anchor_lang::error::Error) -> u32 {
+        match e {
+            anchor_lang::error::Error::AnchorError(a) => a.error_code_number,
+            _ => panic!("not an anchor error"),
+        }
+    }
+    fn is(e: anchor_lang::error::Error, want: VaultError) -> bool {
+        code(&e) == anchor_lang::error::ERROR_CODE_OFFSET + want as u32
+    }
+
+    /// A plain version 2 team list still passes, untouched.
+    #[test]
+    fn a_v2_team_list_still_passes() {
+        let mint = Pubkey::new_unique();
+        let r = rules(vec![6_000, 4_000]);
+        let mut slots = [plain(Pubkey::new_unique()), plain(Pubkey::new_unique())];
+        let (team, n) = run(&r, &mut slots, mint, true, None).unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(team[0].bps, 6_000);
+        assert_eq!(team[1].bps, 4_000);
+    }
+
+    /// A version 2 vault may pay a program-owned wallet that is not one of
+    /// this coin's own addresses: the account of another coin's vault, say.
+    /// R-COEX, and the S11 fix.
+    #[test]
+    fn a_program_owned_wallet_that_is_not_ours_by_mint_is_allowed() {
+        let mint = Pubkey::new_unique();
+        let other = Pubkey::new_unique();
+        let r = rules(vec![10_000]);
+        // another coin's held share: owned by us, but not keyed by this mint
+        let mut slots = [Slot {
+            key: crate::util::held_share_address(&other, 0),
+            owner: crate::ID,
+            lamports: 1,
+            data: held_data(other, 0, HELD_STATUS_OPEN, NOW + 1),
+        }];
+        assert!(run(&r, &mut slots, mint, true, None).is_ok());
+    }
+
+    /// This coin's milestones account, dev lock account, or a held share of
+    /// another slot, are refused whatever is on them.
+    #[test]
+    fn this_coins_own_addresses_are_refused() {
+        let mint = Pubkey::new_unique();
+        let reserved = crate::util::reserved_addresses(&mint);
+        let r = rules(vec![10_000]);
+        for key in [reserved.milestones, reserved.dev_lock, reserved.held[1]] {
+            // empty and system owned
+            let mut slots = [plain(key)];
+            let e = run(&r, &mut slots, mint, true, None).unwrap_err();
+            assert!(is(e, VaultError::InvalidTeamWallet), "address {key} must be refused");
+            // and pre-funded, which is the S2 case: lamports play no part
+            let mut slots = [Slot { key, owner: anchor_lang::system_program::ID, lamports: 5_000_000, data: vec![] }];
+            let e = run(&r, &mut slots, mint, true, None).unwrap_err();
+            assert!(is(e, VaultError::InvalidTeamWallet));
+        }
+    }
+
+    /// Slot i's own held share is accepted at init only when it was really
+    /// registered: open, in date, for this mint and this slot.
+    #[test]
+    fn a_held_slot_must_be_a_registered_held_share() {
+        let mint = Pubkey::new_unique();
+        let addr = crate::util::held_share_address(&mint, 0);
+        let r = rules(vec![10_000]);
+
+        let ok = |data: Vec<u8>, owner: Pubkey, lamports: u64| {
+            let mut slots = [Slot { key: addr, owner, lamports, data }];
+            run(&r, &mut slots, mint, true, None).map(|_| ())
+        };
+
+        // registered and open: accepted
+        assert!(ok(held_data(mint, 0, HELD_STATUS_OPEN, NOW + 1), crate::ID, 1).is_ok());
+
+        // never registered, but pre-funded: refused (the S1 and S2 case)
+        let e = ok(vec![], anchor_lang::system_program::ID, 9_000_000).unwrap_err();
+        assert!(is(e, VaultError::InvalidHeldShare));
+        // never registered at all
+        let e = ok(vec![], anchor_lang::system_program::ID, 0).unwrap_err();
+        assert!(is(e, VaultError::InvalidHeldShare));
+        // the right bytes on an account that is not ours
+        let e = ok(held_data(mint, 0, HELD_STATUS_OPEN, NOW + 1), anchor_lang::system_program::ID, 1).unwrap_err();
+        assert!(is(e, VaultError::InvalidHeldShare));
+        // already claimed, or expired
+        for status in [HELD_STATUS_CLAIMED, HELD_STATUS_EXPIRED] {
+            let e = ok(held_data(mint, status, status, NOW + 1), crate::ID, 1).unwrap_err();
+            assert!(is(e, VaultError::InvalidHeldShare));
+        }
+        // deadline already passed
+        let e = ok(held_data(mint, 0, HELD_STATUS_OPEN, NOW), crate::ID, 1).unwrap_err();
+        assert!(is(e, VaultError::InvalidHeldShare));
+        // a share that names another slot
+        let e = ok(held_data(mint, 3, HELD_STATUS_OPEN, NOW + 1), crate::ID, 1).unwrap_err();
+        assert!(is(e, VaultError::InvalidHeldShare));
+        // a share that names another mint
+        let e = ok(held_data(Pubkey::new_unique(), 0, HELD_STATUS_OPEN, NOW + 1), crate::ID, 1).unwrap_err();
+        assert!(is(e, VaultError::InvalidHeldShare));
+    }
+
+    /// `update_rules` can never introduce a held slot, and can never move or
+    /// drop one that is there. Its share may still be resized.
+    #[test]
+    fn update_rules_cannot_add_move_or_drop_a_held_slot() {
+        let mint = Pubkey::new_unique();
+        let addr = crate::util::held_share_address(&mint, 0);
+
+        // adding one: refused, even with a real registered share
+        let r = rules(vec![10_000]);
+        let mut prev = blank_vault();
+        prev.mint = mint;
+        prev.team[0] = TeamMember { wallet: Pubkey::new_unique(), bps: 10_000 };
+        prev.team_len = 1;
+        let mut slots = [Slot {
+            key: addr,
+            owner: crate::ID,
+            lamports: 1,
+            data: held_data(mint, 0, HELD_STATUS_OPEN, NOW + 1),
+        }];
+        let e = run(&r, &mut slots, mint, false, Some(&prev)).unwrap_err();
+        assert!(is(e, VaultError::HeldSlotFixed));
+
+        // a vault that already has one at slot 0
+        let mut held_prev = blank_vault();
+        held_prev.mint = mint;
+        held_prev.team[0] = TeamMember { wallet: addr, bps: 3_000 };
+        held_prev.team[1] = TeamMember { wallet: Pubkey::new_unique(), bps: 7_000 };
+        held_prev.team_len = 2;
+        let other = held_prev.team[1].wallet;
+
+        // resizing its share, keeping the key: allowed
+        let r2 = rules(vec![5_000, 5_000]);
+        let mut slots = [plain(addr), plain(other)];
+        // the HeldShare account is not even read here
+        assert!(run(&r2, &mut slots, mint, false, Some(&held_prev)).is_ok());
+
+        // pointing the slot elsewhere: refused
+        let mut slots = [plain(Pubkey::new_unique()), plain(other)];
+        let e = run(&r2, &mut slots, mint, false, Some(&held_prev)).unwrap_err();
+        assert!(is(e, VaultError::HeldSlotFixed));
+
+        // shrinking the team below the held slot: refused (S1)
+        let mut held_prev2 = blank_vault();
+        held_prev2.mint = mint;
+        held_prev2.team[0] = TeamMember { wallet: Pubkey::new_unique(), bps: 3_000 };
+        held_prev2.team[1] = TeamMember { wallet: crate::util::held_share_address(&mint, 1), bps: 7_000 };
+        held_prev2.team_len = 2;
+        let keep0 = held_prev2.team[0].wallet;
+        let r1 = rules(vec![10_000]);
+        let mut slots = [plain(keep0)];
+        let e = run(&r1, &mut slots, mint, false, Some(&held_prev2)).unwrap_err();
+        assert!(is(e, VaultError::HeldSlotFixed));
+
+        // an expired held slot stays put for good
+        let mut expired = blank_vault();
+        expired.mint = mint;
+        expired.team[0] = TeamMember { wallet: addr, bps: 10_000 };
+        expired.team_len = 1;
+        expired.held_expired = 1;
+        let mut slots = [plain(Pubkey::new_unique())];
+        let e = run(&r1, &mut slots, mint, false, Some(&expired)).unwrap_err();
+        assert!(is(e, VaultError::HeldSlotFixed));
+        // keeping it is fine
+        let mut slots = [plain(addr)];
+        assert!(run(&r1, &mut slots, mint, false, Some(&expired)).is_ok());
+    }
+
+    /// Version 2's rule is unchanged for every other slot: a wallet that
+    /// changes or disappears must be owed nothing.
+    #[test]
+    fn an_owed_slot_still_cannot_change_wallet() {
+        let mint = Pubkey::new_unique();
+        let mut prev = blank_vault();
+        prev.mint = mint;
+        prev.team[0] = TeamMember { wallet: Pubkey::new_unique(), bps: 10_000 };
+        prev.team_len = 1;
+        prev.team_owed[0] = 1;
+        let r = rules(vec![10_000]);
+        let mut slots = [plain(Pubkey::new_unique())];
+        let e = run(&r, &mut slots, mint, false, Some(&prev)).unwrap_err();
+        assert!(is(e, VaultError::TeamSlotOwed));
+    }
+
+    /// F1: the stall period is 0 or inside its range, at init and at update.
+    #[test]
+    fn the_stall_period_is_range_checked() {
+        let mint = Pubkey::new_unique();
+        for secs in [0, MIN_REWARDS_STALL_SECS, MAX_REWARDS_STALL_SECS] {
+            let mut r = rules(vec![10_000]);
+            r.rewards_stall_secs = secs;
+            let mut slots = [plain(Pubkey::new_unique())];
+            assert!(run(&r, &mut slots, mint, true, None).is_ok(), "{secs} must be allowed");
+        }
+        for secs in [1, MIN_REWARDS_STALL_SECS - 1, MAX_REWARDS_STALL_SECS + 1, u32::MAX] {
+            let mut r = rules(vec![10_000]);
+            r.rewards_stall_secs = secs;
+            let mut slots = [plain(Pubkey::new_unique())];
+            let e = run(&r, &mut slots, mint, true, None).unwrap_err();
+            assert!(is(e, VaultError::InvalidRewardsStall), "{secs} must be refused");
+        }
+    }
 }

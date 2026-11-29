@@ -168,7 +168,38 @@ pub struct Vault {
     /// Lowest threshold among milestones with a dev share (0 = none).
     pub ms_min_dev_threshold: u64,
 
-    pub _reserved: [u8; 64],
+    // ---- version 3. Carved out of the 64 reserved bytes of version 2, in
+    //      this order and no other. Every one of them is 0 on a vault made by
+    //      version 2 code, and 0 means "feature off", so the account size,
+    //      every older offset and every older code path are unchanged.
+    //      Body offsets are pinned by a Rust unit test. ----
+    /// 958. F1. 0 = no stall fallback. Else MIN..=MAX_REWARDS_STALL_SECS.
+    pub rewards_stall_secs: u32,
+    /// 962. F1. When the holder bucket became due. 0 = not due.
+    pub rewards_due_since: i64,
+    /// 970. F3. 0 = no rule. Else 1..=MAX_SNIPER_WINDOW_SLOTS. Immutable.
+    /// Recorded for everyone to read; no on-chain code acts on it.
+    pub sniper_window_slots: u8,
+    /// 971. F6. 0 = clock at the dev buy. 1 = at the graduation latch. Immutable.
+    pub dev_vest_start: u8,
+    /// 972. F5. 0 = off. Else MIN..=MAX_TRIAL_SECS. Immutable.
+    pub trial_secs: u32,
+    /// 976. F5. 0 off or not started, 1 running, 2 collected, 3 walked away,
+    /// 4 lapsed.
+    pub trial_state: u8,
+    /// 977. F5. Set at binding, not at init: a vault made early cannot shorten
+    /// its own hold.
+    pub trial_end_ts: i64,
+    /// 985. F5. A bucket, in quote units. Part of accounted().
+    pub trial_escrow_amount: u64,
+    /// 993. F7. Bit i: slot i's claim link expired, so its share books to the
+    /// buyback bucket from then on.
+    pub held_expired: u8,
+    /// 994. F1. Notice anchor: the last time the stall period changed or a dev
+    /// round was cancelled. A returned tranche cannot be burned at once.
+    pub stall_anchor_ts: i64,
+    /// 1002. Held back: F4 18 bytes, F8 1, 1 spare. Append in that order.
+    pub _reserved: [u8; 20],
 }
 
 impl Vault {
@@ -204,8 +235,40 @@ impl Vault {
             .and_then(|v| v.checked_add(self.platform_amount))
             .and_then(|v| v.checked_add(self.dev_buy_pending_amount))
             .and_then(|v| v.checked_add(self.reserve_amount))
+            .and_then(|v| v.checked_add(self.trial_escrow_amount))
             .and_then(|v| v.checked_add(self.team_owed_sum().ok()?))
             .ok_or_else(|| error!(VaultError::MathOverflow))
+    }
+
+    // ---- F5: the creator holds its share first ----
+
+    /// The hold is over and the share will never come back to the team.
+    pub fn trial_forfeited(&self) -> bool {
+        self.trial_state == TRIAL_WALKED || self.trial_state == TRIAL_LAPSED
+    }
+
+    /// Last moment the creator can still collect the held share.
+    pub fn trial_commit_by(&self) -> i64 {
+        self.trial_end_ts.saturating_add(TRIAL_COMMIT_WINDOW_SECS)
+    }
+
+    // ---- F6: when the dev lock's clock starts ----
+
+    /// When the creator portion's clock starts. None = not started yet.
+    /// Mode 0 (and every version 2 vault) is the dev buy, as before.
+    pub fn dev_clock_start(&self) -> Option<i64> {
+        if !self.dev_buy_done {
+            return None;
+        }
+        if self.dev_vest_start == DEV_VEST_FROM_GRADUATION {
+            if self.graduated {
+                Some(self.graduated_at.max(self.dev_lock_start_ts))
+            } else {
+                None
+            }
+        } else {
+            Some(self.dev_lock_start_ts)
+        }
     }
 
     /// The part of the dev lock that vests to the creator.
@@ -217,13 +280,17 @@ impl Vault {
 
     /// Creator-portion dev tokens vested at `now`: nothing before the cliff
     /// ends, then linear over `dev_vesting_secs` (everything at once if 0).
+    /// The clock starts at `dev_clock_start()`, which in mode 1 is the
+    /// graduation latch; nothing vests while that has not happened.
     pub fn dev_vested(&self, now: i64) -> Result<u64> {
         let portion = self.dev_creator_portion()?;
-        if !self.dev_buy_done || portion == 0 {
+        let Some(start) = self.dev_clock_start() else {
+            return Ok(0);
+        };
+        if portion == 0 {
             return Ok(0);
         }
-        let cliff_end = self
-            .dev_lock_start_ts
+        let cliff_end = start
             .checked_add(self.dev_cliff_secs)
             .ok_or(VaultError::MathOverflow)?;
         if now < cliff_end {
@@ -253,6 +320,38 @@ impl Vault {
             .ok_or(VaultError::MathOverflow)?;
         creator.checked_add(holders).ok_or_else(|| error!(VaultError::MathOverflow))
     }
+}
+
+/// F7: a team share waiting for a claim link. PDA: ["held", mint, [slot u8]].
+///
+/// The account's own address is what sits in `Vault.team[slot].wallet` until
+/// the claim key points the slot at a real wallet, so no money ever leaves the
+/// vault for a second escrow. Registered before the vault exists (the mint
+/// keypair is the only proof of "this is the launcher" at that point), which
+/// is also why it can never be made for a coin that already trades.
+#[account]
+#[derive(InitSpace)]
+pub struct HeldShare {
+    /// ["vault", mint]. Stored for the checks and for indexing.
+    pub vault: Pubkey,
+    pub mint: Pubkey,
+    /// Paid the rent; the only key that can close an unused share.
+    pub payer: Pubkey,
+    /// The random one-off key inside the claim link. Never derived from a
+    /// wallet signature, so one leaked signature cannot open another slot.
+    pub claim_key: Pubkey,
+    /// Default until claimed.
+    pub wallet: Pubkey,
+    pub slot: u8,
+    pub bump: u8,
+    /// 1 = claim link (HELD_KIND_LINK).
+    pub kind: u8,
+    /// 0 open, 2 claimed, 3 expired.
+    pub status: u8,
+    pub deadline_ts: i64,
+    pub created_at: i64,
+    pub claimed_at: i64,
+    pub _reserved: [u8; 64],
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, InitSpace)]
@@ -373,5 +472,167 @@ impl RewardEpoch {
         if let Some(b) = self.claimed_bitmap.get_mut(byte) {
             *b |= 1u8 << (index % 8);
         }
+    }
+}
+
+/// A Vault whose every byte is zero, which is what a version 2 vault's
+/// `_reserved` looks like and what `init_vault` writes. Version 3 reads such a
+/// vault exactly as version 2 code did, because 0 means off for each of its
+/// fields. Tests only.
+#[cfg(test)]
+pub fn blank_vault() -> Vault {
+    let mut data = vec![0u8; 8 + Vault::INIT_SPACE];
+    data[..8].copy_from_slice(Vault::DISCRIMINATOR);
+    Vault::try_deserialize(&mut &data[..]).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(v: &Vault) -> Vec<u8> {
+        let mut out = Vec::new();
+        v.serialize(&mut out).unwrap();
+        out
+    }
+
+    /// The account size may not change: every version 2 vault must stay a
+    /// valid version 3 vault, and Anchor refuses to read a longer struct out
+    /// of a shorter account.
+    #[test]
+    fn vault_size_is_unchanged() {
+        assert_eq!(Vault::INIT_SPACE, 1022);
+        assert_eq!(8 + Vault::INIT_SPACE, 1030);
+        assert_eq!(body(&blank_vault()).len(), 1022);
+    }
+
+    /// Each version 3 field sits at the body offset the plan pins it to, and
+    /// the 20 bytes held back for later features are the last 20.
+    #[test]
+    fn version_3_field_offsets() {
+        let mut v = blank_vault();
+        v.rewards_stall_secs = 0x1111_1111;
+        v.rewards_due_since = 0x2222_2222_2222_2222;
+        v.sniper_window_slots = 0x33;
+        v.dev_vest_start = 0x44;
+        v.trial_secs = 0x5555_5555;
+        v.trial_state = 0x66;
+        v.trial_end_ts = 0x7777_7777_7777_7777;
+        v.trial_escrow_amount = 0x8888_8888_8888_8888;
+        v.held_expired = 0x99;
+        v.stall_anchor_ts = 0x0aaa_aaaa_aaaa_aaaa;
+        let b = body(&v);
+        assert_eq!(&b[958..962], &0x1111_1111u32.to_le_bytes());
+        assert_eq!(&b[962..970], &0x2222_2222_2222_2222i64.to_le_bytes());
+        assert_eq!(b[970], 0x33);
+        assert_eq!(b[971], 0x44);
+        assert_eq!(&b[972..976], &0x5555_5555u32.to_le_bytes());
+        assert_eq!(b[976], 0x66);
+        assert_eq!(&b[977..985], &0x7777_7777_7777_7777i64.to_le_bytes());
+        assert_eq!(&b[985..993], &0x8888_8888_8888_8888u64.to_le_bytes());
+        assert_eq!(b[993], 0x99);
+        assert_eq!(&b[994..1002], &0x0aaa_aaaa_aaaa_aaaai64.to_le_bytes());
+        // 44 bytes carved out of the 64 version 2 reserved, 20 left.
+        assert_eq!(1002 - 958, 44);
+        assert_eq!(&b[1002..1022], &[0u8; 20]);
+        // Nothing before 958 moved: a zeroed body has the mint at 0.
+        assert_eq!(&b[0..32], Pubkey::default().as_ref());
+    }
+
+    /// 252 bytes of data, 260 with the discriminator.
+    #[test]
+    fn held_share_size() {
+        assert_eq!(HeldShare::INIT_SPACE, 252);
+        assert_eq!(8 + HeldShare::INIT_SPACE, 260);
+    }
+
+    /// The hold's escrow is a bucket, so the solvency check has to count it.
+    #[test]
+    fn accounted_counts_the_trial_escrow() {
+        let mut v = blank_vault();
+        v.buyback_amount = 10;
+        v.rewards_amount = 20;
+        v.team_owed[0] = 5;
+        let without = v.accounted().unwrap();
+        assert_eq!(without, 35);
+        v.trial_escrow_amount = 7;
+        assert_eq!(v.accounted().unwrap(), 42);
+    }
+
+    #[test]
+    fn trial_helpers() {
+        let mut v = blank_vault();
+        // off
+        assert!(!v.trial_forfeited());
+        v.trial_state = TRIAL_RUNNING;
+        assert!(!v.trial_forfeited());
+        v.trial_state = TRIAL_COLLECTED;
+        assert!(!v.trial_forfeited());
+        v.trial_state = TRIAL_WALKED;
+        assert!(v.trial_forfeited());
+        v.trial_state = TRIAL_LAPSED;
+        assert!(v.trial_forfeited());
+        v.trial_end_ts = 1_000;
+        assert_eq!(v.trial_commit_by(), 1_000 + TRIAL_COMMIT_WINDOW_SECS);
+        // no overflow panic at the end of time
+        v.trial_end_ts = i64::MAX;
+        assert_eq!(v.trial_commit_by(), i64::MAX);
+    }
+
+    /// F6: mode 0 is version 2's clock; mode 1 does not start until the
+    /// graduation latch, and then runs from the latch.
+    #[test]
+    fn dev_vested_in_both_modes() {
+        let mut v = blank_vault();
+        v.dev_locked_tokens = 1_000;
+        v.dev_holder_alloc_tokens = 0;
+        v.dev_cliff_secs = 100;
+        v.dev_vesting_secs = 400;
+        v.dev_lock_start_ts = 1_000;
+
+        // nothing is locked yet: no clock in either mode
+        assert_eq!(v.dev_clock_start(), None);
+        assert_eq!(v.dev_vested(9_999_999).unwrap(), 0);
+
+        v.dev_buy_done = true;
+        // mode 0: the clock is the dev buy
+        assert_eq!(v.dev_clock_start(), Some(1_000));
+        assert_eq!(v.dev_vested(1_099).unwrap(), 0); // inside the cliff
+        assert_eq!(v.dev_vested(1_100).unwrap(), 0); // cliff just over
+        assert_eq!(v.dev_vested(1_200).unwrap(), 250); // a quarter through
+        assert_eq!(v.dev_vested(1_500).unwrap(), 1_000); // all of it
+        assert_eq!(v.dev_vested(9_999).unwrap(), 1_000);
+
+        // mode 1: nothing at all until the latch, however long we wait
+        v.dev_vest_start = DEV_VEST_FROM_GRADUATION;
+        assert_eq!(v.dev_clock_start(), None);
+        assert_eq!(v.dev_vested(9_999_999).unwrap(), 0);
+        v.graduated = true;
+        v.graduated_at = 5_000;
+        assert_eq!(v.dev_clock_start(), Some(5_000));
+        assert_eq!(v.dev_vested(5_099).unwrap(), 0);
+        assert_eq!(v.dev_vested(5_200).unwrap(), 250);
+        assert_eq!(v.dev_vested(5_500).unwrap(), 1_000);
+        // a latch earlier than the dev buy (it cannot happen on chain, since a
+        // complete curve refuses a dev buy) never moves the clock backwards
+        v.graduated_at = 10;
+        assert_eq!(v.dev_clock_start(), Some(1_000));
+
+        // the holder allocation never vests to the creator, in either mode
+        v.dev_vest_start = DEV_VEST_FROM_BUY;
+        v.dev_holder_alloc_tokens = 400;
+        assert_eq!(v.dev_vested(9_999).unwrap(), 600);
+    }
+
+    /// Zero cliff and zero vesting still release everything at once in mode 0
+    /// (version 2's behaviour); `init_vault` is what keeps mode 1 off that.
+    #[test]
+    fn dev_vested_with_no_schedule() {
+        let mut v = blank_vault();
+        v.dev_locked_tokens = 7;
+        v.dev_buy_done = true;
+        v.dev_lock_start_ts = 50;
+        assert_eq!(v.dev_vested(50).unwrap(), 7);
+        assert_eq!(v.dev_vested(49).unwrap(), 0);
     }
 }

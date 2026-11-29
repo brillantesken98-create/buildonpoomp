@@ -27,6 +27,9 @@ import {
   MIN_ELIGIBLE_BALANCE_CEIL,
   MIN_ELIGIBLE_BALANCE_FLOOR,
   MIN_LOYALTY_LOOKBACK_SECS,
+  PUMP_NAME_MAX_BYTES,
+  PUMP_SYMBOL_MAX_BYTES,
+  PUMP_URI_MAX_BYTES,
   SEED_MAX_SPEND_DIVISOR,
   SEED_MIN_SPEND_DIVISOR,
 } from "./constants.js";
@@ -147,6 +150,52 @@ export function validateRules(r: RulesInput): string[] {
     out.push(`buyback interval must be ${MIN_BUYBACK_INTERVAL_SECS} to ${MAX_BUYBACK_INTERVAL_SECS} seconds`);
   if ((r.quoteKind === 2 || r.quoteKind === 3) && r.splits.some((x) => x.reserveBps > 0)) out.push("a burn reserve is not available on a custom pair");
   return out;
+}
+
+// ---- pump.fun coin text (P0.2) --------------------------------------------------
+export interface CoinTextProblem {
+  field: "name" | "symbol" | "uri";
+  /** UTF-8 bytes the value takes. */
+  bytes: number;
+  max: number;
+}
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).length;
+/**
+ * pump.fun's limits on a coin's name, ticker and metadata URI, counted in
+ * UTF-8 bytes (one emoji is several). One row per value that is too long; an
+ * empty list means the three fit. Emptiness is checked by the launch builder,
+ * not here.
+ */
+export function validateCoinText(p: { name: string; symbol: string; uri: string }): CoinTextProblem[] {
+  const limits: [CoinTextProblem["field"], string, number][] = [
+    ["name", p.name, PUMP_NAME_MAX_BYTES],
+    ["symbol", p.symbol, PUMP_SYMBOL_MAX_BYTES],
+    ["uri", p.uri, PUMP_URI_MAX_BYTES],
+  ];
+  return limits.filter(([, value, max]) => utf8Bytes(value) > max).map(([field, value, max]) => ({ field, bytes: utf8Bytes(value), max }));
+}
+/** "name is 41 bytes, pump.fun allows 32" per problem, for an error message or a form. */
+export const coinTextProblemMessage = (p: CoinTextProblem): string => `${p.field} is ${p.bytes} bytes, pump.fun allows ${p.max}`;
+
+// ---- dev buy size (P0.3) --------------------------------------------------------
+/** The spend whose net amount (after `feeBps`) is at least `net`, rounded up. */
+const grossUp = (net: bigint, feeBps: bigint): bigint => (net * (BPS_DENOMINATOR + feeBps) + BPS_DENOMINATOR - 1n) / BPS_DENOMINATOR;
+/**
+ * Largest dev buy, in quote units, that still leaves the bonding curve open:
+ * one unit under the gross cost of everything a fresh curve has for sale.
+ * `buy_exact_quote_in_v3` no longer fails on a buy larger than the curve, it
+ * completes the curve inside the launch transaction (pump.fun's synthetic
+ * migration), and the program refuses that (`DevBuyCompletesCurve`).
+ *
+ * `feeBps` is the whole trade fee of the fresh curve (lp + protocol + creator).
+ * Measured against pump.fun's own quote code on the local mainnet snapshot:
+ * at this amount the curve keeps a few thousand base units, and a spend about
+ * ten units higher completes it, so the cap never allows completion.
+ */
+export function maxDevBuy(q: { initialVirtualToken: bigint; initialRealToken: bigint; seed: bigint }, feeBps: bigint): bigint {
+  const cost = curveRemainingCost({ virtualToken: q.initialVirtualToken, virtualQuote: q.seed, realToken: q.initialRealToken });
+  const max = grossUp(cost, feeBps) - 1n;
+  return max > 0n ? max : 0n;
 }
 
 export function validateDevLock(cliffSecs: number, vestingSecs: number): string[] {

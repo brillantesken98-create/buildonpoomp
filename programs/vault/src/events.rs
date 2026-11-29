@@ -57,6 +57,11 @@ pub struct VaultInitialized {
     pub milestone_count: u8,
     pub milestone_confirm_secs: i64,
     pub rent_prepaid_lamports: u64,
+    // ---- version 3 ----
+    pub rewards_stall_secs: u32,
+    pub sniper_window_slots: u8,
+    pub dev_vest_start: u8,
+    pub trial_secs: u32,
 }
 
 /// Carries the whole rule set, the team list included (spec: TeamUpdated).
@@ -75,6 +80,8 @@ pub struct RulesUpdated {
     pub min_eligible_balance: u64,
     pub reserve_deadline_ts: i64,
     pub locked: bool,
+    // ---- version 3 ----
+    pub rewards_stall_secs: u32,
 }
 
 #[event]
@@ -149,6 +156,15 @@ pub struct FeesCollected {
     pub via_pump_cpi: bool,
     pub via_amm_cpi: bool,
     pub curve_complete: bool,
+    // ---- version 3. The identity is
+    //      amount = to_platform + to_buyback + to_holders + to_creator
+    //              + to_reserve + reserve_to_buyback + to_trial_escrow
+    //              + creator_redirected. ----
+    /// F5: the creator share held while the hold runs.
+    pub to_trial_escrow: u64,
+    /// F5 and F7: the creator share sent to the buyback bucket instead of the
+    /// team (hold forfeited, or an expired claim link's slot).
+    pub creator_redirected: u64,
 }
 
 #[event]
@@ -190,6 +206,8 @@ pub struct DevBuyExecuted {
     pub lock_start_ts: i64,
     pub cliff_secs: i64,
     pub vesting_secs: i64,
+    /// F6: 0 = the clock starts here, 1 = at the graduation latch.
+    pub vest_start: u8,
 }
 
 #[event]
@@ -391,4 +409,94 @@ pub struct DevEpochCancelled {
     pub epoch_id: u64,
     pub claimed: u64,
     pub returned_to_pending: u64,
+}
+
+// ---------------------------------------------------------------------------
+// version 3
+// ---------------------------------------------------------------------------
+
+/// F1: the holder bucket sat due for a whole stall period, so it was bought
+/// and burned instead. Rounds already posted are untouched.
+#[event]
+pub struct StalledRewardsReleased {
+    pub mint: Pubkey,
+    pub amount: u64,
+    pub due_since: i64,
+    pub stall_secs: u32,
+}
+
+/// F1: a fired dev tranche nobody ever shared out was burned.
+#[event]
+pub struct StalledDevTokensBurned {
+    pub mint: Pubkey,
+    pub milestone_index: u8,
+    pub tokens: u64,
+}
+
+/// F5: the hold started at binding.
+#[event]
+pub struct TrialStarted {
+    pub mint: Pubkey,
+    pub end_ts: i64,
+    pub commit_by_ts: i64,
+}
+
+/// F5: the creator collected the held share into the team's balances.
+#[event]
+pub struct TrialCommitted {
+    pub mint: Pubkey,
+    pub released: u64,
+    pub team_len: u8,
+    pub at: i64,
+}
+
+/// F5: the held share went to buy and burn, and the rules are locked.
+#[event]
+pub struct TrialForfeited {
+    pub mint: Pubkey,
+    pub amount: u64,
+    /// 0 = the creator walked away, 1 = the window lapsed.
+    pub reason: u8,
+    pub at: i64,
+}
+
+/// F6: the graduation latch started the dev lock's clock.
+#[event]
+pub struct DevVestingStarted {
+    pub mint: Pubkey,
+    pub start_ts: i64,
+    pub cliff_end_ts: i64,
+    pub vest_end_ts: i64,
+}
+
+/// F7: a team slot was registered as held for a claim link, before the vault.
+#[event]
+pub struct HeldShareRegistered {
+    pub mint: Pubkey,
+    pub slot: u8,
+    pub held_share: Pubkey,
+    pub claim_key: Pubkey,
+    pub deadline_ts: i64,
+}
+
+#[event]
+pub struct HeldShareClaimed {
+    pub mint: Pubkey,
+    pub slot: u8,
+    pub wallet: Pubkey,
+}
+
+/// F7: nobody claimed in time; what the slot had been credited moved to the
+/// buyback bucket and every later credit goes there too.
+#[event]
+pub struct HeldShareExpired {
+    pub mint: Pubkey,
+    pub slot: u8,
+    pub moved: u64,
+}
+
+#[event]
+pub struct HeldShareClosed {
+    pub mint: Pubkey,
+    pub slot: u8,
 }

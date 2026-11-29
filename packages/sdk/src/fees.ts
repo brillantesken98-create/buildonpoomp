@@ -4,10 +4,12 @@
 import { Buffer } from "buffer";
 import { type Connection, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { PUMP_FEE_PROGRAM_ID, WSOL_MINT } from "./constants.js";
+import { PUMP_DISCRIMINATORS } from "./generated/pump-layout.js";
 import type { PumpFees } from "./math.js";
 import { pumpFeeConfigPda } from "./pda.js";
 
-const GET_FEES_WITH_QUOTE_MINT = [154, 237, 138, 92, 162, 2, 162, 187];
+// From the vendored official IDL, so the one source for it is idl/pump/pump_fees.json.
+const GET_FEES_WITH_QUOTE_MINT: readonly number[] = PUMP_DISCRIMINATORS.pumpFees.instructions.getFeesWithQuoteMint;
 
 export function getFeesInstruction(configProgram: PublicKey, marketCap: bigint, quoteMint: PublicKey = WSOL_MINT): TransactionInstruction {
   if (marketCap < 0n || marketCap >= 1n << 128n) throw new Error("market cap out of range");

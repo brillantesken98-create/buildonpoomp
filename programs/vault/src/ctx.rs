@@ -1083,6 +1083,129 @@ pub struct PayTeamMember<'info> {
     pub associated_token_program: Option<Program<'info, AssociatedToken>>,
 }
 
+// ---------------------------------------------------------------------------
+// version 3
+// ---------------------------------------------------------------------------
+
+/// F1: `burn_stalled_dev_tokens`. No signer: the rule is the creator's own,
+/// and the wait is the notice.
+#[derive(Accounts)]
+pub struct BurnStalledDevTokens<'info> {
+    #[account(mut, seeds = [VAULT_SEED, vault.mint.as_ref()], bump = vault.bump)]
+    pub vault: Box<Account<'info, Vault>>,
+    #[account(
+        mut,
+        seeds = [MILESTONES_SEED, vault.mint.as_ref()],
+        bump = milestones.bump,
+        has_one = vault @ VaultError::WrongMint
+    )]
+    pub milestones: Box<Account<'info, Milestones>>,
+    /// CHECK: the vault's inbox PDA; token authority of the lock account.
+    #[account(seeds = [INBOX_SEED, vault.mint.as_ref()], bump = vault.inbox_bump)]
+    pub inbox: UncheckedAccount<'info>,
+    #[account(mut, address = vault.mint @ VaultError::WrongMint)]
+    pub mint: Box<InterfaceAccount<'info, Mint>>,
+    #[account(
+        mut,
+        seeds = [DEV_LOCK_SEED, vault.mint.as_ref()],
+        bump,
+        token::mint = mint,
+        token::authority = inbox,
+        token::token_program = token_program
+    )]
+    pub dev_lock_token_account: Box<InterfaceAccount<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token2022>,
+}
+
+/// F5: `commit_trial`, `walk_away`. Only the launcher decides those.
+#[derive(Accounts)]
+pub struct TrialAuthority<'info> {
+    pub authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [VAULT_SEED, vault.mint.as_ref()],
+        bump = vault.bump,
+        has_one = authority @ VaultError::NotVaultAuthority
+    )]
+    pub vault: Box<Account<'info, Vault>>,
+}
+
+/// F7: `register_held_share`. Runs BEFORE the vault exists, so the coin's mint
+/// keypair is the proof of "this is the launcher", exactly as in `init_vault`.
+#[derive(Accounts)]
+#[instruction(slot: u8)]
+pub struct RegisterHeldShare<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    /// The coin's mint keypair, which also signs pump.fun's create_v2.
+    pub mint: Signer<'info>,
+    /// CHECK: the vault address of this mint. It must NOT exist yet (checked
+    /// in the handler with `is_ours`), so a share can never be registered for
+    /// a coin that already trades.
+    #[account(seeds = [VAULT_SEED, mint.key().as_ref()], bump)]
+    pub vault: UncheckedAccount<'info>,
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + HeldShare::INIT_SPACE,
+        seeds = [HELD_SEED, mint.key().as_ref(), &[slot]],
+        bump
+    )]
+    pub held_share: Box<Account<'info, HeldShare>>,
+    pub system_program: Program<'info, System>,
+}
+
+/// F7: `claim_held_share`. Only the one-off key inside the claim link.
+#[derive(Accounts)]
+#[instruction(slot: u8)]
+pub struct ClaimHeldShare<'info> {
+    pub claim_key: Signer<'info>,
+    #[account(mut, seeds = [VAULT_SEED, vault.mint.as_ref()], bump = vault.bump)]
+    pub vault: Box<Account<'info, Vault>>,
+    #[account(
+        mut,
+        seeds = [HELD_SEED, vault.mint.as_ref(), &[slot]],
+        bump = held_share.bump
+    )]
+    pub held_share: Box<Account<'info, HeldShare>>,
+    /// CHECK: the wallet the share is pointed at. It is inside the message the
+    /// claim key signs, so the transaction cannot be re-pointed in flight.
+    pub new_wallet: UncheckedAccount<'info>,
+}
+
+/// F7: `expire_held_share`. Permissionless once the deadline has passed.
+#[derive(Accounts)]
+#[instruction(slot: u8)]
+pub struct ExpireHeldShare<'info> {
+    #[account(mut, seeds = [VAULT_SEED, vault.mint.as_ref()], bump = vault.bump)]
+    pub vault: Box<Account<'info, Vault>>,
+    #[account(
+        mut,
+        seeds = [HELD_SEED, vault.mint.as_ref(), &[slot]],
+        bump = held_share.bump
+    )]
+    pub held_share: Box<Account<'info, HeldShare>>,
+}
+
+/// F7: `close_held_share`, which returns the rent of a share nobody is using.
+/// The vault may or may not exist, so its address is derived from the share.
+#[derive(Accounts)]
+pub struct CloseHeldShare<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    /// CHECK: the vault address of the share's mint; it may not exist.
+    #[account(seeds = [VAULT_SEED, held_share.mint.as_ref()], bump)]
+    pub vault: UncheckedAccount<'info>,
+    #[account(
+        mut,
+        close = payer,
+        seeds = [HELD_SEED, held_share.mint.as_ref(), &[held_share.slot]],
+        bump = held_share.bump,
+        has_one = payer @ VaultError::WrongRecipient
+    )]
+    pub held_share: Box<Account<'info, HeldShare>>,
+}
+
 /// SOL coin: platform, vault, inbox, treasury, system program (the rest None).
 #[derive(Accounts)]
 pub struct PayPlatform<'info> {

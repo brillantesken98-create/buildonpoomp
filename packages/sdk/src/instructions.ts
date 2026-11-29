@@ -1,5 +1,9 @@
-// One builder per bop_vault instruction (version 2: 42 instructions). All of
-// them only build instructions: nothing here signs or sends.
+// One builder per bop_vault instruction. All of them only build instructions:
+// nothing here signs or sends. The program has 51; the builders for the nine
+// version 3 instructions of PLAN 4.5 arrive with WP08, so version 2's 42 are
+// the ones below, with the version 3 args of `init_vault` and `update_rules`
+// carried here already (left out, they encode as zero: a launch with every
+// option off is the one version 2 sent).
 //
 // Builders that touch the coin's quote token take an optional `quote`. Leave
 // it out and the builder reads it from the vault account (one RPC call); pass
@@ -63,6 +67,12 @@ export interface VaultRules {
   minEligibleBalance: bigint;
   /** Unix seconds; 0 when neither split has a reserve share. */
   reserveDeadlineTs: number;
+  /**
+   * F1 fallback: seconds the holder bucket may sit unpaid before anyone may
+   * move it to the buyback. Leave out or 0 for no fallback (the default);
+   * otherwise MIN_REWARDS_STALL_SECS..=MAX_REWARDS_STALL_SECS.
+   */
+  rewardsStallSecs?: number;
   /** True makes the rules final: they can never change again. */
   lock: boolean;
 }
@@ -78,6 +88,7 @@ const rulesArgs = (r: VaultRules) => ({
   loyaltyLookbackSecs: bn(r.loyaltyLookbackSecs),
   minEligibleBalance: bn(r.minEligibleBalance),
   reserveDeadlineTs: bn(r.reserveDeadlineTs),
+  rewardsStallSecs: r.rewardsStallSecs ?? 0,
   lock: r.lock,
 });
 const teamAccounts = (r: VaultRules): AccountMeta[] => r.team.map((t) => ({ pubkey: t.wallet, isSigner: false, isWritable: false }));
@@ -161,6 +172,12 @@ export interface InitVaultParams {
   milestones: MilestoneArgsInput[];
   /** 0 without milestones. */
   milestoneConfirmSecs: number;
+  /** F3 early rule: slots after the coin's creation whose buyers are not counted. Leave out or 0 for no rule (the default); otherwise 1 to 150. Immutable. */
+  sniperWindowSlots?: number;
+  /** F6. 0 (the default) starts the dev-lock clock at the dev buy; 1 starts it at the graduation latch and needs a dev buy. Immutable. */
+  devVestStart?: number;
+  /** F5 hold: seconds the creator's fee share waits in escrow. Leave out or 0 for off (the default). Immutable. */
+  trialSecs?: number;
 }
 export function initVaultInstruction({ connection, programId }: Ctx, p: InitVaultParams): Promise<TransactionInstruction> {
   const q = p.quote;
@@ -176,6 +193,9 @@ export function initVaultInstruction({ connection, programId }: Ctx, p: InitVaul
       devVestingSecs: bn(p.devVestingSecs),
       milestones: p.milestones.map((m) => ({ threshold: bn(m.threshold), reserveReleaseBps: m.reserveReleaseBps, devReleaseBps: m.devReleaseBps })),
       milestoneConfirmSecs: bn(p.milestones.length ? p.milestoneConfirmSecs : 0),
+      sniperWindowSlots: p.sniperWindowSlots ?? 0,
+      devVestStart: p.devVestStart ?? 0,
+      trialSecs: p.trialSecs ?? 0,
     })
     .accountsStrict({
       launcher: p.launcher,

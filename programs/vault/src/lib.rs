@@ -35,9 +35,12 @@ pub mod ctx;
 pub mod errors;
 pub mod events;
 pub mod h_core;
+pub mod h_fallback;
+pub mod h_held;
 pub mod h_milestones;
 pub mod h_rewards;
 pub mod h_trade;
+pub mod h_trial;
 pub mod pump;
 pub mod state;
 pub mod util;
@@ -93,6 +96,11 @@ pub struct RulesArgs {
     pub loyalty_lookback_secs: i64,
     pub min_eligible_balance: u64,
     pub reserve_deadline_ts: i64,
+    /// F1. 0 = no stall fallback. Otherwise the period after which anyone may
+    /// send the holder bucket to buy and burn, and burn a stalled dev tranche.
+    /// Changing it (switching it on included) restarts both clocks, so every
+    /// change costs a full period of notice.
+    pub rewards_stall_secs: u32,
     /// true = the rules can never be changed again.
     pub lock: bool,
 }
@@ -118,6 +126,16 @@ pub struct InitVaultArgs {
     /// 0..=8; must be empty for quote kinds 2 and 3.
     pub milestones: Vec<MilestoneArgs>,
     pub milestone_confirm_secs: i64,
+    /// F3. 0 = no early-buy rule. Otherwise how many slots from the coin's
+    /// first the rule covers, at most MAX_SNIPER_WINDOW_SLOTS. Immutable, and
+    /// recorded only: no on-chain code acts on it, the keeper applies it.
+    pub sniper_window_slots: u8,
+    /// F6. 0 = the dev lock's clock starts at the dev buy (version 2's
+    /// behaviour). 1 = it starts at the graduation latch. Immutable.
+    pub dev_vest_start: u8,
+    /// F5. 0 = no hold. Otherwise how long the creator's own fee share is held
+    /// before it can be collected at all. Immutable.
+    pub trial_secs: u32,
 }
 
 #[program]
@@ -432,5 +450,67 @@ pub mod bop_vault {
     /// Permissionless: pays the whole platform bucket to the treasury.
     pub fn pay_platform(ctx: Context<PayPlatform>) -> Result<()> {
         h_rewards::pay_platform(ctx)
+    }
+
+    // ---- version 3: stall fallbacks (F1) ----------------------------------
+
+    /// Permissionless, only with the creator's stall rule on: the holder
+    /// bucket sat due for a whole period, so it goes to buy and burn. Rounds
+    /// already posted stay claimable.
+    pub fn release_stalled_rewards(ctx: Context<VaultOnly>) -> Result<()> {
+        h_fallback::release_stalled_rewards(ctx)
+    }
+
+    /// Permissionless, same rule: a fired dev tranche nobody shared out burns.
+    pub fn burn_stalled_dev_tokens(ctx: Context<BurnStalledDevTokens>, milestone_index: u8) -> Result<()> {
+        h_fallback::burn_stalled_dev_tokens(ctx, milestone_index)
+    }
+
+    // ---- version 3: the creator holds its share first (F5) ----------------
+
+    /// Vault authority only, in the window after the hold ends: the held share
+    /// is credited to the team. Does not lock the rules.
+    pub fn commit_trial(ctx: Context<TrialAuthority>) -> Result<()> {
+        h_trial::commit_trial(ctx)
+    }
+
+    /// Vault authority only: gives the held share up to buy and burn and locks
+    /// the rules for good.
+    pub fn walk_away(ctx: Context<TrialAuthority>) -> Result<()> {
+        h_trial::walk_away(ctx)
+    }
+
+    /// Permissionless, after the window: the same end as walking away.
+    pub fn settle_trial(ctx: Context<VaultOnly>) -> Result<()> {
+        h_trial::settle_trial(ctx)
+    }
+
+    // ---- version 3: team shares held for a claim link (F7) ----------------
+
+    /// Launcher and the coin's mint keypair, before the vault exists. Reserves
+    /// team slot `slot` for a one-off claim key with a deadline.
+    pub fn register_held_share(
+        ctx: Context<RegisterHeldShare>,
+        slot: u8,
+        claim_key: Pubkey,
+        deadline_ts: i64,
+    ) -> Result<()> {
+        h_held::register_held_share(ctx, slot, claim_key, deadline_ts)
+    }
+
+    /// The claim key only, once: points the slot at a real wallet.
+    pub fn claim_held_share(ctx: Context<ClaimHeldShare>, slot: u8) -> Result<()> {
+        h_held::claim_held_share(ctx, slot)
+    }
+
+    /// Permissionless after the deadline: the slot's share goes to buy and
+    /// burn, now and from now on.
+    pub fn expire_held_share(ctx: Context<ExpireHeldShare>, slot: u8) -> Result<()> {
+        h_held::expire_held_share(ctx, slot)
+    }
+
+    /// The payer takes the rent back from a share nobody is using.
+    pub fn close_held_share(ctx: Context<CloseHeldShare>, slot: u8) -> Result<()> {
+        h_held::close_held_share(ctx, slot)
     }
 }
