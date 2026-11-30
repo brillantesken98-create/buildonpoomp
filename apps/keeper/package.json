@@ -18,7 +18,7 @@
     "crank": "tsx src/crank-main.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "test:e2e": "tsx --test --test-concurrency=1 test/e2e/*.e2e.ts",
+    "test:e2e": "bash ../../scripts/test-keeper.sh",
     "sync-sdk": "rm -rf node_modules/@bop/sdk && npm install --no-audit --no-fund"
   },
   "dependencies": {

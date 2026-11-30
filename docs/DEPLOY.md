@@ -553,3 +553,66 @@ From the program and the keeper: **their reports were not given to the author of
 | Namecheap records: `A @ 216.24.57.1`, `CNAME www <service>.onrender.com`, remove `AAAA` | https://render.com/docs/configure-namecheap-dns |
 | Prices | https://render.com/pricing |
 | The blueprint JSON schema used for validation | https://render.com/schema/render.yaml.json |
+
+## 13. Version 3 (added 2026-11-30)
+
+Sections 1 to 12 were written for version 2 and still hold. This section is what version 3 changes for whoever deploys and runs the platform. What version 3 is: `docs/V3_SPEC.md`. Nothing in this section was run against devnet, mainnet or Render.
+
+### 13.1 What changes at deploy time
+
+| Piece | What to know |
+|---|---|
+| The program | Same program id, new binary. Build both binaries as in 4.3 and deploy the production one (`target/deploy/bop_vault.so`, never `bop_vault.test.so`: the TEST build has holds of seconds). The IDL has 51 instructions. No account needs migrating and none exists yet. |
+| The database | One new migration, `0005_growth_v3.sql`, applied by the next deploy like any other (8.1). It only adds columns and tables. |
+| The SDK | `@bop/sdk` 3.0.0. The site and the keeper each install a packed copy, so both must be rebuilt after it changes. |
+| pump.fun on devnet (4.1) | **Still not looked at.** The read-only survey this version planned was not approved and did not run. The SDK and the keeper therefore mark devnet's capabilities unknown, and `/healthz` says so in a warning. Do the look in 4.1 before the first devnet launch. If a call the vault makes is missing there, the choices are the ones in 4.1: a private test cluster, a small guarded mainnet trial after section 9, or wait. |
+| Site flags | `NEXT_PUBLIC_TRADE_ENABLED` and `NEXT_PUBLIC_CRANK_ENABLED` are not in `render.yaml`, so both are off on a blueprint deploy: the trade tab holds no field and "Poke the vault" has no button. Each needs exactly `true` and "Save, rebuild, and deploy". Every creator option of version 3 is off until a creator switches it on in the form. |
+
+### 13.2 Running it
+
+- **New keeper tasks and their intervals** (all optional, defaults in brackets): `EARLY_INTERVAL_SECS` (30), `HOLDERS_INTERVAL_SECS` (120), `STALL_INTERVAL_SECS` (3600), `UPSTREAM_INTERVAL_SECS` (3600). Limits: `EARLY_MAX_COINS_PER_TICK`, `EARLY_MAX_SIGNATURES`, `HOLDERS_MAX_COINS_PER_TICK`, `HOLDERS_MAX_AGE_SECS`. `apps/keeper/README.md` has each one.
+- **`TRIAL_COMMIT_WINDOW_SECS`** (1209600) joins `LATCH_FALLBACK_SECS` and `REARM_COOLDOWN_SECS` as a setting that must match the deployed program build. Leave it unset in production. It exists so a TEST build's 8 second collect window can be told to the keeper.
+- **`MIN_REWARDS_EPOCH_LAMPORTS` may not be above 0.05 SOL** any more, and `TOKEN_QUOTE_THRESHOLD_DIVISOR` has a floor. The keeper refuses to start otherwise: a keeper that waited for a bigger bucket than the program's stall floor could be raced by the stall release on a coin that switched the rule on.
+- **The pump.fun watch.** Once an hour the keeper checks pump.fun's three programs and their config. A changed build or config sets a note on `/healthz` and on the site. It never stops cranking. After the compatibility tests pass against a refreshed snapshot, clear the note with `npm --prefix apps/keeper run ack-upstream` (it needs the database and nothing else: no key, no RPC).
+- **ALERT lines in the keeper log.** A stall release or a stalled dev-token burn means holder rewards went unposted for a coin's whole stall period. Check the rewards key and the sampling task.
+- **`bop-crank`**: `npm --prefix apps/keeper run crank -- --help`. Anyone can run it with any funded wallet; it is what keeps coins collecting, burning and paying if the operator's keeper is down. It reads one keypair file, named with `--keypair`, and never the Solana CLI config. Do not give it the rewards key: it has no use for it. To let it pay out posted rounds, point `--epoch-files` at the keeper's public address (or at a folder made with `--save-epoch-files`, served by any web server).
+- **Published files.** The keeper's HTTP port now also serves `/early/<mint>.json` and `/epoch-files/<mint>/index.json`, and the site serves a coin's window file and round files from the database at `/early/<mint>` and `/epoch-files/<mint>/<asset>/<epoch>`. They hold no secret.
+- **Claim links.** A creator who holds a team share for a claim link sees the link once, in the launch form. The site, the keeper and the database never store it. If it is lost, the share goes to buy and burn at its deadline; nobody can reissue it.
+
+Off switches (adds to 8.2):
+
+| To stop | Do this |
+|---|---|
+| "Poke the vault" buttons on the site | `NEXT_PUBLIC_CRANK_ENABLED` unset or not `true`, "Save, rebuild, and deploy". The instructions stay public on chain. |
+| The trade tab | `NEXT_PUBLIC_TRADE_ENABLED` unset or not `true`, same button. |
+| A stall release you think is wrong | There is no switch: it is the coin's own rule, on chain, and anyone can send it once it is due. Posting a real round of at least a tenth of the bucket is what restarts the clock. |
+
+### 13.3 What was checked (2026-11-30, on this machine)
+
+Local validators on private ports with their own ledgers, a throwaway PostgreSQL, the TEST build of the program. Port 8899, port 3311 and `apps/web/.next` were not touched; the site was built into its own folder and that folder was deleted afterwards. Everything started for these checks was stopped.
+
+| Check | Result |
+|---|---|
+| `scripts/test-keeper.sh` (each e2e file on its own fresh ledger) | `keeper.e2e.ts` 13 of 13, `v3.e2e.ts` 3 of 3 |
+| `scripts/test-vault.sh` with `SKIP_BUILD=1` (the binaries on disk, no program source changed since they were built) | `vault.test.ts` 21 of 21; the other files 110 of 111, the one left being probe P1, which is marked as a measurement and does not fail the run (`docs/V3_SPEC.md`) |
+| `scripts/dev-stack.sh start`, `status`, `trade`, `keeper stop`, `crank --dry-run`, `crank`, `keeper start`, `stop`, on `DEV_RPC_PORT=18799` with its own `DEV_STATE_DIR` | Pass |
+| Site e2e against that stack: `npm run test:e2e` (39), `test:e2e:trade` (9), `test:e2e:crank` (5), `test:e2e:disclosure` (3) | All pass |
+| `next build` with the stack's env block and `NEXT_PUBLIC_CRANK_ENABLED=true`, then `next start` | Built, served |
+| Browser, 360x740: home, launch (all 8 steps, "more rules" with everything off and with the hold and the early rule on, the review opened by a real press), how, questions, and a coin's pop-up on all nine tabs | No page scroll in either direction on any of them. The "more rules" dialog fits with everything off and scrolls inside itself, not the page, once rules are switched on. |
+| The fixed labels | "devnet preview" and "not affiliated with pump.fun" are on screen under every panel. "Fee to confirm" is printed where the platform fee was not read from the chain (the fee splitter, the questions panel); the review says the fee is read from the chain when the launch is priced, and a launched coin's fine print prints the fee its vault was made with. |
+| Touch targets, measured by script on every screen above | Every visible control is at least 44 by 44, counting the enlarged hit area the small help dots and the mascot button carry (their painted size is 32 by 32 and 88 by 26). |
+| Contrast, measured by script on every screen above (text against its painted background, 4.5:1, 3:1 for large text) | No failure found once transitions had finished. Text over gradients and pictures is not measured by the script. |
+| Keyboard, in the coin pop-up | Arrow keys move between the nine tabs (one tab stop), Tab goes into the panel, the focus ring is a solid 3px outline, Escape closes the pop-up. The "more rules" and review dialogs put focus on their heading when they open, and the review returns focus to the button that opened it. A pop-up opened straight from its address leaves focus on the page body when it closes. |
+| Console at 360 and at 1440 wide | No errors |
+| The how panel at 360 wide | The wave gate found the story's "launch a coin" button, meant for wide screens only, showing on phones and cut off by the panel's edge (in a production build the shared button's own `display` won over the rule that hides it). `how.module.css` now hides it with two classes. Checked on a production build: hidden at 360, shown at 1280. |
+
+### 13.4 Not verified for version 3
+
+- Anything on real devnet, including that pump.fun's devnet build has the calls the vault makes.
+- Timing under the production constants (3 to 90 day holds, the 14 day collect window, 14 to 365 day stall periods, 30 to 730 day claim deadlines, 7 day vesting floor). Tests use the TEST build.
+- Real wallet behaviour: every test wallet is a keypair in memory.
+- Screen reader output.
+- Reduced motion beyond a first look. The wave gate's browser reported `prefers-reduced-motion: reduce`, and on a production build the home, how and launch panels at 360 wide ran nothing but a 200 ms panel fade and 160 ms colour changes. The coin pop-up, the dialogs and every other screen were not watched under it; their stylesheets were read.
+- A full keyboard pass of every screen, widths between 360 and 1440, Lighthouse, and the house inspector scripts. This package changed no page code.
+- The new routes and tasks on Render: memory, the keeper's extra RPC use from the `holders` and `early` tasks, and whether the site can reach the keeper's files.
+- Everything in section 11 that was unverified before is still unverified.

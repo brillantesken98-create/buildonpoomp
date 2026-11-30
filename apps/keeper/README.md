@@ -220,7 +220,7 @@ Configuration is in `.env.example` (version 3 adds `EARLY_INTERVAL_SECS` 30, `HO
 
 `GET /healthz` returns 200 with task status while the loop is alive, 503 when it has stalled or is stopping. `SIGTERM` and `SIGINT` let the task in flight finish (30 s at most) before the process exits. Run exactly one instance: two keepers would each send the same cranks (harmless but wasteful) and could each commit a sampling period.
 
-Settings that must match the deployed program build: `REWARDS_CLAIM_DELAY_SECS` (86400), `LATCH_FALLBACK_SECS` (3600), `REARM_COOLDOWN_SECS` (900). `SAMPLE_PERIOD_SLOTS` must be between the program's 9000 and 432000.
+Settings that must match the deployed program build: `REWARDS_CLAIM_DELAY_SECS` (86400), `LATCH_FALLBACK_SECS` (3600), `REARM_COOLDOWN_SECS` (900), `TRIAL_COMMIT_WINDOW_SECS` (1209600, the 14 days a creator has to collect a hold before the keeper may settle it). `SAMPLE_PERIOD_SLOTS` must be between the program's 9000 and 432000.
 
 The platform operator creates the treasury's token account once per quote token in use (USDC, each custom quote); until it exists the keeper logs a warning and leaves the platform bucket in the vault.
 
@@ -229,7 +229,7 @@ The platform operator creates the treasury's token account once per quote token 
 ```sh
 npm run typecheck && npm test            # pure logic, the HTTP endpoints, the pump.fun watch and the version 3 tasks, 68 tests (6 need a database and are skipped without one)
 bash ../../scripts/with-test-db.sh npm test   # the same, with the 6 SQL tests run against a throwaway PostgreSQL
-bash ../../scripts/test-keeper.sh        # end to end: local validator + pump.fun programs + Postgres, 13 tests, about 7 minutes
+bash ../../scripts/test-keeper.sh        # end to end: local validator + pump.fun programs + Postgres, each file of test/e2e on its own fresh ledger (13 and 3 tests); `npm run test:e2e` runs the same script
 bash ../../scripts/with-test-db.sh bash ../../scripts/smoke-keeper.sh   # the built process
 ```
 

@@ -1,12 +1,14 @@
 // Proves a build does not contain the dev-only test wallet.
 //   node scripts/check-no-test-wallet.mjs <dist dir>          must NOT contain it (devnet, mainnet, unset)
 //   node scripts/check-no-test-wallet.mjs <dist dir> --expect must contain it (a localnet build)
+// With no folder given it searches NEXT_DIST_DIR (the folder next.config.ts builds into), or .next.
 // It searches every file the browser can be sent (<dist>/static) for the marker string that
 // lib/wallet/test-wallet.ts puts on window, and for the wallet's name.
 import fs from "node:fs";
 import path from "node:path";
 
-const dir = process.argv[2] ?? ".next";
+const given = process.argv.slice(2).find((a) => !a.startsWith("--"));
+const dir = given ?? (process.env.NEXT_DIST_DIR || ".next");
 const expect = process.argv.includes("--expect");
 const NEEDLES = ["bop-test-wallet-localnet-only-marker", "test wallet (localnet only)", "__bopTestWallet"];
 const root = path.join(dir, "static");

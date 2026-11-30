@@ -55,26 +55,26 @@ With no environment the site is the preview: the launch form checks itself and s
 | `METADATA_IP_SALT` | Secret key (16+ characters) for the stored address hashes. **Required off localnet**; there is no built-in value. The hash is an HMAC that changes every UTC day, IPv6 callers are counted by /64, and hashes older than two days are deleted. |
 | `METADATA_MIN_WALLET_LAMPORTS` | An upload needs a signing wallet holding at least this much on the configured cluster (default 12000000, about a launch). `0` switches the check off. |
 | `METADATA_UPLOADS_PER_*`, `METADATA_TOTAL_BYTES`, `METADATA_PENDING_BYTES`, `METADATA_UNUSED_HOURS` | The upload limits (defaults in `lib/metadata-rules.ts`). `TOTAL_BYTES` counts pictures that coins on the board use; `PENDING_BYTES` (512 MB) counts uploads no coin uses yet, which are deleted after `UNUSED_HOURS` (24) while the keeper is running without discovery errors. |
-| `NEXT_DIST_DIR` | Build folder, default `.next`. Use another one for a second build next to a running server. |
+| `NEXT_DIST_DIR` | Build folder, default `.next`. Use another one for a second build next to a running server. `next build` then adds that folder's type paths to `tsconfig.json`: put the file back afterwards (`git checkout tsconfig.json`). |
 
 `NEXT_PUBLIC_*` values are written into the bundle at build time: build and start with the same values.
 
-The whole platform on this machine: `bash ../../scripts/dev-stack.sh start` (local validator with pump.fun's programs, the vault's test build, the platform and its lookup table, a throwaway PostgreSQL, the keeper), which prints the env block; `... stop` removes it all.
+The whole platform on this machine: `bash ../../scripts/dev-stack.sh start` (local validator with pump.fun's programs, the vault's test build, the platform and its lookup table, a throwaway PostgreSQL, the keeper), which prints the env block; `... stop` removes it all. `... keeper stop|start` stops and restarts only the keeper, and `... crank [bop-crank options]` runs one round of the public crank with a throwaway wallet that has no role (`--dry-run` sends nothing).
 
 ```sh
 set -a && . ../../.dev-stack/web.env && set +a
 npx next build && npx next start -p 3331
 ```
 
-A localnet build served from this machine also has a test wallet in the wallet menu (a keypair made in memory, funded by airdrop). No other build contains its code: `node scripts/check-no-test-wallet.mjs <build folder>` searches a build to prove it.
+A localnet build served from this machine also has a test wallet in the wallet menu (a keypair made in memory, funded by airdrop). No other build contains its code: `node scripts/check-no-test-wallet.mjs <build folder>` searches a build to prove it (with no folder given it searches `NEXT_DIST_DIR`, or `.next`).
 
 | Check | Command |
 |---|---|
 | Types, lint | `npm run typecheck`, `npx eslint` |
 | Unit tests (config, validation, error decoding, upload rules) | `npm test` (with no `NEXT_PUBLIC_*` in the environment) |
 | Launch end to end on the dev stack, site on 3331 (or wherever `NEXT_PUBLIC_SITE_URL` in that env block points) | `set -a && . ../../.dev-stack/web.env && set +a && npm run test:e2e` |
-| Trade tab end to end on a local validator of your own (never port 8899): curve and PumpSwap buys and sells in SOL and USDC, each held against what moved on the chain, and every refusal | `set -a && . <your stack>/web.env && set +a && npm run test:e2e:trade` (the env block needs `NEXT_PUBLIC_TRADE_ENABLED=true`) |
-| "Poke the vault" end to end on a local validator of your own (never port 8899): a wallet with no role reads what is ready and sends a collect and a buyback, each held against the chain and against the cost the row showed | `set -a && . <your stack>/web.env && set +a && npm run test:e2e:crank` (the env block needs `NEXT_PUBLIC_CRANK_ENABLED=true`; no site needed) |
+| Trade tab end to end on a local validator of your own (never port 8899): curve and PumpSwap buys and sells in SOL and USDC, each held against what moved on the chain, and every refusal | `set -a && . <your stack>/web.env && set +a && npm run test:e2e:trade` (the env block needs `NEXT_PUBLIC_TRADE_ENABLED=true`; the dev stack prints it unless it was started with `DEV_TRADE_ENABLED=false`) |
+| "Poke the vault" end to end on a local validator of your own (never port 8899): a wallet with no role reads what is ready and sends a collect and a buyback, each held against the chain and against the cost the row showed | `set -a && . <your stack>/web.env && set +a && npm run test:e2e:crank` (the env block needs `NEXT_PUBLIC_CRANK_ENABLED=true`, which the dev stack prints only when started with `DEV_CRANK_ENABLED=true`; no site needed) |
 | Fine print end to end on the dev stack with the site running: after a launch `/api/disclosure` equals the SDK's `getDisclosure`, and the form's panel equals it too | `set -a && . ../../.dev-stack/web.env && set +a && npm run test:e2e:disclosure` |
 | Upload guards and abuse cases against the running site (exits 1 if one is not held) | `node test/e2e/upload-guards.mjs some.jpg` |
 

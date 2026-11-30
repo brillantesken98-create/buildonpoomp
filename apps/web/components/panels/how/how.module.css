@@ -38,7 +38,8 @@
 .dot:focus-visible { border-radius: var(--radius-round); outline-offset: -4px; }
 @media (hover: hover) and (pointer: fine) { .dot:not([aria-current]):hover::before { background: var(--butter); } }
 @media (prefers-reduced-motion: reduce) { .dot::before { transition: background-color var(--t-hover) ease; } }
-.cta { display: none; margin-inline-start: var(--space-3); }
+/* Two classes, so the shared button's own display (same weight, later in a production stylesheet) cannot bring it back on a phone. */
+.controls .cta { display: none; margin-inline-start: var(--space-3); }
 
 /* ================= Scripts on: one screen, one beat at a time. ================= */
 :global(html.js) .how { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }

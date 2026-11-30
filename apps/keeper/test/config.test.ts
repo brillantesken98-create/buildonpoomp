@@ -31,6 +31,9 @@ test("loadConfig: defaults, required values, validation", () => {
   assert.equal(c.rewardsClaimDelaySecs, 86_400);
   // version 2 defaults: production values of the program's own clocks, sampling every six hours or so, readings 40 to 80 s apart
   assert.deepEqual([c.intervals.trades, c.intervals.sampling, c.intervals.milestones], [10, 20, 15]);
+  assert.equal(c.trialCommitWindowSecs, 14 * 86_400, "the production collect window of a hold");
+  assert.equal(loadConfig({ ...base, TRIAL_COMMIT_WINDOW_SECS: "8" }).trialCommitWindowSecs, 8);
+  assert.throws(() => loadConfig({ ...base, TRIAL_COMMIT_WINDOW_SECS: "0" }), /TRIAL_COMMIT_WINDOW_SECS/);
   assert.deepEqual([c.latchFallbackSecs, c.rearmCooldownSecs, c.samplePeriodSlots, c.minWindowSamples, c.sampleLateSlots, c.observeMinDelaySecs, c.observeMaxDelaySecs, c.confirmPollMs, c.tokenQuoteThresholdDivisor], [3600, 900, 54_000, 8, 150, 40, 80, 400, 3000n]);
   assert.throws(() => loadConfig({ ...base, SAMPLE_PERIOD_SLOTS: "432001" }), /SAMPLE_PERIOD_SLOTS/);
   assert.throws(() => loadConfig({ ...base, SAMPLE_PERIOD_SLOTS: "7" }), /SAMPLE_PERIOD_SLOTS/);

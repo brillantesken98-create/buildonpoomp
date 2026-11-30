@@ -15,6 +15,7 @@ import {
   REWARDS_STALL_FLOOR_LAMPORTS,
   REWARDS_STALL_FLOOR_SEED_DIVISOR,
   SAMPLES_PER_PERIOD,
+  TRIAL_COMMIT_WINDOW_SECS,
 } from "@bop/sdk";
 import type { Level } from "./log.js";
 
@@ -72,6 +73,8 @@ export interface Config {
   observeMaxDelaySecs: number;
   /** The program's cooldown before a disarmed milestone may arm again (15 min in production). */
   rearmCooldownSecs: number;
+  /** The program's collect window after a hold ends, before anyone may settle it (14 days in production; a test build uses seconds). */
+  trialCommitWindowSecs: number;
   /** How often a sent transaction's status is polled (ms). */
   confirmPollMs: number;
   /** Trades indexer: most transactions read per coin, venue and tick (the rest waits for the next tick). */
@@ -269,6 +272,7 @@ export function loadConfig(env: Env = process.env): Config {
     observeMinDelaySecs: observeMin,
     observeMaxDelaySecs: observeMax,
     rearmCooldownSecs: int(env, "REARM_COOLDOWN_SECS", MILESTONE_REARM_COOLDOWN_SECS, 0),
+    trialCommitWindowSecs: int(env, "TRIAL_COMMIT_WINDOW_SECS", TRIAL_COMMIT_WINDOW_SECS, 1),
     confirmPollMs: int(env, "CONFIRM_POLL_MS", 400, 50, 10_000),
     maxTradeTxPerTick: int(env, "MAX_TRADE_TX_PER_TICK", 500, 1, 100_000),
     maxPendingFeeCoinsPerTick: int(env, "MAX_PENDING_FEE_COINS_PER_TICK", 100, 0, 10_000),

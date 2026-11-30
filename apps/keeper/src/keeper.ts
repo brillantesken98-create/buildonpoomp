@@ -451,7 +451,7 @@ export class Keeper {
         }
         // F5: a hold whose collect window has passed and that no booking has settled yet. The next
         // collect would settle it anyway; this makes the vault's state true without waiting for income.
-        if (coin.vault.active && trialStatus(coin.vault, BigInt(now)).phase === "lapsed-unsettled") {
+        if (coin.vault.active && trialStatus(coin.vault, BigInt(now), this.cfg.trialCommitWindowSecs).phase === "lapsed-unsettled") {
           const r = await this.crank("discover", v.mint, "settle_trial", [await settleTrialInstruction(this.ctx, { mint: v.mint })], { cu: 60_000, detail: { held: coin.vault.trialEscrowAmount } });
           if (r?.ok && !r.simulated) await reread();
         }
