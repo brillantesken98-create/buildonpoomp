@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A starter pack collage titled the trenches starter pack. Six cut out items, each with a label: a phone with an almost empty battery, phone at 2%; a plain drink can, 3rd drink of the nite; a proud cat, the coin is named after him; a sticky note that says gm, sent at 4pm; a graduation cap, wen; and poomp the brick, a brick, for some reason.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (idle pose) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#f1fbf2"/>
+  <g class="d" fill="#1f3329" text-anchor="middle">
+    <text x="600" y="142" font-size="134">THE TRENCHES</text>
+    <text x="600" y="268" font-size="134">STARTER PACK</text>
+  </g>
+
+  <!-- the six items, nudged so the side margins match -->
+  <g transform="translate(18 0)">
+  <!-- the phone, nearly dead -->
+  <g transform="translate(210 492) rotate(-11)" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="-100" y="-180" width="200" height="360" rx="36" fill="#fcfcfc" stroke="#0c3630" stroke-width="10"/>
+    <path d="M86-120V120" fill="none" stroke="#bad2d2" stroke-width="8"/>
+    <rect x="-80" y="-150" width="160" height="300" rx="20" fill="#1f3329" stroke="#0c3630" stroke-width="8"/>
+    <circle cx="0" cy="-165" r="6" fill="#0c3630"/>
+    <path d="M52-128 18-92M64-104 46-86" fill="none" stroke="#2c4638" stroke-width="10"/>
+    <rect x="-62" y="-32" width="108" height="64" rx="15" fill="none" stroke="#fcfffc" stroke-width="10"/>
+    <path d="M60-13V13" fill="none" stroke="#fcfffc" stroke-width="14"/>
+    <rect x="-48" y="-18" width="15" height="36" rx="5" fill="#ffc7d4"/>
+  </g>
+  <text x="196" y="764" class="h" font-size="44" fill="#1f3329" text-anchor="middle">phone at 2%</text>
+
+  <!-- a plain can, leaning on the phone -->
+  <g transform="translate(452 540) rotate(18) scale(1.08)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-82-108C-82-122-72-130-66-140H66C72-130 82-122 82-108V118C82 130 74 140 60 144H-60C-74 140-82 130-82 118Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-80-104H80M-80 116H80" fill="none" stroke="#0c3630" stroke-width="7"/>
+    <path d="M-50-80V96" fill="none" stroke="#fcfcfc" stroke-width="14"/>
+    <ellipse cx="0" cy="-140" rx="66" ry="16" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-6-146H22C28-146 30-138 24-136H-6" fill="#bad2d2" stroke="#0c3630" stroke-width="6"/>
+  </g>
+  <text class="h" font-size="44" fill="#1f3329" text-anchor="middle"><tspan x="490" y="800">3rd drink</tspan><tspan x="490" y="846">of the nite</tspan></text>
+
+  <!-- a proud cat, nose up -->
+  <g transform="translate(880 528) scale(1.07)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M60 150C144 152 170 96 158 40 152 10 160-12 180-20" fill="none" stroke="#0c3630" stroke-width="36"/>
+    <path d="M60 150C144 152 170 96 158 40 152 10 160-12 180-20" fill="none" stroke="#ffd3b8" stroke-width="18"/>
+    <path d="M-100 150C-112 80-92 0-52-34H52C92 0 112 80 100 150 60 166-60 166-100 150Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-58-30C-76 30-54 84-24 104L-8 88 6 106 20 88 36 102C62 76 74 24 58-30Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="8"/>
+    <path d="M0 112V150" fill="none" stroke="#0c3630" stroke-width="7"/>
+    <ellipse cx="-34" cy="152" rx="28" ry="15" fill="#fcfcfc" stroke="#0c3630" stroke-width="8"/>
+    <ellipse cx="34" cy="152" rx="28" ry="15" fill="#fcfcfc" stroke="#0c3630" stroke-width="8"/>
+    <g transform="rotate(-9 0 -40)">
+      <path d="M-84-128-94-204-28-166Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="10"/>
+      <path d="M84-128 94-204 28-166Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-78-150-84-188-50-168Z" fill="#ffc7d4"/>
+      <path d="M78-150 84-188 50-168Z" fill="#ffc7d4"/>
+      <ellipse cx="0" cy="-100" rx="94" ry="74" fill="#ffd3b8" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-14-166-10-148M0-170V-150M14-166 10-148" fill="none" stroke="#0c3630" stroke-width="6"/>
+      <path d="M-60-118C-50-134-30-134-20-118M20-118C30-134 50-134 60-118" fill="none" stroke="#0c3630" stroke-width="8"/>
+      <ellipse cx="-62" cy="-94" rx="14" ry="9" fill="#ffc7d4"/>
+      <ellipse cx="62" cy="-94" rx="14" ry="9" fill="#ffc7d4"/>
+      <path d="M-10-100H10L0-88Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="6"/>
+      <path d="M-20-78C-13-66-4-68 0-82 4-68 13-66 20-78" fill="none" stroke="#0c3630" stroke-width="6"/>
+      <path d="M-44-90-112-100M-44-80-110-74M44-90 112-100M44-80 110-74" fill="none" stroke="#0c3630" stroke-width="5"/>
+    </g>
+    <path d="M-150-150-172-166M-156-104-182-104M142-170 162-188M154-128 180-132" fill="none" stroke="#0c3630" stroke-width="9"/>
+  </g>
+  <text class="h" font-size="44" fill="#1f3329" text-anchor="middle"><tspan x="890" y="764">the coin is</tspan><tspan x="890" y="810">named after him</tspan></text>
+
+  <!-- a graduation cap, under the note -->
+  <g transform="translate(514 972) rotate(-6) scale(1.1)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-84 0V56C-40 84 40 84 84 56V0Z" fill="#2c4638" stroke="#0c3630" stroke-width="10"/>
+    <path d="M0-76 170-4 0 68-170-4Z" fill="#1f3329" stroke="#0c3630" stroke-width="10"/>
+    <path d="M0-4 120 18 126 90" fill="none" stroke="#ffe7a3" stroke-width="9"/>
+    <circle cx="0" cy="-4" r="11" fill="#ffe7a3" stroke="#0c3630" stroke-width="6"/>
+    <path d="M114 86H138L146 126H106Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="6"/>
+  </g>
+  <text x="500" y="1146" class="h" font-size="64" fill="#1f3329" text-anchor="middle">wen</text>
+
+  <!-- the sticky note -->
+  <g transform="translate(200 970) rotate(-8)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-120-120H120V70L70 120H-120Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="10"/>
+    <path d="M120 70 80 78 70 120Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="8"/>
+    <text x="-6" y="36" class="h" font-size="150" fill="#1f3329" text-anchor="middle">gm</text>
+  </g>
+  <text x="200" y="1146" class="h" font-size="44" fill="#1f3329" text-anchor="middle">sent at 4pm</text>
+
+  <!-- poomp, for some reason -->
+  <g transform="translate(928 960) rotate(-7) scale(1.12)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+  </g>
+  <text class="h" font-size="44" fill="#1f3329" text-anchor="middle"><tspan x="932" y="1122">a brick,</tspan><tspan x="932" y="1166">for some reason</tspan></text>
+  </g>
+</svg>

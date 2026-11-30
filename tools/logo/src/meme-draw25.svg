@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Two panel draw 25 meme. Top: a stubby hand holds up a card that reads read the fine print or draw 25. Bottom: poomp the brick, very smug, holds two enormous fans of cards while more cards spill out of the picture.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (oops arms, sleepy lids with the idle smile and
+     tongue) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <clipPath id="top"><rect width="1200" height="640"/></clipPath>
+    <clipPath id="bottom"><rect y="640" width="1200" height="560"/></clipPath>
+    <!-- one small card in poomp's own units: its pivot (where it is held) sits at 0,0 near its bottom edge,
+         its middle at 0,-85 -->
+    <rect id="cb" x="-62" y="-185" width="124" height="200" rx="17" stroke="#0c3630"/>
+    <ellipse id="ov" cx="0" cy="-85" rx="38" ry="72" transform="rotate(30 0 -85)"/>
+    <g id="cp"><use xlink:href="#cb" fill="#ffc7d4"/><use xlink:href="#ov" fill="#fcfffc"/></g>
+    <g id="cy"><use xlink:href="#cb" fill="#ffe7a3"/><use xlink:href="#ov" fill="#fcfffc"/></g>
+    <g id="co"><use xlink:href="#cb" fill="#ffd3b8"/><use xlink:href="#ov" fill="#fcfffc"/></g>
+    <g id="cw"><use xlink:href="#cb" fill="#fcfffc"/><use xlink:href="#ov" fill="#ffc7d4"/></g>
+  </defs>
+
+  <!-- top: the card, held up close -->
+  <g clip-path="url(#top)">
+    <rect width="1200" height="640" fill="#ffe7a3"/>
+    <g stroke-linecap="round" fill="none">
+      <path d="M150 820 328 556" stroke="#0c3630" stroke-width="84"/>
+      <path d="M150 820 328 556" stroke="#4ed290" stroke-width="56"/>
+    </g>
+    <g transform="translate(600 323) rotate(3)" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="-245" y="-278" width="490" height="556" rx="40" fill="#fcfffc" stroke="#0c3630" stroke-width="12"/>
+      <ellipse cx="0" cy="0" rx="168" ry="276" transform="rotate(32)" fill="#ffc7d4"/>
+      <g class="d" fill="#1f3329" text-anchor="middle" font-size="82">
+        <text x="0" y="-102">READ THE</text>
+        <text x="0" y="-16">FINE PRINT</text>
+        <text x="0" y="70">OR</text>
+        <text x="0" y="156">DRAW 25</text>
+      </g>
+    </g>
+    <g stroke-linecap="round" fill="none">
+      <path d="M340 562 390 532" stroke="#0c3630" stroke-width="54"/>
+      <path d="M340 562 390 532" stroke="#4ed290" stroke-width="30"/>
+    </g>
+  </g>
+
+  <!-- bottom: poomp took the cards -->
+  <g clip-path="url(#bottom)">
+    <rect y="640" width="1200" height="560" fill="#b6f0d0"/>
+
+    <g transform="translate(600 990) rotate(-2) scale(1.8)" stroke-linejoin="round" stroke-linecap="round">
+      <!-- left fan, held in the mint hand -->
+      <g transform="translate(-128 -8) scale(0.9)" stroke-width="5.6">
+        <use xlink:href="#cp" transform="rotate(2)"/><use xlink:href="#cy" transform="rotate(-3)"/>
+        <use xlink:href="#cw" transform="rotate(-9)"/><use xlink:href="#co" transform="rotate(-14)"/>
+        <use xlink:href="#cp" transform="rotate(-20)"/><use xlink:href="#cy" transform="rotate(-25)"/>
+        <use xlink:href="#cw" transform="rotate(-30)"/><use xlink:href="#co" transform="rotate(-36)"/>
+        <use xlink:href="#cp" transform="rotate(-41)"/><use xlink:href="#cy" transform="translate(-28 -26) rotate(-47)"/>
+        <use xlink:href="#cw" transform="rotate(-52)"/><use xlink:href="#co" transform="rotate(-57)"/>
+        <use xlink:href="#cp" transform="rotate(-63)"/><use xlink:href="#cy" transform="rotate(-68)"/>
+        <use xlink:href="#cw" transform="rotate(-74)"/><use xlink:href="#co" transform="rotate(-79)"/>
+      </g>
+      <!-- right fan, held in the white hand -->
+      <g transform="translate(128 -6) scale(0.9)" stroke-width="5.6">
+        <use xlink:href="#co" transform="rotate(-2)"/><use xlink:href="#cw" transform="rotate(3)"/>
+        <use xlink:href="#cy" transform="rotate(9)"/><use xlink:href="#cp" transform="rotate(14)"/>
+        <use xlink:href="#co" transform="rotate(20)"/><use xlink:href="#cw" transform="rotate(25)"/>
+        <use xlink:href="#cy" transform="rotate(30)"/><use xlink:href="#cp" transform="rotate(36)"/>
+        <use xlink:href="#co" transform="rotate(41)"/><use xlink:href="#cw" transform="rotate(47)"/>
+        <use xlink:href="#cy" transform="rotate(52)"/><use xlink:href="#cw" transform="translate(32 -21) rotate(57)"/>
+        <use xlink:href="#co" transform="rotate(63)"/><use xlink:href="#cy" transform="rotate(68)"/>
+        <use xlink:href="#cw" transform="rotate(74)"/><use xlink:href="#cp" transform="rotate(79)"/>
+      </g>
+      <!-- oops arms -->
+      <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+      <!-- the brick -->
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+      <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+      <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+      <!-- smug: sleepy lids over the idle smile and tongue -->
+      <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="-52" cy="-1" r="11" fill="#0c3630"/><circle cx="42" cy="-11" r="7" fill="#0c3630"/>
+      <path d="M-82-12A30 30 0 0 1-22-12Z" fill="#4ed290" stroke="#0c3630" stroke-width="9"/>
+      <path d="M21-20A21 21 0 0 1 63-20Z" fill="#bad2d2" stroke="#0c3630" stroke-width="9"/>
+      <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+    </g>
+
+    <!-- the ones that slipped out, falling off the bottom -->
+    <g stroke-linejoin="round" stroke-linecap="round" stroke-width="8.6">
+      <use xlink:href="#cw" transform="translate(150 1146) rotate(-32) scale(1.05) translate(0 85)"/>
+      <use xlink:href="#cy" transform="translate(1056 1150) rotate(26) scale(1.05) translate(0 85)"/>
+    </g>
+  </g>
+
+  <path d="M0 640H1200" stroke="#0c3630" stroke-width="20"/>
+  <rect x="8" y="8" width="1184" height="1184" fill="none" stroke="#0c3630" stroke-width="16"/>
+</svg>

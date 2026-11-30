@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A cartoon time card on a green sunburst, in huge bouncy letters: one bonding curve later. In the bottom corner, poomp the brick has waited so long he is ancient: droopy eyelids, a long white beard hanging from under him, a walking stick and cobwebs.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (sleepy pose, plus the oops pose's right arm to hold
+     the stick) in the colours of app/globals.css. It does not update itself: if poomp's drawing changes there, redraw
+     him here. pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#4ed290"/>
+  <!-- the sunburst -->
+  <path d="M600 600L776.4 -1191.3L1122.5 -1122.5ZM600 600L1448.5 -987.5L1741.9 -791.4ZM600 600L1991.4 -541.9L2187.5 -248.5ZM600 600L2322.5 77.5L2391.3 423.6ZM600 600L2391.3 776.4L2322.5 1122.5ZM600 600L2187.5 1448.5L1991.4 1741.9ZM600 600L1741.9 1991.4L1448.5 2187.5ZM600 600L1122.5 2322.5L776.4 2391.3ZM600 600L423.6 2391.3L77.5 2322.5ZM600 600L-248.5 2187.5L-541.9 1991.4ZM600 600L-791.4 1741.9L-987.5 1448.5ZM600 600L-1122.5 1122.5L-1191.3 776.4ZM600 600L-1191.3 423.6L-1122.5 77.5ZM600 600L-987.5 -248.5L-791.4 -541.9ZM600 600L-541.9 -791.4L-248.5 -987.5ZM600 600L77.5 -1122.5L423.6 -1191.3Z" fill="#2fa873"/>
+  <defs>
+    <!-- the title, one letter at a time so it can bounce -->
+    <g id="title" class="d" text-anchor="middle" transform="rotate(-4 600 600)">
+      <!-- ONE -->
+      <text x="0" y="80.7" font-size="228" transform="translate(399.4 157.3) rotate(-6)">O</text>
+      <text x="0" y="80.7" font-size="228" transform="translate(572.3 145.3) rotate(3)">N</text>
+      <text x="-3.8" y="80.7" font-size="228" transform="translate(712.8 155.3) rotate(-4)">E</text>
+      <!-- BONDING -->
+      <text x="-4.1" y="82.8" font-size="234" transform="translate(141.1 381.2) rotate(4)">B</text>
+      <text x="0" y="82.8" font-size="234" transform="translate(309.9 393.2) rotate(-3)">O</text>
+      <text x="0" y="82.8" font-size="234" transform="translate(486.1 383.2) rotate(5)">N</text>
+      <text x="-3.7" y="82.8" font-size="234" transform="translate(650.8 395.2) rotate(-4)">D</text>
+      <text x="0" y="82.8" font-size="234" transform="translate(766.4 381.2) rotate(3)">I</text>
+      <text x="0" y="82.8" font-size="234" transform="translate(878.6 391.2) rotate(-5)">N</text>
+      <text x="2.2" y="82.8" font-size="234" transform="translate(1041.7 379.2) rotate(4)">G</text>
+      <!-- CURVE -->
+      <text x="-5.2" y="107.6" font-size="304" transform="translate(176.8 661.4) rotate(-4)">C</text>
+      <text x="0" y="107.6" font-size="304" transform="translate(387.4 649.4) rotate(4)">U</text>
+      <text x="-9.9" y="107.6" font-size="304" transform="translate(595.6 662.4) rotate(-3)">R</text>
+      <text x="0" y="107.6" font-size="304" transform="translate(820.3 651.4) rotate(5)">V</text>
+      <text x="-5" y="107.6" font-size="304" transform="translate(1023.2 663.4) rotate(-5)">E</text>
+      <!-- LATER -->
+      <text x="-6.2" y="75.8" font-size="214" transform="translate(99.3 940.2) rotate(5)">L</text>
+      <text x="0" y="75.8" font-size="214" transform="translate(239.8 952.2) rotate(-4)">A</text>
+      <text x="0" y="75.8" font-size="214" transform="translate(392.1 940.2) rotate(4)">T</text>
+      <text x="-3.5" y="75.8" font-size="214" transform="translate(512 952.2) rotate(-3)">E</text>
+      <text x="-7" y="75.8" font-size="214" transform="translate(638.3 942.2) rotate(5)">R</text>
+    </g>
+  </defs>
+  <!-- extruded offset, outline, then the face of the letters -->
+  <use href="#title" transform="translate(1.6 6)" fill="#0c3630" stroke="#0c3630" stroke-width="26" stroke-linejoin="round"/>
+  <use href="#title" transform="translate(3.2 12)" fill="#0c3630" stroke="#0c3630" stroke-width="26" stroke-linejoin="round"/>
+  <use href="#title" transform="translate(4.8 18)" fill="#0c3630" stroke="#0c3630" stroke-width="26" stroke-linejoin="round"/>
+  <use href="#title" transform="translate(6.4 24)" fill="#0c3630" stroke="#0c3630" stroke-width="26" stroke-linejoin="round"/>
+  <use href="#title" transform="translate(8 30)" fill="#0c3630" stroke="#0c3630" stroke-width="26" stroke-linejoin="round"/>
+  <use href="#title" transform="translate(1.6 6)" fill="#ffc7d4"/>
+  <use href="#title" transform="translate(3.2 12)" fill="#ffc7d4"/>
+  <use href="#title" transform="translate(4.8 18)" fill="#ffc7d4"/>
+  <use href="#title" transform="translate(6.4 24)" fill="#ffc7d4"/>
+  <use href="#title" transform="translate(8 30)" fill="#ffc7d4"/>
+  <use href="#title" fill="#0c3630" stroke="#0c3630" stroke-width="26" stroke-linejoin="round"/>
+  <use href="#title" fill="#ffe7a3"/>
+
+  <!-- poomp, a very long time later -->
+  <g transform="translate(958 906) rotate(6)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- the walking stick -->
+    <path d="M176-56C172-20 182 30 176 90 170 150 182 220 176 320" fill="none" stroke="#0c3630" stroke-width="36"/>
+    <path d="M176-56C172-20 182 30 176 90 170 150 182 220 176 320" fill="none" stroke="#ffd3b8" stroke-width="18"/>
+    <path d="M180 62 198 46" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M180 62 198 46" fill="none" stroke="#ffd3b8" stroke-width="12"/>
+    <!-- the wood again, over the knot's join -->
+    <path d="M176-56C172-20 182 30 176 90" fill="none" stroke="#ffd3b8" stroke-width="18"/>
+    <circle cx="176" cy="-62" r="20" fill="#ffd3b8" stroke="#0c3630" stroke-width="10"/>
+    <path d="M174 120 178 156M172 200 176 236" fill="none" stroke="#3a5547" stroke-width="5"/>
+    <!-- the beard, hanging plumb from under the brick -->
+    <g transform="rotate(-6 0 86)">
+      <path d="M-90 50L90 50Q107 67 98 90Q105 112 88 128Q92 151 72 164Q72 186 52 196Q50 217 30 224Q27 243 8 248Q3 265-14 268Q-28 259-26 242Q-45 234-46 214Q-66 204-66 182Q-87 170-84 146Q-102 131-96 108Q-109 91-98 72Q-101 58-90 50Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="11"/>
+      <path d="M-50 90Q-60 130-42 166-28 196-30 222M0 92Q-8 140 6 180 14 214-4 244M46 90Q54 124 38 156 26 182 30 204" fill="none" stroke="#bad2d2" stroke-width="7"/>
+    </g>
+    <!-- right arm (oops pose) -->
+    <path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <!-- brick -->
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <!-- sleepy face -->
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-1" r="11" fill="#0c3630"/><circle cx="42" cy="-11" r="7" fill="#0c3630"/>
+    <path d="M-82-12A30 30 0 0 1-22-12Z" fill="#4ed290" stroke="#0c3630" stroke-width="9"/>
+    <path d="M21-20A21 21 0 0 1 63-20Z" fill="#bad2d2" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-14 50 30 46" fill="none" stroke="#0c3630" stroke-width="10"/>
+  </g>
+  <!-- cobwebs -->
+  <!-- from his head to the R of LATER and the bottom of CURVE -->
+  <path d="M840 824L738 936M840 824L722 884M840 824L806 783M840 824L868 781M840 824L978 789M809.4 857.6Q813.6 844.6 804.6 842M804.6 842Q821.8 826.3 829.8 811.7M829.8 811.7Q839.3 813.9 848.4 811.1M848.4 811.1Q859.9 814.6 881.4 813.5M783.9 885.6Q791.6 861.8 775.1 857M775.1 857Q806.6 828.2 821.3 801.5M821.3 801.5Q838.7 805.5 855.4 800.4M855.4 800.4Q876.5 806.8 915.9 804.8M758.4 913.6Q769.6 879 745.6 872M745.6 872Q791.4 830.1 812.8 791.2M812.8 791.2Q838.1 797.1 862.4 789.6M862.4 789.6Q893.1 799 950.4 796M738 936Q752 892.8 722 884M722 884Q779.2 831.6 806 783M806 783Q837.6 790.4 868 781M868 781Q906.4 792.8 978 789" fill="none" stroke="#fcfcfc" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M840 824L738 936M840 824L722 884M840 824L806 783M840 824L868 781M840 824L978 789M809.4 857.6Q813.6 844.6 804.6 842M804.6 842Q821.8 826.3 829.8 811.7M829.8 811.7Q839.3 813.9 848.4 811.1M848.4 811.1Q859.9 814.6 881.4 813.5M783.9 885.6Q791.6 861.8 775.1 857M775.1 857Q806.6 828.2 821.3 801.5M821.3 801.5Q838.7 805.5 855.4 800.4M855.4 800.4Q876.5 806.8 915.9 804.8M758.4 913.6Q769.6 879 745.6 872M745.6 872Q791.4 830.1 812.8 791.2M812.8 791.2Q838.1 797.1 862.4 789.6M862.4 789.6Q893.1 799 950.4 796M738 936Q752 892.8 722 884M722 884Q779.2 831.6 806 783M806 783Q837.6 790.4 868 781M868 781Q906.4 792.8 978 789" fill="none" stroke="#3a5547" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- from the knob of the stick to the E above -->
+  <path d="M1121 846L1122 770M1121 846L1080 774M1121 846L1040 782M1121 846L1030 829M1121.3 819.4Q1115.4 825.3 1106.7 820.8M1106.7 820.8Q1103.9 827 1092.7 823.6M1092.7 823.6Q1096.9 834.7 1089.2 840M1121.7 796.6Q1110.6 807.5 1094.3 799.2M1094.3 799.2Q1089.3 810.6 1068.3 804.4M1068.3 804.4Q1076.3 824.9 1061.8 835M1122 770Q1105 786.8 1080 774M1080 774Q1072.2 791.6 1040 782M1040 782Q1052.2 813.6 1030 829" fill="none" stroke="#fcfcfc" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1121 846L1122 770M1121 846L1080 774M1121 846L1040 782M1121 846L1030 829M1121.3 819.4Q1115.4 825.3 1106.7 820.8M1106.7 820.8Q1103.9 827 1092.7 823.6M1092.7 823.6Q1096.9 834.7 1089.2 840M1121.7 796.6Q1110.6 807.5 1094.3 799.2M1094.3 799.2Q1089.3 810.6 1068.3 804.4M1068.3 804.4Q1076.3 824.9 1061.8 835M1122 770Q1105 786.8 1080 774M1080 774Q1072.2 791.6 1040 782M1040 782Q1052.2 813.6 1030 829" fill="none" stroke="#3a5547" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- from the stick to the beard -->
+  <path d="M1119 1054L1127 994M1119 1054L1058 1004M1119 1054L1046 1052M1119 1054L1028 1092M1122.2 1030Q1110.5 1036.4 1094.6 1034M1094.6 1034Q1097.6 1045.7 1089.8 1053.2M1089.8 1053.2Q1092.8 1059.8 1082.6 1069.2M1125 1009Q1103.1 1021 1073.2 1016.5M1073.2 1016.5Q1078.8 1038.4 1064.2 1052.5M1064.2 1052.5Q1069.8 1064.8 1050.8 1082.5M1127 994Q1097.8 1010 1058 1004M1058 1004Q1065.4 1033.2 1046 1052M1046 1052Q1053.4 1068.4 1028 1092" fill="none" stroke="#fcfcfc" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M1119 1054L1127 994M1119 1054L1058 1004M1119 1054L1046 1052M1119 1054L1028 1092M1122.2 1030Q1110.5 1036.4 1094.6 1034M1094.6 1034Q1097.6 1045.7 1089.8 1053.2M1089.8 1053.2Q1092.8 1059.8 1082.6 1069.2M1125 1009Q1103.1 1021 1073.2 1016.5M1073.2 1016.5Q1078.8 1038.4 1064.2 1052.5M1064.2 1052.5Q1069.8 1064.8 1050.8 1082.5M1127 994Q1097.8 1010 1058 1004M1058 1004Q1065.4 1033.2 1046 1052M1046 1052Q1053.4 1068.4 1028 1092" fill="none" stroke="#3a5547" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

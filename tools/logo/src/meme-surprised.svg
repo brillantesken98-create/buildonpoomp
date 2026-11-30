@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The surprised face meme. Me: launches a coin called test 47. The chart: does nothing. Me: poomp the brick in close up, eyes wide, mouth a round open O.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (looking pose, pupils centred and a little bigger, the
+     dot mouth scaled up into a round O) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#fcfffc"/>
+  <rect y="490" width="1200" height="710" fill="#ffe7a3"/>
+
+  <!-- the tweet -->
+  <g class="h" fill="#1f3329" font-size="88">
+    <text x="64" y="108">me: launches a coin</text>
+    <text x="64" y="206">called test 47</text>
+    <text x="64" y="322">the chart: does nothing</text>
+    <text x="64" y="438">me:</text>
+  </g>
+
+  <!-- the reaction -->
+  <g transform="translate(600 848) rotate(-3) scale(3.15)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-14" r="15.5" fill="#0c3630"/><circle cx="42" cy="-22" r="10.5" fill="#0c3630"/>
+    <circle cx="8" cy="47" r="23" fill="#0c3630"/>
+  </g>
+  <path d="M0 490H1200" stroke="#0c3630" stroke-width="10"/>
+</svg>
