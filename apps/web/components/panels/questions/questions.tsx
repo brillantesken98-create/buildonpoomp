@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { HelpDot } from "@/components/ui/HelpDot";
+import { CONFIG } from "@/lib/config";
+import { QUESTIONS as V3 } from "@/lib/copy/dialog";
 import { QUESTIONS as P0 } from "@/lib/copy/p0";
+import { keeperAnswer } from "@/lib/crank";
 import type { Pose } from "@/components/Logo";
 
 export type Question = {
@@ -13,6 +16,12 @@ export type Question = {
   /** How poomp takes it. */
   pose: Pose;
 };
+
+// "what if the keeper stops?" (F1) has two true answers: with this build's own buttons on it points at the coin's
+// vault tab, with them off (the default) it names the bop-crank tool and says the buttons are not switched on here.
+// Both are in lib/copy/poke.ts and both are held to the copy rules; the flag is a build setting, the same on the
+// server and in the browser.
+const KEEPER = keeperAnswer(CONFIG.crank);
 
 // The three objections first, then the rest. Every fact is from the old page's answers, word for word where it counts.
 export const QUESTIONS: Question[] = [
@@ -37,8 +46,18 @@ export const QUESTIONS: Question[] = [
     a: <>pump.fun sets the creator fee and can change it or send it somewhere else. if that happens, your coin carries on as a normal pump.fun coin and the vault stops getting fed.</>,
   },
   {
-    id: "keeper", q: "what if the keeper stops?", verdict: "money stays put.", tone: "green", pose: "sleepy",
-    a: <>the money stays in the vault under the same rules. nothing gets redirected. what stops is the doing: collecting, buying back, burning and paying out each need the keeper{"\u00a0"}<HelpDot label="the keeper">The keeper triggers each step. The rules are automatic. The button pressing is not.</HelpDot> to trigger them.</>,
+    id: "keeper", q: KEEPER.q, verdict: KEEPER.verdict, tone: "green", pose: "sleepy",
+    a: <>{KEEPER.a}{"\u00a0"}<HelpDot label={KEEPER.helpLabel}>{KEEPER.help}</HelpDot></>,
+  },
+  {
+    // F2: every coin's fine print tab.
+    id: "who", q: V3.who.q, verdict: V3.who.verdict, tone: "green", pose: "looking",
+    a: <>{V3.who.a}</>,
+  },
+  {
+    // F3: the early rule leaves out early coins, never wallets, and only where the creator switched it on.
+    id: "early", q: V3.early.q, verdict: V3.early.verdict, tone: "butter", pose: "looking",
+    a: <>{V3.early.a}{"\u00a0"}<HelpDot label={V3.early.helpLabel}>{V3.early.help}</HelpDot></>,
   },
   {
     id: "lottery", q: "is there a lottery?", verdict: "no.", tone: "blush", pose: "idle",

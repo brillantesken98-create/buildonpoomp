@@ -1,10 +1,13 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { HelpDot } from "@/components/ui/HelpDot";
-import type { CoinExtras, Milestone } from "@/lib/coin-extras";
-import { pct, short } from "@/lib/platform-shared";
+import type { CoinExtras, HeldShare, Milestone } from "@/lib/coin-extras";
+import { EARLY_BOX, HELD, HOLD, LOCKED, STALL } from "@/lib/copy/dialog";
+import { EARLY } from "@/lib/copy/form";
+import { pct, short, type CoinHold, type CoinStall } from "@/lib/platform-shared";
+import { HOLD_COLLECT_WINDOW_SECS, holdPhase } from "@/lib/vault-actions";
 import { CopyButton } from "./CopyButton";
-import { count, isoDate, isoStamp, quoteAmount } from "./format";
+import { count, isoDate, isoStamp, periodWords, quoteAmount } from "./format";
 import s from "./dialog.module.css";
 
 /** A confirmation window in words: whole hours where it is hours, else minutes or seconds (a test stack's windows are seconds long). */
@@ -58,28 +61,139 @@ export function LoyaltyRules({ extras, locked }: { extras: CoinExtras; locked: b
   );
 }
 
-/** The wallets that share the creator payout, what each is owed and was paid, and whether the shares can still change. One line per wallet. */
-export function TeamRules({ extras, unit, decimals, locked, tokenQuote }: { extras: CoinExtras; unit: string; decimals: number; locked: boolean; tokenQuote: boolean }) {
-  if (extras.team.length < 2) return null;
+/** Where a held team share stands, in one sentence. `wallet` is the place's own wallet: the claimant's once it is claimed. */
+function heldLine(held: HeldShare, wallet: string): string {
+  if (held.status === "open") return HELD.open(isoStamp(held.deadline));
+  if (held.status === "claimed") return held.claimedAt ? HELD.claimed(isoStamp(held.claimedAt), short(wallet)) : HELD.claimedNoDate(short(wallet));
+  return held.expiredAt ? HELD.expired(isoStamp(held.expiredAt)) : HELD.expiredNoDate;
+}
+
+/**
+ * The wallets that share the creator payout, what each is owed and was paid, and whether the shares can still change.
+ * One line per place. A place held for a claim link (F7) prints no wallet while nobody has claimed it, and its own
+ * line says where it stands; no name is printed for it anywhere, because nobody checks who claims. While a share is
+ * open, or a hold can still send the creator share to buy and burn (`holdRunning`), a locked list is not called
+ * permanent: the sentence names what can still move.
+ */
+export function TeamRules({ extras, unit, decimals, locked, tokenQuote, holdRunning = false }: { extras: CoinExtras; unit: string; decimals: number; locked: boolean; tokenQuote: boolean; holdRunning?: boolean }) {
+  const anyHeld = extras.team.some((t) => t.held);
+  const open = extras.team.some((t) => t.held?.status === "open");
+  if (extras.team.length < 2 && !anyHeld) return null;
+  const many = extras.team.length > 1;
   return (
-    <section className={s.stack} aria-label="Team">
-      <p className={s.strong}>Team of {extras.team.length}</p>
-      <p className={s.faint}>{extras.team.length} wallets share the creator payout. {locked ? "These percentages are permanent." : "The creator can change these percentages for future fees. Fees already credited cannot be taken back."}</p>
+    <section className={s.stack} aria-label="Team" data-held={open ? "open" : anyHeld ? "settled" : undefined}>
+      <p className={s.strong}>{many ? `Team of ${extras.team.length}` : HELD.teamOfOne}</p>
+      <p className={s.faint}>
+        {many ? (open ? `${HELD.places(extras.team.length)} ` : `${extras.team.length} wallets share the creator payout. `) : null}
+        {!locked ? "The creator can change these percentages for future fees. Fees already credited cannot be taken back."
+          : open || holdRunning ? LOCKED.team
+            : "These percentages are permanent."}
+        {open ? ` ${HELD.lockedExcept}` : null}
+        {holdRunning ? ` ${HOLD.team}` : null}
+      </p>
       <ul className={s.lines}>
-        {extras.team.map((t) => (
-          <li key={t.wallet} className={s.line}>
-            <span className={`${s.lineLead} nums`}>{pct(t.bps)}</span>
-            <span className={s.lineText}>
-              <span className={s.address} title={t.wallet}>{short(t.wallet)}</span>
-              <span className={s.sub}>
-                owed <span className="nums">{quoteAmount(t.owed, decimals)}</span> {unit}, paid <span className="nums">{quoteAmount(t.paid, decimals)}</span> {unit}
-                {tokenQuote && t.hasQuoteAccount === false ? `. No ${unit} account yet: this wallet cannot be paid until its owner creates one` : ""}
+        {extras.team.map((t, i) => {
+          const held = t.held ?? null;
+          // an open or expired held place has no wallet of its own: the address stored for it is the share's own account
+          const noWallet = held !== null && held.status !== "claimed";
+          return (
+            <li key={t.slot ?? i} className={s.line} data-held-share={held?.status}>
+              <span className={`${s.lineLead} nums`}>{pct(t.bps)}</span>
+              <span className={s.lineText}>
+                {noWallet ? <span className={s.strong}>{HELD.place}</span> : <span className={s.address} title={t.wallet}>{short(t.wallet)}</span>}
+                {held?.status === "expired" ? null : (
+                  <span className={s.sub}>
+                    owed <span className="nums">{quoteAmount(t.owed, decimals)}</span> {unit}, paid <span className="nums">{quoteAmount(t.paid, decimals)}</span> {unit}
+                    {!noWallet && tokenQuote && t.hasQuoteAccount === false ? `. No ${unit} account yet: this wallet cannot be paid until its owner creates one` : ""}
+                  </span>
+                )}
+                {held ? <span className={s.sub}>{heldLine(held, t.wallet)}</span> : null}
               </span>
-            </span>
-            <CopyButton value={t.wallet} label={`Copy the team wallet ${short(t.wallet)}`} />
-          </li>
-        ))}
+              {noWallet ? null : <CopyButton value={t.wallet} label={`Copy the team wallet ${short(t.wallet)}`} />}
+            </li>
+          );
+        })}
       </ul>
+      {open ? <p className={s.faint}>{HELD.limits}</p> : null}
+    </section>
+  );
+}
+
+/**
+ * The stall rule as one row of the rules tab (F1): what happens to holder rewards that wait while no real round is
+ * posted, with its limits, or that this vault has no such fallback. `stall` is null when the vault stores no period.
+ */
+export function StallRule({ stall, locked }: { stall: CoinStall | null; locked: boolean }) {
+  return (
+    <dl className={s.kv} data-stall={stall ? "on" : "off"}>
+      <div className={s.kvRow}>
+        <dt>{STALL.label}</dt>
+        <dd>
+          {stall ? (
+            <>
+              {STALL.on(periodWords(stall.secs))}
+              <span className={s.sub}>{STALL.floor} {STALL.operator} {locked ? STALL.locked : STALL.open}</span>
+              {stall.dueSince ? <span className={s.sub}>{STALL.waiting(isoStamp(stall.dueSince))}</span> : null}
+            </>
+          ) : STALL.off}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/**
+ * The early rule (F3): whether coins bought in the coin's first slots are left out of holder rewards, in the launch
+ * form's own sentences. The window is the vault's own figure; applying it is our keeper's work, and the box says so.
+ */
+export function EarlyRule({ slots }: { slots: number }) {
+  return (
+    <section className={s.stack} aria-label={EARLY_BOX.title} data-early={slots > 0 ? "on" : "off"}>
+      <p className={s.strong}>{EARLY_BOX.title}</p>
+      {slots > 0 ? (
+        <p className={s.faint}>{EARLY.rule(slots)} {EARLY_BOX.stored(slots === 1 ? "1 slot" : `${count(slots)} slots`)} {EARLY.trust}</p>
+      ) : (
+        <p className={s.faint}>{EARLY.off}</p>
+      )}
+    </section>
+  );
+}
+
+type HoldProps = { hold: CoinHold; unit: string; decimals: number };
+async function LiveHold(props: HoldProps) {
+  const now = await requestTime();
+  return <HoldBody {...props} now={now} />;
+}
+/**
+ * "Hold my fee share first" on the rules tab (F5): the rule in the launch form's sentence, then where the hold stands.
+ * The vault's own state decides everything that is final (collected, walked away, ran out); only "still running",
+ * "can be collected" and "ran out, not settled yet" depend on the time, and those are held against the clock of the
+ * request, like the dev lock's bar. Until that clock is read the state is printed without a date-dependent claim.
+ */
+export function TrialRules(props: HoldProps) {
+  return (
+    <Suspense fallback={<HoldBody {...props} now={null} />}>
+      <LiveHold {...props} />
+    </Suspense>
+  );
+}
+function HoldBody({ hold, unit, decimals, now }: HoldProps & { now: number | null }) {
+  // With no clock yet, a running hold is read as at its very start: it says "until <date> at the earliest", which stays true.
+  const at = holdPhase(hold, now ?? 0);
+  const stamp = (ms: number | null) => (ms === null ? "" : isoStamp(ms));
+  const state = at.phase === "not-started" ? HOLD.notStarted
+    : at.phase === "running" ? HOLD.running(stamp(at.endsAt))
+      : at.phase === "commit-window" ? HOLD.window(stamp(at.collectBy))
+        : at.phase === "lapsed-unsettled" ? HOLD.unsettled(stamp(at.collectBy))
+          : at.phase === "committed" ? HOLD.collected
+            : at.phase === "walked" ? HOLD.walked
+              : HOLD.lapsed;
+  const holding = at.phase === "running" || at.phase === "commit-window" || at.phase === "lapsed-unsettled";
+  return (
+    <section className={s.stack} aria-label={HOLD.title} data-hold={at.phase}>
+      <p className={s.strong}>{HOLD.title}</p>
+      <p className={s.faint}>{HOLD.rule(periodWords(hold.secs), periodWords(HOLD_COLLECT_WINDOW_SECS))}</p>
+      <p>{state}{holding ? ` ${HOLD.held(quoteAmount(hold.heldUnits, decimals), unit)}` : null}</p>
     </section>
   );
 }

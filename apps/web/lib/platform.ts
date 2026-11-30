@@ -7,7 +7,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { isAddress } from "./base58";
 import { CONFIG } from "./config";
 import { IMAGE_EXT, META, cleanText } from "./metadata-rules";
-import { EXAMPLE_COIN, EXAMPLE_EVENTS, NO_UPSTREAM, quoteSymbol, type Coin, type Split4, type UpstreamFlags, type VaultEvent } from "./platform-shared";
+import { EXAMPLE_COIN, EXAMPLE_EVENTS, NO_UPSTREAM, quoteSymbol, type Coin, type Split4, type UpstreamFlags, type VaultEvent, type VaultEventKindV3 } from "./platform-shared";
 import { databaseConfigured, query } from "./server/db";
 
 export * from "./platform-shared";
@@ -26,6 +26,9 @@ type CoinRow = {
   total_rewards_claimed_lamports: string; total_creator_paid_lamports: string;
   dev_buy_done: boolean; dev_lock_start: Date | null; dev_cliff_secs: string; dev_vesting_secs: string; dev_locked_tokens: string;
   pending_creator_fee: string | null;
+  rewards_stall_secs: string | null; rewards_due_since: Date | null; sniper_window_slots: number | null;
+  trial_secs: number | null; trial_state: number | null; trial_end: Date | null; trial_escrow_lamports: string | null;
+  dev_vest_start: number | null; dev_released_tokens: string | null; graduated_at: Date | null;
   bought_tokens: string | null; meta_id: string | null; meta_description: string | null; meta_image_type: string | null; meta_thumb: boolean | null;
 };
 
@@ -40,6 +43,10 @@ type CoinRow = {
 //   loyalty_mode, team_size                              1 = rewards weighted over time; how many wallets share the creator payout
 //   dev_buy_pending_lamports                             a dev buy deposit waiting in the vault, in quote units
 //   pending_creator_fee                                  creator fees pump.fun holds that the vault has not collected (migration 0005, version 3)
+//   rewards_stall_secs, rewards_due_since                the stall rule's period (0: none) and since when holder rewards have waited
+//   sniper_window_slots                                  the early window in slots (0: none)
+//   trial_secs, trial_state, trial_end, trial_escrow_lamports   the held fee share: its length, the vault's own state, its end, what it holds
+//   dev_vest_start, graduated_at, dev_released_tokens    where the dev lock's clock starts (1: at graduation), when the coin graduated, what was released
 // The picture and description are joined only when the coin's URI is exactly one this site issued. The id is cut
 // out of the URI first, so the join is one primary-key lookup per coin and never reads a picture.
 const COIN_SQL = `
@@ -50,6 +57,8 @@ const COIN_SQL = `
          c.vault_graduated, c.detached_at, c.loyalty_mode, c.team_size, c.dev_buy_pending_lamports,
          c.total_collected_lamports, c.total_buyback_spent_lamports, c.total_tokens_burned, c.total_rewards_claimed_lamports, c.total_creator_paid_lamports,
          c.dev_buy_done, c.dev_lock_start, c.dev_cliff_secs, c.dev_vesting_secs, c.dev_locked_tokens, c.pending_creator_fee,
+         c.rewards_stall_secs, c.rewards_due_since, c.sniper_window_slots, c.trial_secs, c.trial_state, c.trial_end, c.trial_escrow_lamports,
+         c.dev_vest_start, c.dev_released_tokens, c.graduated_at,
          (SELECT COALESCE(sum(e.tokens_bought), 0) FROM vault_events e WHERE e.mint = c.mint AND e.kind = 'buyback_burn') AS bought_tokens,
          m.id AS meta_id, m.description AS meta_description, m.image_type AS meta_image_type, (m.thumb IS NOT NULL) AS meta_thumb
     FROM coins c
@@ -71,6 +80,8 @@ function toCoin(r: CoinRow): Coin {
   const graduated = phase(r.graduated_buyback_bps, r.graduated_holders_bps, r.graduated_creator_bps, r.graduated_reserve_bps);
   const cliff = Number(r.dev_cliff_secs);
   const kind = Number(r.quote_kind);
+  const stallSecs = Number(r.rewards_stall_secs ?? 0);
+  const holdSecs = Number(r.trial_secs ?? 0);
   return {
     mint: r.mint,
     name: cleanText(r.name, META.name) || (r.active ? "unnamed coin" : "vault with no coin"),
@@ -95,7 +106,13 @@ function toCoin(r: CoinRow): Coin {
     graduated: r.graduated,
     pendingCreatorFee: lamports(r.pending_creator_fee),
     // the site counts vesting from the start of the lock; the vault counts it after the cliff
-    devLock: r.dev_buy_done && r.dev_lock_start && Number(r.dev_locked_tokens) > 0 ? { tokens: tokens(r.dev_locked_tokens), holderTokens: tokens(r.dev_holder_alloc_tokens), cliffSeconds: cliff, vestSeconds: cliff + Number(r.dev_vesting_secs), startedAt: r.dev_lock_start.toISOString() } : null,
+    devLock: r.dev_buy_done && r.dev_lock_start && Number(r.dev_locked_tokens) > 0 ? {
+      tokens: tokens(r.dev_locked_tokens), holderTokens: tokens(r.dev_holder_alloc_tokens), cliffSeconds: cliff, vestSeconds: cliff + Number(r.dev_vesting_secs), startedAt: r.dev_lock_start.toISOString(),
+      vestFrom: Number(r.dev_vest_start ?? 0) === 1 ? "graduation" : "buy", graduatedAt: r.graduated_at ? r.graduated_at.toISOString() : null, releasedTokens: tokens(r.dev_released_tokens),
+    } : null,
+    stall: stallSecs > 0 ? { secs: stallSecs, dueSince: r.rewards_due_since ? r.rewards_due_since.toISOString() : null } : null,
+    hold: holdSecs > 0 ? { secs: holdSecs, state: Number(r.trial_state ?? 0), endsAt: r.trial_end ? r.trial_end.toISOString() : null, heldUnits: lamports(r.trial_escrow_lamports) } : null,
+    earlySlots: Number(r.sniper_window_slots ?? 0),
     totals: {
       collectedLamports: lamports(r.total_collected_lamports), boughtBackLamports: lamports(r.total_buyback_spent_lamports), burnedTokens: tokens(r.total_tokens_burned),
       toHoldersLamports: lamports(r.total_rewards_claimed_lamports), toCreatorLamports: lamports(r.total_creator_paid_lamports), boughtTokens: tokens(r.bought_tokens),
@@ -112,16 +129,30 @@ function toCoin(r: CoinRow): Coin {
 const FRESH = { stale: 30, revalidate: 20, expire: 3600 } as const;
 const RETRY = { stale: 30, revalidate: 5, expire: 3600 } as const;
 
-type EventRow = { id: string; kind: string; signature: string; block_time: Date | null; inserted_at: Date; lamports: string | null; tokens_bought: string | null; tokens_burned: string | null };
+type EventRow = {
+  id: string; kind: string; event_name: string; signature: string; block_time: Date | null; inserted_at: Date; lamports: string | null; tokens_bought: string | null; tokens_burned: string | null;
+  fee_payer: string | null; by_keeper: boolean | null; data_amount: string | null; data_slot: string | null;
+};
 
 // The kinds the activity table has a row for. Version 2 added more (dev_claim, graduated, milestone, reserve_release,
 // detached): they are left out in the query, so they do not take places among the newest EVENT_LIMIT rows unseen.
 // 'pay_creator' is a payout to a team member (TeamMemberPaid); a coin launched here has one, the creator payout wallet.
-const SHOWN_KINDS = ["collect", "buyback_burn", "pay_creator", "pay_platform", "reward_claim"];
+// Version 3 adds five (migration 0005): a stall release, a stall burn of dev coins, a release of the creator's
+// unlocked dev coins, a hold's events and a held team share's events.
+const SHOWN_KINDS = ["collect", "buyback_burn", "pay_creator", "pay_platform", "reward_claim", "stalled_release", "dev_stall_burn", "dev_release", "trial", "held_share"];
+/** A hold's and a held share's events, each stored under one kind by the keeper, told apart by the program's own event name. */
+const BY_EVENT_NAME: Record<string, VaultEventKindV3> = {
+  TrialStarted: "hold_started", TrialCommitted: "hold_collected", TrialForfeited: "hold_burned",
+  HeldShareRegistered: "held_registered", HeldShareClaimed: "held_claimed", HeldShareExpired: "held_expired", HeldShareClosed: "held_closed",
+};
+const wholeOrNull = (v: string | null) => (v !== null && /^\d{1,3}$/.test(v) ? Number(v) : undefined);
 
 async function readEvents(mint: string): Promise<VaultEvent[]> {
+  // `by_keeper`: the transaction was paid for by our keeper's own fee wallet, the one the newest heartbeat names.
   const rows = await query<EventRow>(
-    `SELECT id::text, kind, signature, block_time, inserted_at, lamports, tokens_bought, tokens_burned
+    `SELECT id::text, kind, event_name, signature, block_time, inserted_at, lamports, tokens_bought, tokens_burned, fee_payer,
+            data->>'amount' AS data_amount, data->>'slot' AS data_slot,
+            (fee_payer IS NOT NULL AND fee_payer = (SELECT keeper FROM keeper_heartbeat ORDER BY GREATEST(last_started_at, last_ok_at, last_error_at) DESC NULLS LAST LIMIT 1)) AS by_keeper
        FROM vault_events WHERE mint = $1 AND kind = ANY($3) ORDER BY slot DESC, event_index DESC LIMIT $2`,
     [mint, EVENT_LIMIT, SHOWN_KINDS],
   );
@@ -129,7 +160,8 @@ async function readEvents(mint: string): Promise<VaultEvent[]> {
   // oldest first, the order the page's components expect
   for (const r of rows.reverse()) {
     const at = (r.block_time ?? r.inserted_at).toISOString();
-    const base = { signature: r.signature, at };
+    const sender = r.fee_payer && isAddress(r.fee_payer) ? { sender: { address: r.fee_payer, keeper: r.by_keeper === true } } : {};
+    const base = { signature: r.signature, at, ...sender };
     if (r.kind === "collect") events.push({ ...base, kind: "collect", lamports: lamports(r.lamports), tokens: null, key: r.id });
     else if (r.kind === "buyback_burn") {
       // one on-chain event, two rows: what was spent and bought, then what was burned
@@ -138,6 +170,15 @@ async function readEvents(mint: string): Promise<VaultEvent[]> {
     } else if (r.kind === "pay_creator") events.push({ ...base, kind: "creator_payout", lamports: lamports(r.lamports), tokens: null, key: r.id });
     else if (r.kind === "pay_platform") events.push({ ...base, kind: "platform_fee", lamports: lamports(r.lamports), tokens: null, key: r.id });
     else if (r.kind === "reward_claim") events.push({ ...base, kind: "holder_epoch", lamports: lamports(r.lamports), tokens: null, key: r.id });
+    // ---- version 3 ----
+    else if (r.kind === "stalled_release") events.push({ ...base, kind: "stalled_release", lamports: lamports(r.lamports), tokens: null, key: r.id });
+    else if (r.kind === "dev_stall_burn") events.push({ ...base, kind: "dev_stall_burn", lamports: null, tokens: tokens(r.tokens_burned), key: r.id });
+    else if (r.kind === "dev_release") events.push({ ...base, kind: "dev_release", lamports: null, tokens: r.data_amount !== null && /^\d+$/.test(r.data_amount) ? tokens(r.data_amount) : null, key: r.id });
+    else if (r.kind === "trial" || r.kind === "held_share") {
+      const named = BY_EVENT_NAME[r.event_name];
+      // an event name this build does not know gets no row: never a guess at what happened
+      if (named) events.push({ ...base, kind: named, lamports: r.lamports === null ? null : lamports(r.lamports), tokens: null, key: r.id, ...(r.kind === "held_share" ? { slot: wholeOrNull(r.data_slot) } : {}) });
+    }
   }
   return events;
 }

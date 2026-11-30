@@ -1,15 +1,17 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Milestone } from "@/lib/coin-extras";
+import { DEV } from "@/lib/copy/dialog";
 import type { DevLock as DevLockData } from "@/lib/platform-shared";
+import { DevRelease } from "./DevRelease";
 import { EligibleHelp, milestoneDoes, milestoneRule, oneRule } from "./Extras";
-import { addSeconds, count, isoDate, quoteAmount, supplyShare } from "./format";
+import { addSeconds, count, isoDate, periodWords, quoteAmount, supplyShare } from "./format";
 import s from "./dialog.module.css";
 
 type Dates = { start: string; cliff: string; vested: string };
 
 /** The bar's frame, drawn the same with or without the current time, so nothing shifts when it lands. */
-function Track({ dates, cliffShare, elapsed, text }: { dates: Dates; cliffShare: number; elapsed: number | null; text: string }) {
+function Track({ dates, cliffShare, elapsed, text, startWord = "locked" }: { dates: Dates; cliffShare: number; elapsed: number | null; text: string; startWord?: string }) {
   const percent = elapsed === null ? 0 : Math.round(elapsed * 1000) / 10;
   return (
     <div className={s.progress}>
@@ -18,7 +20,7 @@ function Track({ dates, cliffShare, elapsed, text }: { dates: Dates; cliffShare:
         <span className={s.cliff} style={{ left: `${cliffShare * 100}%` }} />
       </div>
       <div className={s.ends}>
-        <span><time dateTime={dates.start}>{isoDate(dates.start)}</time><span className={s.sub}>locked</span></span>
+        <span><time dateTime={dates.start}>{isoDate(dates.start)}</time><span className={s.sub}>{startWord}</span></span>
         <span className={s.end}><time dateTime={dates.vested}>{isoDate(dates.vested)}</time><span className={s.sub}>fully vested</span></span>
       </div>
       <p className={s.lockState}>{text}</p>
@@ -32,20 +34,23 @@ async function requestTime() {
   return Date.now();
 }
 
-async function LiveTrack({ dates, cliffShare, holderPart }: { dates: Dates; cliffShare: number; holderPart: boolean }) {
+/**
+ * The status line under the bar, by the same phases as the SDK's `devLockStatus` (cliff, unlocking, done). A lock whose
+ * clock started at graduation says so: its dates are counted from the day the coin graduated, which is `dates.start`.
+ */
+async function LiveTrack({ dates, cliffShare, holderPart, fromGraduation }: { dates: Dates; cliffShare: number; holderPart: boolean; fromGraduation: boolean }) {
   const now = await requestTime();
   const start = Date.parse(dates.start);
   const end = Date.parse(dates.vested);
   const elapsed = Math.min(1, Math.max(0, (now - start) / (end - start)));
   const share = `${(elapsed * 100).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
   const text = now >= end
-    ? (holderPart
-      ? "The lock period is over. The creator's part has vested. The part set aside for eligible holders is released at milestones, not by time."
-      : "The lock period is over. Everything has vested.")
+    ? (holderPart ? DEV.doneHolderPart : DEV.done)
     : now >= Date.parse(dates.cliff)
-      ? `${share} of the lock period has passed. The cliff is behind it.`
-      : `${share} of the lock period has passed. Nothing unlocks before the cliff on ${isoDate(dates.cliff)}.`;
-  return <Track dates={dates} cliffShare={cliffShare} elapsed={elapsed} text={text} />;
+      ? (fromGraduation ? `${share} of the lock period has passed. ${DEV.unlocking(isoDate(dates.vested))}` : `${share} of the lock period has passed. The cliff is behind it.`)
+      : fromGraduation ? DEV.graduated(isoDate(dates.start), isoDate(dates.cliff))
+        : `${share} of the lock period has passed. Nothing unlocks before the cliff on ${isoDate(dates.cliff)}.`;
+  return <Track dates={dates} cliffShare={cliffShare} elapsed={elapsed} text={text} startWord={fromGraduation ? DEV.barStart : undefined} />;
 }
 
 /** The dev buy that the creator locked at launch: how much, and the three dates that govern it. */
@@ -73,7 +78,11 @@ function NotActive({ milestones, unit, decimals }: { milestones: Milestone[]; un
     </>
   );
 }
-export function DevLock({ lock, symbol, pending = null, noCoin = false, unit = "SOL", decimals = 9, milestones = [], minCoins = 0 }: { lock: DevLockData | null; symbol: string; pending?: Pending | null; noCoin?: boolean } & Extra) {
+/**
+ * `mint`: given on a real coin, so the tab can offer "release unlocked tokens" (DevRelease decides on its own whether
+ * a connected wallet sees the button, and draws nothing on a build with no chain). Left out for the example coin.
+ */
+export function DevLock({ lock, symbol, pending = null, noCoin = false, unit = "SOL", decimals = 9, milestones = [], minCoins = 0, mint }: { lock: DevLockData | null; symbol: string; pending?: Pending | null; noCoin?: boolean; mint?: string } & Extra) {
   if (!lock && pending) {
     return (
       <div className={s.stack}>
@@ -105,10 +114,15 @@ export function DevLock({ lock, symbol, pending = null, noCoin = false, unit = "
       </div>
     );
   }
-  const dates: Dates = { start: lock.startedAt, cliff: addSeconds(lock.startedAt, lock.cliffSeconds), vested: addSeconds(lock.startedAt, lock.vestSeconds) };
+  // Where the clock starts (version 3): at the dev buy, or at graduation. A lock that waits for graduation has no
+  // dates yet, so it prints none: only what it waits for, and what happens if that never comes.
+  const fromGraduation = lock.vestFrom === "graduation";
+  const graduated = lock.graduatedAt ? Date.parse(lock.graduatedAt) : NaN;
+  const clockStart = !fromGraduation ? lock.startedAt : Number.isFinite(graduated) ? new Date(Math.max(graduated, Date.parse(lock.startedAt))).toISOString() : null;
+  const dates: Dates | null = clockStart ? { start: clockStart, cliff: addSeconds(clockStart, lock.cliffSeconds), vested: addSeconds(clockStart, lock.vestSeconds) } : null;
   const cliffShare = lock.vestSeconds > 0 ? Math.min(1, lock.cliffSeconds / lock.vestSeconds) : 0;
   return (
-    <div className={s.stack}>
+    <div className={s.stack} data-dev-clock={fromGraduation ? (dates ? "graduation" : "waiting") : "buy"}>
       <dl className={s.kv}>
         <div className={s.kvRow}>
           <dt>Tokens locked</dt>
@@ -120,10 +134,22 @@ export function DevLock({ lock, symbol, pending = null, noCoin = false, unit = "
             <dd>{count(lock.holderTokens)} <span className={s.unit}>{symbol}</span><EligibleHelp minCoins={minCoins} /><span className={s.sub}>{supplyShare(lock.holderTokens)} of supply, released at milestones to eligible holders. It never unlocks to the creator payout wallet by time. The cliff and the bar are for the other {count(lock.tokens - lock.holderTokens)}</span></dd>
           </div>
         ) : null}
+        {fromGraduation ? (
+          <div className={s.kvRow}>
+            <dt>{DEV.clockLabel}</dt>
+            <dd>{DEV.atGraduation}<span className={s.sub}>{DEV.atGraduationSub}</span></dd>
+          </div>
+        ) : null}
         <div className={s.kvRow}>
-          <dt>Cliff</dt>
-          <dd><time dateTime={dates.cliff}>{isoDate(dates.cliff)}</time><span className={s.sub}>the mark on the bar</span></dd>
+          <dt>{DEV.cliffLabel}</dt>
+          <dd>{dates ? <><time dateTime={dates.cliff}>{isoDate(dates.cliff)}</time><span className={s.sub}>the mark on the bar</span></> : DEV.cliffWaiting(periodWords(lock.cliffSeconds))}</dd>
         </div>
+        {lock.releasedTokens ? (
+          <div className={s.kvRow}>
+            <dt>{DEV.releasedLabel}</dt>
+            <dd>{count(lock.releasedTokens)} <span className={s.unit}>{symbol}</span><span className={s.sub}>{DEV.releasedSub}</span></dd>
+          </div>
+        ) : null}
       </dl>
       {lock.holderTokens && milestones.length > 0 ? (
         <section className={s.stack} aria-label="Dev-lock milestones">
@@ -147,9 +173,18 @@ export function DevLock({ lock, symbol, pending = null, noCoin = false, unit = "
           </p>
         </section>
       ) : null}
-      <Suspense fallback={<Track dates={dates} cliffShare={cliffShare} elapsed={null} text="Checking the clock." />}>
-        <LiveTrack dates={dates} cliffShare={cliffShare} holderPart={Boolean(lock.holderTokens)} />
-      </Suspense>
+      {dates ? (
+        <Suspense fallback={<Track dates={dates} cliffShare={cliffShare} elapsed={null} text="Checking the clock." startWord={fromGraduation ? DEV.barStart : undefined} />}>
+          <LiveTrack dates={dates} cliffShare={cliffShare} holderPart={Boolean(lock.holderTokens)} fromGraduation={fromGraduation} />
+        </Suspense>
+      ) : (
+        <div className={s.stack} role="status" data-dev-status="waiting-graduation">
+          <p className={s.strong}>{DEV.waiting}</p>
+          <p className={s.faint}>{DEV.never}</p>
+        </div>
+      )}
+      <p className={s.faint}>{DEV.scope}</p>
+      {mint ? <DevRelease mint={mint} lock={lock} /> : null}
     </div>
   );
 }

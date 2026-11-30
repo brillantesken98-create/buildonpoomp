@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { CONFIG } from "@/lib/config";
+import { HOLD_TAG, LOCKED, TAB } from "@/lib/copy/dialog";
+import { LINKS } from "@/lib/copy/links";
 import { WAITING } from "@/lib/copy/p0";
+import type { Disclosure } from "@bop/sdk";
+import type { CoinHolders } from "@/lib/holders";
+import { rulesLinkFromCoin } from "@/lib/launch-link";
+import { HOLD_STATE } from "@/lib/vault-actions";
 import { TOKEN_DECIMALS, TOTAL_SUPPLY, pct, totals, twoSplits, type Coin, type VaultEvent } from "@/lib/platform-shared";
 import { Button } from "@/components/ui/Button";
 import { HelpDot } from "@/components/ui/HelpDot";
@@ -14,9 +20,14 @@ import { Claim } from "./Claim";
 import { CopyButton } from "./CopyButton";
 import { DevBuyRecovery } from "./DevBuyRecovery";
 import { DevLock } from "./DevLock";
-import { EligibleHelp, LoyaltyRules, MilestoneRules, TeamRules } from "./Extras";
+import { EarlyRule, EligibleHelp, LoyaltyRules, MilestoneRules, StallRule, TeamRules, TrialRules } from "./Extras";
+import { FinePrint } from "./FinePrint";
+import { Holders } from "./Holders";
+import { Poke } from "./Poke";
+import { ClaimLinkBox, TabLink, type HeldPlace } from "./TabJump";
 import { Tabs, type TabItem } from "./Tabs";
 import { Trade } from "./Trade";
+import { TrialActions } from "./TrialActions";
 import { CLUSTER_NAME, DETACHED, PUMP_SITE_HAS_COIN, compact, count, explorerAddress, explorerName, isoDate, isoStamp, pumpCoinUrl, quoteAmount, ruleParts, splitWords, supplyShare } from "./format";
 import type { CoinExtras } from "@/lib/coin-extras";
 import type { Round } from "./rounds";
@@ -48,12 +59,18 @@ export function coinDialogFrame(coin: Coin): { title: ReactNode; lede: ReactNode
 
 /**
  * Everything the old coin page held, inside the coin's dialog. The first view is the picture, three figures and
- * the split bar; the rest is one tab away: rules, vault totals and the burn chart, the dev lock, the activity with
- * its receipts, a connected wallet's claim, and the coin's own facts.
+ * the split bar; the rest is one tab away, nine tabs in all: coin, trade, rules, vault, dev lock, activity, fine
+ * print, claim (on a build with a chain) and about. Version 3 added one tab, the fine print, and put the rest of what
+ * it brought inside the tabs that were there: the hold, the early rule, the stall rule and a held team share on the
+ * rules tab with their buttons beside them; who holds the coin and "poke the vault" on the vault tab.
  * Screen question, as before: what has this coin's vault done with its creator fees?
  */
-/** `extras`: what a version 2 vault adds (team, milestones, loyalty), or null when it was not read. Nothing about them is printed then. */
-export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coin; events: VaultEvent[]; rounds: Round[]; extras?: CoinExtras | null }) {
+/**
+ * `extras`: what a version 2 vault adds (team, milestones, loyalty), or null when it was not read. Nothing about them is printed then.
+ * `holders`: the keeper's holders figures, or null (not read, or the example coin): the section then says "Not measured yet." and prints no figure.
+ * `disclosure`: the coin's fine print, or null when it could not be read: the tab then says so and prints no line.
+ */
+export function CoinDetails({ coin, events, rounds, extras = null, holders = null, disclosure = null }: { coin: Coin; events: VaultEvent[]; rounds: Round[]; extras?: CoinExtras | null; holders?: CoinHolders | null; disclosure?: Disclosure | null }) {
   const sums = sumsOf(coin, events);
   const rows = activityRows(events, rounds);
   // Every amount the vault holds or pays is in the coin's quote token: SOL on a coin launched here.
@@ -70,8 +87,20 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
   const live = !coin.isExample && CONFIG.chain;
   // A vault that is not bound to its coin enforces nothing: its split is what the launcher set, never "locked" or "in force".
   const bound = coin.active;
+  // "Hold my fee share first" (F5). While the hold runs a forfeit can still send the creator share to buy and burn,
+  // so a locked split is not called "forever" or "cannot be changed" until the hold is settled one way or the other.
+  const hold = noCoin ? null : coin.hold ?? null;
+  const holdRunning = hold?.state === HOLD_STATE.running;
+  const holdBurned = hold?.state === HOLD_STATE.walked || hold?.state === HOLD_STATE.lapsed;
+  const holdTag = !hold || !bound ? null
+    : holdRunning ? <Tag tone="butter">{HOLD_TAG.held}</Tag>
+      : hold.state === HOLD_STATE.collected ? <Tag tone="mint">{HOLD_TAG.collected}</Tag>
+        : holdBurned ? <Tag tone="green">{HOLD_TAG.burned}</Tag> : null;
   const ruleTag = !bound ? <Tag tone="butter">Not bound</Tag>
-    : <Tag tone={coin.rules.locked ? "green" : "mint"} icon={coin.rules.locked ? <LockIcon /> : undefined}>{coin.rules.locked ? "Locked forever" : "Creator can change"}</Tag>;
+    : <Tag tone={coin.rules.locked ? "green" : "mint"} icon={coin.rules.locked ? <LockIcon /> : undefined}>{coin.rules.locked ? (holdRunning ? LOCKED.tag : "Locked forever") : "Creator can change"}</Tag>;
+  // A team share held for a claim link (F7): the places the indexer lists, for the one claim box under the team.
+  const heldPlaces: HeldPlace[] = (extras?.team ?? []).flatMap((t, i) => (t.held ? [{ slot: t.slot ?? i, share: pct(t.bps), status: t.held.status, deadline: t.held.deadline }] : []));
+  const anyHolderShare = coin.rules.holderRewardsBps > 0 || Boolean(phases && (phases.bonding.holderRewardsBps > 0 || phases.graduated.holderRewardsBps > 0));
 
   const overview = (
     <div className={s.first}>
@@ -114,7 +143,10 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
         <p className={s.splitLine}>
           {parts.filter((p) => p.bps > 0).map((p) => <span key={p.key} className={s.splitPart}><span className={s.swatch} data-part={p.key} aria-hidden="true" />{pct(p.bps)} {p.label.toLowerCase()}</span>)}
           {ruleTag}
+          {holdTag}
         </p>
+        {/* F2: the fine print is one press away from the first thing a visitor reads. */}
+        <p className={s.jumpLine}><TabLink to="fineprint">{TAB.enforced}</TabLink></p>
       </div>
     </div>
   );
@@ -127,10 +159,18 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
         {!bound ? "This vault is not bound to its coin, so this split is not in force. It is what the launcher set, and nothing enforces it yet."
           : phases
             ? (coin.rules.locked
-              ? "This vault keeps two splits, and both are locked forever. Fees earned on the curve are split by the first column, even if they are collected later."
+              ? (holdRunning ? LOCKED.twoSplits : "This vault keeps two splits, and both are locked forever. Fees earned on the curve are split by the first column, even if they are collected later.")
               : "This vault keeps two splits, and neither is locked. The creator can still change both columns. A change applies to every fee not yet collected.")
-            : coin.rules.locked ? "This split is locked forever. It cannot be changed." : "This split is not locked. The creator can still change it."}
+            : coin.rules.locked ? (holdRunning ? LOCKED.split : "This split is locked forever. It cannot be changed.") : "This split is not locked. The creator can still change it."}
+        {bound && holdBurned ? ` ${LOCKED.burned}` : null}
       </p>
+      {/* F5: the hold's own lines, and beside them the buttons of whoever may press one (the creator, or any wallet once it ran out). */}
+      {hold ? (
+        <>
+          <TrialRules hold={hold} unit={unit} decimals={decimals} />
+          {live ? <TrialActions mint={coin.mint} authority={coin.launcher} hold={hold} unit={unit} decimals={decimals} /> : null}
+        </>
+      ) : null}
       {phases ? (
         <dl className={s.kv} data-splits="">
           <div className={s.kvRow}>
@@ -155,10 +195,16 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
       {extras && !noCoin ? (
         <>
           <LoyaltyRules extras={extras} locked={coin.rules.locked} />
-          <TeamRules extras={extras} unit={unit} decimals={decimals} locked={coin.rules.locked} tokenQuote={coin.quote.kind !== 0} />
+          <TeamRules extras={extras} unit={unit} decimals={decimals} locked={coin.rules.locked} tokenQuote={coin.quote.kind !== 0} holdRunning={holdRunning} />
           <MilestoneRules extras={extras} unit={unit} decimals={decimals} locked={coin.rules.locked} bound={bound} detached={detached} />
         </>
       ) : null}
+      {/* F7: the claim box of a visitor who opened a claim link. It draws nothing for anyone else, and it is mounted
+          even when the team was not read, so a link is never swallowed. */}
+      {live && !noCoin ? <ClaimLinkBox mint={coin.mint} places={heldPlaces} /> : null}
+      {/* F3 and F1: both are rules about holder rewards, so they are printed where the coin has, or can have, a holder share. */}
+      {noCoin ? null : <EarlyRule slots={coin.earlySlots ?? 0} />}
+      {noCoin || !(anyHolderShare || coin.stall) ? null : <StallRule stall={coin.stall ?? null} locked={coin.rules.locked} />}
       <dl className={s.kv}>
         <div className={s.kvRow}>
           <dt>Platform fee</dt>
@@ -183,6 +229,13 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
           </div>
         )}
       </dl>
+      {/* F9: the launch form, filled in with this coin's rules. Never its name, ticker, picture or any wallet. */}
+      {noCoin ? null : (
+        <p className={s.jumpLine}>
+          <Button tone="soft" size="s" href={rulesLinkFromCoin(coin, extras)}>{LINKS.fromCoin}</Button>
+          <span className={s.faint}>{LINKS.fromCoinNote}</span>
+        </p>
+      )}
     </div>
   );
 
@@ -226,6 +279,9 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
         </div>
       </dl>
       {hasBurnChart(events) ? <BurnChart coin={coin} events={events} /> : <p className={s.faint}>A chart of the burns appears here after the second burn.</p>}
+      {/* F3: who holds the coin, as the keeper last measured it. Then F1: the vault's steps, open to any wallet. */}
+      <Holders mint={coin.mint} holders={holders} isExample={Boolean(coin.isExample)} />
+      {coin.isExample ? null : <Poke mint={coin.mint} symbol={coin.symbol} unit={unit} decimals={decimals} />}
     </div>
   );
 
@@ -278,8 +334,9 @@ export function CoinDetails({ coin, events, rounds, extras = null }: { coin: Coi
     { id: "trade", label: "trade", content: <Trade mint={coin.mint} symbol={coin.symbol} unit={unit} decimals={decimals} quoteKind={coin.quote.kind} quoteMint={coin.quote.mint} isExample={coin.isExample} noCoin={noCoin} detached={detached} /> },
     { id: "rules", label: "rules", content: rules },
     { id: "vault", label: "vault", content: vault },
-    { id: "devlock", label: "dev lock", content: <DevLock lock={coin.devLock} symbol={coin.symbol} unit={unit} decimals={decimals} milestones={extras?.milestones.filter((m) => m.devReleaseBps > 0) ?? []} minCoins={extras?.minEligibleCoins ?? 0} pending={coin.devBuyPending ? { amount: solAmount(coin.devBuyPending), unit, bound } : null} noCoin={noCoin} /> },
+    { id: "devlock", label: "dev lock", content: <DevLock lock={coin.devLock} mint={coin.isExample ? undefined : coin.mint} symbol={coin.symbol} unit={unit} decimals={decimals} milestones={extras?.milestones.filter((m) => m.devReleaseBps > 0) ?? []} minCoins={extras?.minEligibleCoins ?? 0} pending={coin.devBuyPending ? { amount: solAmount(coin.devBuyPending), unit, bound } : null} noCoin={noCoin} /> },
     { id: "activity", label: "activity", content: activity },
+    { id: "fineprint", label: TAB.finePrint, content: <FinePrint disclosure={disclosure} isExample={coin.isExample} symbol={noCoin ? null : coin.symbol} unit={unit} /> },
     ...(live ? [{ id: "claim", label: "claim", content: <div className={s.stack}><DevBuyRecovery mint={coin.mint} launcher={coin.launcher} /><Claim mint={coin.mint} unit={unit} decimals={decimals} /></div> }] : []),
     { id: "about", label: "about", content: about },
   ];

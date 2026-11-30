@@ -2,20 +2,28 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { WalletControl } from "@/components/wallet/WalletControl";
+import { PROOF } from "@/lib/copy/dialog";
 import { unitsExact } from "@/lib/sol";
 import type { OpenClaim } from "@/lib/platform";
 import { getSigner } from "@/lib/wallet/store";
 import { useWallet } from "@/lib/wallet/useWallet";
+import { CopyButton } from "./CopyButton";
 import { explorerTx, isoStamp } from "./format";
 import s from "./dialog.module.css";
 
 type Loaded = { key: string; claims: OpenClaim[] } | { key: string; error: string };
 type Row = { state: "working" } | { state: "claimed"; signature: string } | { state: "failed"; reason: string };
 
+/** One claim as a ticket anyone could send for this wallet. The amount is in the quote token's smallest units, as text. */
+const ticket = (mint: string, holder: string, c: OpenClaim) => JSON.stringify({ mint, asset: 0, round: c.epochId, index: c.index, holder, amount: c.amount, proof: c.proof });
+
 /**
  * A connected wallet's unclaimed holder rewards for this coin, with a button per round. The keeper also
  * sends these claims on its own, so this is a shortcut: the reward lands in the same wallet either way.
  * Rewards are paid in the coin's quote token (`unit`): SOL on a coin launched here.
+ * Each open claim also has "my proof": the claim ticket as text (the coin, the round, the wallet's place in it, the
+ * amount and the proof), copied to the clipboard. A holder who keeps it can claim with any tool, without this site
+ * or its database. It holds nothing secret: every part of it is public.
  */
 export function Claim({ mint, unit, decimals }: { mint: string; unit: string; decimals: number }) {
   const wallet = useWallet();
@@ -67,6 +75,8 @@ export function Claim({ mint, unit, decimals }: { mint: string; unit: string; de
       ) : mine.claims.length === 0 ? (
         <p>Nothing to claim for this wallet right now. Rewards go to wallets that held the coin when a round&apos;s snapshot was taken.</p>
       ) : (
+        <>
+        <p className={s.faint}>{PROOF.why}</p>
         <ul className={s.claims}>
           {mine.claims.map((c) => {
             const row = rows[c.epochId];
@@ -82,6 +92,10 @@ export function Claim({ mint, unit, decimals }: { mint: string; unit: string; de
                     {c.expiresAt ? <> Closes <time dateTime={c.expiresAt}>{isoStamp(c.expiresAt)}</time> UTC.</> : null}
                   </p>
                 </div>
+                <span className={s.proof}>
+                  <span className={s.faint}>{PROOF.label}</span>
+                  <CopyButton value={ticket(mint, wallet.address ?? "", c)} label={PROOF.copy(c.epochId)} />
+                </span>
                 {row?.state === "claimed" ? (
                   <a className={s.textLink} href={explorerTx(row.signature)} target="_blank" rel="noopener noreferrer">Claimed. See the transaction<span className="sr-only"> (opens in a new tab)</span></a>
                 ) : (
@@ -94,6 +108,7 @@ export function Claim({ mint, unit, decimals }: { mint: string; unit: string; de
             );
           })}
         </ul>
+        </>
       )}
     </section>
   );

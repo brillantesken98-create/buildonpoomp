@@ -1,15 +1,19 @@
 import type { Coin, VaultEvent } from "@/lib/platform-shared";
-import { ACTION, count, explorerTx, isoDate, isoTime, newestFirst, quoteAmount, type ActivityKind } from "./format";
+import { ROW_SUB } from "@/lib/copy/dialog";
+import { ACTION, count, explorerTx, isoDate, isoTime, newestFirst, quoteAmount, sentBy, type ActivityKind } from "./format";
 import type { Round } from "./rounds";
 import s from "./dialog.module.css";
 
 const MINUS = "−";
 
-type Row = { key: string; kind: ActivityKind; at: string; signature: string; lamports: number | null; tokens: number | null; holders?: number };
+type Row = { key: string; kind: ActivityKind; at: string; signature: string; lamports: number | null; tokens: number | null; holders?: number; sender?: VaultEvent["sender"]; slot?: number };
+
+/** Money that moved from one of the vault's buckets to another, or was only put on someone's account: no plus and no minus, and a line saying where it went. */
+const MOVED: Partial<Record<ActivityKind, string>> = { stalled_release: ROW_SUB.toBurn, hold_burned: ROW_SUB.toBurn, held_expired: ROW_SUB.toBurn, hold_collected: ROW_SUB.toTeam };
 
 /** The vault's events and the rounds it posted, as one list, oldest first (the table turns it over). */
 export function activityRows(events: VaultEvent[], rounds: Round[]): Row[] {
-  const rows: Row[] = events.map((e, i) => ({ key: e.key ?? `${e.signature}-${e.kind}-${i}`, kind: e.kind, at: e.at, signature: e.signature, lamports: e.lamports, tokens: e.tokens }));
+  const rows: Row[] = events.map((e, i) => ({ key: e.key ?? `${e.signature}-${e.kind}-${i}`, kind: e.kind, at: e.at, signature: e.signature, lamports: e.lamports, tokens: e.tokens, sender: e.sender, slot: e.slot }));
   for (const r of rounds) rows.push({ key: `round-${r.epochId}`, kind: "round_posted", at: r.at, signature: r.signature, lamports: r.lamports, tokens: null, holders: r.holders });
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
@@ -20,7 +24,9 @@ export function activityRows(events: VaultEvent[], rounds: Round[]): Row[] {
  */
 function Amount({ row, symbol, unit, decimals }: { row: Row; symbol: string; unit: string; decimals: number }) {
   const tokenText = row.tokens === null ? null : count(row.tokens);
-  if (row.kind === "burn" && tokenText) return <>{MINUS}{tokenText} <span className={s.unit}>{symbol}</span></>;
+  if ((row.kind === "burn" || row.kind === "dev_stall_burn") && tokenText) return <>{MINUS}{tokenText} <span className={s.unit}>{symbol}</span></>;
+  // the creator's unlocked dev coins leaving the lock for the creator's wallet
+  if (row.kind === "dev_release" && tokenText) return <>{MINUS}{tokenText} <span className={s.unit}>{symbol}</span><span className={s.sub}>{ROW_SUB.toCreator}</span></>;
   if (row.lamports === null) return <span className={s.unit}>-</span>;
   if (row.kind === "round_posted") {
     return (
@@ -30,6 +36,8 @@ function Amount({ row, symbol, unit, decimals }: { row: Row; symbol: string; uni
       </>
     );
   }
+  const moved = MOVED[row.kind];
+  if (moved) return <>{quoteAmount(row.lamports, decimals)} <span className={s.unit}>{unit}</span><span className={s.sub}>{moved}</span></>;
   return (
     <>
       {row.kind === "collect" ? "+" : MINUS}{quoteAmount(row.lamports, decimals)} <span className={s.unit}>{unit}</span>
@@ -58,12 +66,19 @@ export function Activity({ coin, rows }: { coin: Coin; rows: Row[] }) {
           </tr>
         </thead>
         <tbody>
-          {list.map((row, i) => (
+          {list.map((row, i) => {
+            const sent = sentBy(row.sender);
+            // which team share a held share row is about, counted from 1 as the team list does
+            const share = row.slot === undefined ? null : ROW_SUB.share(row.slot + 1);
+            return (
             <tr key={row.key} data-more={i >= FIRST_ROWS ? "" : undefined}>
               <td className={s.time}>
                 <time dateTime={row.at}>{isoDate(row.at)} <span className={s.clock}>{isoTime(row.at)}</span></time>
               </td>
-              <th scope="row" className={s.action}>{ACTION[row.kind]}</th>
+              <th scope="row" className={s.action}>
+                {ACTION[row.kind]}
+                {share || sent ? <span className={s.sub} data-sent={row.sender ? (row.sender.keeper ? "keeper" : "other") : undefined}>{[share, sent].filter(Boolean).join(", ")}</span> : null}
+              </th>
               <td className={`${s.num} ${s.amount} nums`}><Amount row={row} symbol={coin.symbol} unit={coin.quote.unit} decimals={coin.quote.decimals} /></td>
               <td className={`${s.num} ${s.receipt}`}>
                 {coin.isExample ? (
@@ -75,7 +90,8 @@ export function Activity({ coin, rows }: { coin: Coin; rows: Row[] }) {
                 )}
               </td>
             </tr>
-          ))}
+            );
+          })}
           {list.length === 0 ? (
             <tr className={s.emptyRow}>
               <td colSpan={4}>

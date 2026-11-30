@@ -295,7 +295,7 @@ const formSplit = (s: Split4 | { buybackBurnBps: number; holderRewardsBps: numbe
  * form cannot hold (a split outside its 5% steps, a custom pair, a reading that is not a whole unit) is left out, so
  * the form shows its own default there. That is why the form says to read every step.
  */
-export function rulesLinkFromCoin(coin: Pick<Coin, "rules" | "quote" | "devLock" | "createdAt">, extras: CoinExtras | null): string {
+export function rulesLinkFromCoin(coin: Pick<Coin, "rules" | "quote" | "devLock" | "createdAt" | "stall" | "hold" | "earlySlots">, extras: CoinExtras | null): string {
   const parts: Parts = { v: String(LINK_VERSION) };
   const phases = coin.rules.phases;
   const first = formSplit(phases?.bonding ?? coin.rules);
@@ -309,8 +309,19 @@ export function rulesLinkFromCoin(coin: Pick<Coin, "rules" | "quote" | "devLock"
   if (coin.devLock) {
     const cliff = wholeDiv(coin.devLock.cliffSeconds, DAY);
     const vest = wholeDiv(coin.devLock.vestSeconds, DAY);
-    if (cliff !== null && vest !== null && vest >= 1 && vest <= LIMITS.days && cliff <= vest) { parts.cliff = String(cliff); parts.vest = String(vest); }
+    if (cliff !== null && vest !== null && vest >= 1 && vest <= LIMITS.days && cliff <= vest) {
+      parts.cliff = String(cliff); parts.vest = String(vest);
+      if (coin.devLock.vestFrom === "graduation") parts.vf = "g";
+    }
   }
+  // The version 3 rules. Each is written only where the form can hold the coin's own figure: the one stall period
+  // the site sends, a hold of whole days inside the form's range, one of the early windows the form offers.
+  if (coin.stall && coin.stall.secs === FORM_LIMITS.stallDays * DAY) parts.stall = "1";
+  if (coin.hold) {
+    const days = wholeDiv(coin.hold.secs, DAY);
+    if (days !== null && whole(String(days), FORM_LIMITS.trialDays.min, FORM_LIMITS.trialDays.max) !== null) parts.trial = String(days);
+  }
+  if (coin.earlySlots && (FORM_LIMITS.earlySlots as readonly number[]).includes(coin.earlySlots)) parts.early = String(coin.earlySlots);
   if (extras) {
     if (extras.loyalty) {
       const boost = wholeDiv(extras.loyalty.boostBps, 100);

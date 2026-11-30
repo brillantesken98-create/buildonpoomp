@@ -19,7 +19,23 @@ export const sameSplit = (a: Split4, b: Split4) => a.buybackBurnBps === b.buybac
 /** True when the vault keeps two different splits, so "the split" is two columns and not one. */
 export const twoSplits = (rules: Rules) => Boolean(rules.phases && !sameSplit(rules.phases.bonding, rules.phases.graduated));
 /** `tokens` is everything in the lock. `holderTokens` is the part a version 2 vault set aside for holders at milestones: the cliff and vesting apply to the rest. */
-export type DevLock = { tokens: number; holderTokens?: number; cliffSeconds: number; vestSeconds: number; startedAt: string };
+export type DevLock = {
+  tokens: number; holderTokens?: number; cliffSeconds: number; vestSeconds: number; startedAt: string;
+  /** Where the lock's clock starts (version 3). Absent means the dev buy, as on every version 2 vault. */
+  vestFrom?: "buy" | "graduation";
+  /** When the coin graduated (ISO), or null. Only read when the clock starts at graduation. */
+  graduatedAt?: string | null;
+  /** Whole tokens already sent to the creator's wallet, as the keeper last read it. */
+  releasedTokens?: number;
+};
+/**
+ * A creator fee share that is held first (version 3, "hold my fee share first"), as the keeper stored the vault's own
+ * fields. `state` is `Vault.trial_state`: 0 not started, 1 running, 2 the creator collected, 3 the creator walked
+ * away, 4 it ran out. `endsAt` is null until the vault is bound. `heldUnits` is in the coin's quote token.
+ */
+export type CoinHold = { secs: number; state: number; endsAt: string | null; heldUnits: number };
+/** The stall rule of a version 3 vault: the period in seconds, and since when holder rewards have been waiting (ISO), or null. */
+export type CoinStall = { secs: number; dueSince: string | null };
 /**
  * What a coin is priced in on pump.fun, and so what its vault collects, spends and pays out. Every amount named
  * "...Lamports" in this file is in this token's smallest units: lamports for a SOL coin (9 decimals), and for any
@@ -65,6 +81,13 @@ export type Coin = {
    * smallest units (P0). Absent on a row the keeper has not written since the column was added.
    */
   pendingCreatorFee?: number;
+  // ---- version 3 (packages/db migration 0005). Absent on the example coin and on a row read before the columns existed. ----
+  /** The stall rule, or null when the vault has none: waiting holder rewards then stay until a round is posted. */
+  stall?: CoinStall | null;
+  /** The held fee share, or null when the launch set no hold. */
+  hold?: CoinHold | null;
+  /** The early window in slots: coins bought in it never count for holder rewards. 0 when the launch set none. */
+  earlySlots?: number;
 };
 
 // ---- pump.fun compatibility (P0) ------------------------------------------------------------------------------------
@@ -112,7 +135,22 @@ export const usdcOffered = (gate: PumpGate | null): boolean => !capOff(gate?.cap
 export const firstSlotShown = (gate: PumpGate | null, applies: boolean): boolean => applies && !capOff(gate?.caps.block0Tax ?? null);
 export type VaultEventKind = "collect" | "buyback" | "burn" | "holder_epoch" | "creator_payout" | "platform_fee";
 /** `key` tells apart two rows that share one transaction (a buyback and its burn). */
-export type VaultEvent = { kind: VaultEventKind; lamports: number | null; tokens: number | null; signature: string; at: string; key?: string };
+/**
+ * The rows version 3 adds to the activity table. One name per thing that happened, so each has its own words: the
+ * keeper stores a hold's three events under one kind and a held share's four under another.
+ */
+export type VaultEventKindV3 =
+  | "stalled_release" | "dev_stall_burn" | "dev_release"
+  | "hold_started" | "hold_collected" | "hold_burned"
+  | "held_registered" | "held_claimed" | "held_expired" | "held_closed";
+/**
+ * `sender`: the wallet that paid for the transaction, when the keeper stored it, and whether that is our keeper's own
+ * fee wallet. `slot`: the team place a held share row is about, counted from 0.
+ */
+export type VaultEvent = {
+  kind: VaultEventKind | VaultEventKindV3; lamports: number | null; tokens: number | null; signature: string; at: string; key?: string;
+  sender?: { address: string; keeper: boolean }; slot?: number;
+};
 
 export const LAMPORTS_PER_SOL = 1_000_000_000;
 export const TOKEN_DECIMALS = 6; // fixed by pump.fun

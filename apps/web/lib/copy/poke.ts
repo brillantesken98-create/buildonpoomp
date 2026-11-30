@@ -158,8 +158,6 @@ export const KEEPER = {
   },
   helpLabel: "holder reward rounds",
   help: "One key of ours posts each round's list. If the creator switched the fallback on and no round moves for the number of days stored in the vault, anyone can send the waiting rewards to buy and burn instead.",
-  /** The how panel's note on who presses the buttons. True with the buttons on or off: it speaks of the chain. */
-  how: "Our keeper triggers each step on a timer. Any wallet can trigger the same steps. The rules are automatic. The button pressing is not.",
 } as const;
 
 const R = ROW;
@@ -190,5 +188,5 @@ export const ALL: string[] = [
   R.burn_stalled_dev_tokens.label, R.burn_stalled_dev_tokens.sub(1, "2,500,000", "BRICK"),
   R.expire_epoch.label, R.expire_epoch.rewards("7"), R.expire_epoch.dev("3"),
   R.claim.label, R.claim.sub(4, "7"), R.claim.sub(1, "7"),
-  KEEPER.q, KEEPER.on.verdict, KEEPER.on.a, KEEPER.off.verdict, KEEPER.off.a, KEEPER.helpLabel, KEEPER.help, KEEPER.how,
+  KEEPER.q, KEEPER.on.verdict, KEEPER.on.a, KEEPER.off.verdict, KEEPER.off.a, KEEPER.helpLabel, KEEPER.help,
 ];

@@ -12,7 +12,7 @@ import { QUESTIONS } from "./questions";
 import s from "./questions.module.css";
 
 const LAST = QUESTIONS.length - 1;
-const TILTS = [-5, 4, -3, 6, -6, 3, -4, 5, -3, 4];
+const TILTS = [-5, 4, -3, 6, -6, 3, -4, 5, -3, 4, -5, 3];
 
 /**
  * One question at a time on a big soft card, with previous and next, a row of dots, the arrow keys and a swipe.

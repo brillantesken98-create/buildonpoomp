@@ -2,12 +2,22 @@
 // and the browser print the same characters. Token amounts are whole tokens (the fixed supply is 1,000,000,000).
 // The link builders and labels are the old coin page's, kept word for word.
 import { CONFIG } from "@/lib/config";
-import { TOTAL_SUPPLY, pct, type Rules, type Split4, type VaultEvent, type VaultEventKind } from "@/lib/platform-shared";
+import { ROW, SENT } from "@/lib/copy/dialog";
+import { TOTAL_SUPPLY, pct, short, type Rules, type Split4, type VaultEvent } from "@/lib/platform-shared";
 
 export const isoDate = (iso: string | number | Date) => new Date(iso).toISOString().slice(0, 10);
 export const isoTime = (iso: string | number | Date) => new Date(iso).toISOString().slice(11, 16);
 export const isoStamp = (iso: string | number | Date) => `${isoDate(iso)} ${isoTime(iso)}`;
 export const addSeconds = (iso: string, seconds: number) => new Date(Date.parse(iso) + seconds * 1000).toISOString();
+
+/**
+ * A span of time the vault stores in seconds, in words: days where it is a day or more ("30 days"), else hours,
+ * minutes or seconds (a test stack's periods are seconds long). At most two decimals, so nothing is rounded to 0.
+ */
+export function periodWords(secs: number): string {
+  const n = (v: number, unit: string) => `${v.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${unit}${v === 1 ? "" : "s"}`;
+  return secs >= 86_400 ? n(secs / 86_400, "day") : secs >= 3600 ? n(secs / 3600, "hour") : secs >= 60 ? n(secs / 60, "minute") : n(secs, "second");
+}
 
 export const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
 /** Share of the fixed supply, two decimals. */
@@ -67,7 +77,7 @@ export const ruleParts = (rules: Rules, unit = "SOL", how: PayoutShape = {}): Ru
 ];
 
 /** What the activity table calls each kind of row. A posted round is the site's own kind (see rounds.ts). */
-export type ActivityKind = VaultEventKind | "round_posted";
+export type ActivityKind = VaultEvent["kind"] | "round_posted";
 export const ACTION: Record<ActivityKind, string> = {
   collect: "Fees collected",
   buyback: "Buyback",
@@ -76,7 +86,11 @@ export const ACTION: Record<ActivityKind, string> = {
   holder_epoch: "Holder rewards paid",
   creator_payout: "Paid to creator",
   platform_fee: "Platform fee",
+  // version 3: a stall release, a hold's three events, a held team share's four, and dev coins leaving the lock
+  ...ROW,
 };
+/** Who paid for the transaction behind a row: our keeper's own fee wallet, or another wallet by its short address. Null when it was not stored. */
+export const sentBy = (sender: VaultEvent["sender"]): string | null => (!sender ? null : sender.keeper ? SENT.keeper : SENT.by(short(sender.address)));
 
 /** Newest first. Events in the same minute keep their on-chain order, reversed. */
 export const newestFirst = <T extends Pick<VaultEvent, "at">>(events: T[]) => [...events].reverse().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

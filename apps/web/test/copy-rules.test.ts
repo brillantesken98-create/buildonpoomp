@@ -213,7 +213,7 @@ test("seeded failures: each banned class is caught, and plain copy passes", () =
 const NEW_COMPONENTS = [
   "components/panels/launch/FinePrintGroup.tsx", "components/panels/launch/ClaimLinks.tsx",
   "components/coin-dialog/FinePrint.tsx", "components/coin-dialog/CheckChain.tsx", "components/coin-dialog/Poke.tsx", "components/coin-dialog/Holders.tsx",
-  "components/coin-dialog/TrialActions.tsx", "components/coin-dialog/HeldShareClaim.tsx", "components/coin-dialog/DevRelease.tsx",
+  "components/coin-dialog/TrialActions.tsx", "components/coin-dialog/HeldShareClaim.tsx", "components/coin-dialog/DevRelease.tsx", "components/coin-dialog/TabJump.tsx",
 ];
 /** Attributes whose text a visitor reads or hears. */
 const SPOKEN = new Set(["aria-label", "aria-description", "title", "alt", "placeholder", "label", "lede", "hint", "summary"]);

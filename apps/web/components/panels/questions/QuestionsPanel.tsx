@@ -5,7 +5,7 @@ import { reveal } from "@/components/ui/Reveal";
 import { QuestionDeck } from "./QuestionDeck";
 import s from "./questions.module.css";
 
-/** Questions: ten real ones, one at a time on a big friendly card. The three objections come first. */
+/** Questions: twelve real ones, one at a time on a big friendly card. The three objections come first. */
 export function QuestionsPanel() {
   return (
     <Panel
@@ -18,7 +18,7 @@ export function QuestionsPanel() {
     >
       <div className={s.intro}>
         <PanelTitle panel="questions" as="h2">questions</PanelTitle>
-        <p className={s.lede} {...reveal("rise", 1)}>ten things people ask a brick. the scary three come first.</p>
+        <p className={s.lede} {...reveal("rise", 1)}>twelve things people ask a brick. the scary three come first.</p>
       </div>
       <QuestionDeck />
     </Panel>

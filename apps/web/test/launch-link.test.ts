@@ -5,6 +5,7 @@ import { LINK_KEYS, LINK_MAX_CHARS, LINK_TEXT_CAP, LINK_VERSION, fromLaunchQuery
 import { ALL, LINKS } from "../lib/copy/links";
 import { EXAMPLE_COIN, type Coin } from "../lib/platform-shared";
 import type { CoinExtras } from "../lib/coin-extras";
+import { FORM_LIMITS } from "../lib/launch-extras";
 
 const WALLET = "2DagvGhkcLxciVms44wXqpRLd923LuW3XGiR1PGHpnhW";
 const W2 = "8ZzpBJ4DbVHLgcRt3fCJCmDhCQ5bJtvxKXBhfTiG2mzi";
@@ -223,6 +224,23 @@ test("a link made from a coin carries its rules and nothing that names it: no na
   // what the form cannot hold is left out, never bent to fit
   const odd = rulesLinkFromCoin({ ...coin, rules: { buybackBurnBps: 6100, holderRewardsBps: 2400, creatorPayoutBps: 1500, locked: true }, quote: { kind: 2, mint: MINT, decimals: 9, unit: "X" }, devLock: null }, extras({ team: [member(WALLET, 10000)], milestones: [milestone(1_500_000, 0, 2500)] }));
   assert.equal(odd, "/launch?v=1&lock=1");
+});
+
+test("a link made from a version 3 coin carries the lock clock, the stall rule, the hold and the early window, and only figures the form can hold", () => {
+  const coin: Coin = {
+    ...EXAMPLE_COIN,
+    devLock: { tokens: 5_000_000, cliffSeconds: 7 * 86400, vestSeconds: 30 * 86400, startedAt: "2026-11-01T00:00:00Z", vestFrom: "graduation", graduatedAt: null },
+    stall: { secs: FORM_LIMITS.stallDays * 86400, dueSince: null }, hold: { secs: 21 * 86400, state: 1, endsAt: null, heldUnits: 0 }, earlySlots: 50,
+  };
+  const link = rulesLinkFromCoin(coin, null);
+  assert.equal(link, "/launch?v=1&burn=6000&holders=2500&creator=1500&lock=1&cliff=7&vest=30&vf=g&stall=1&trial=21&early=50");
+  const back = open(link.slice("/launch?".length));
+  assert.deepEqual([back.vestFrom, back.stallOn, back.trialOn, back.trialDays, back.earlyOn, back.earlySlots], ["graduation", true, true, "21", true, "50"]);
+  // a stall period the site never sends, a hold that is not whole days and a window the form does not offer are left out
+  const odd = rulesLinkFromCoin({ ...coin, devLock: null, stall: { secs: 45 * 86400, dueSince: null }, hold: { secs: 21 * 86400 + 5, state: 0, endsAt: null, heldUnits: 0 }, earlySlots: 7 }, null);
+  assert.equal(odd, "/launch?v=1&burn=6000&holders=2500&creator=1500&lock=1");
+  // a version 2 coin has none of the fields and its link is the one it always was
+  assert.equal(rulesLinkFromCoin({ ...EXAMPLE_COIN, stall: null, hold: null, earlySlots: 0 }, null), rulesLinkFromCoin(EXAMPLE_COIN, null));
 });
 
 test("the copy for links: every line is in ALL, and the fixed sentences are the ones the plan gives", () => {

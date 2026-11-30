@@ -204,7 +204,7 @@
   .figures { grid-column: 1 / -1; }
   .figure3 { padding: var(--space-2) var(--space-3); }
   .tab { flex: none; padding-inline: var(--space-3); scroll-snap-align: start; }
-  /* Six tabs do not fit a phone: they stay on ONE row that slides sideways and snaps, instead of wrapping to two. */
+  /* The tabs do not fit a phone: they stay on ONE row that slides sideways and snaps, instead of wrapping to two. */
   .tablist { flex-wrap: nowrap; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; border-radius: var(--radius-round); }
   .tablist::-webkit-scrollbar { display: none; }
   /* Where more tabs wait past an edge, the row fades out there. This is an alpha mask on the row itself (it says
@@ -288,7 +288,19 @@
   .tradeSays { scroll-margin-block: var(--space-3) 5rem; }
 }
 
+/* ---- Version 3: a line that holds a link or a button with its note; the text button that opens another tab; the
+   spot of a claim link's box (nothing is drawn there until a visitor opens a claim link); "my proof" on a claim. ---- */
+.jumpLine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); max-width: none; }
+.tabJump { text-align: left; }
+.claimSpot:empty { display: none; }
+.proof { display: inline-flex; align-items: center; gap: var(--space-2); }
+.claimRow .copy { background: var(--paper); }
+@media (hover: hover) and (pointer: fine) {
+  .claimRow .copy:hover { background: var(--button); color: var(--button-ink); }
+}
+
 /* ---- Scripts off: no tabs; every view is shown, one under the other, each under its own name. ---- */
+:global(html:not(.js)) .tabJump { display: none; }
 :global(html:not(.js)) .tablist { display: none; }
 :global(html:not(.js)) .tabPanel[hidden] { display: block; }
 :global(html:not(.js)) .tabPanel { min-height: 0; margin-bottom: var(--space-5); }
