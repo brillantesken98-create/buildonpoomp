@@ -229,10 +229,12 @@ export function CoinDetails({ coin, events, rounds, extras = null, holders = nul
           </div>
         )}
       </dl>
-      {/* F9: the launch form, filled in with this coin's rules. Never its name, ticker, picture or any wallet. */}
+      {/* F9: the launch form, filled in with this coin's rules. Never its name, ticker, picture or any wallet.
+          The page loads anew: the form reads a link once, when it mounts, and /launch redirects to /#launch, a hash
+          that a navigation inside the app loses. */}
       {noCoin ? null : (
         <p className={s.jumpLine}>
-          <Button tone="soft" size="s" href={rulesLinkFromCoin(coin, extras)}>{LINKS.fromCoin}</Button>
+          <Button tone="soft" size="s" href={rulesLinkFromCoin(coin, extras)} reloadDocument>{LINKS.fromCoin}</Button>
           <span className={s.faint}>{LINKS.fromCoinNote}</span>
         </p>
       )}

@@ -14,13 +14,18 @@ type Shared = {
   className?: string;
   children: ReactNode;
 };
-type AsLink = Shared & { href: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "className" | "children">;
+type AsLink = Shared & {
+  href: string;
+  /** A site path the browser loads anew, as a plain anchor: for an address the page reads only when it loads (a launch link). */
+  reloadDocument?: boolean;
+} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "className" | "children">;
 type AsButton = Shared & { href?: undefined } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children">;
 export type ButtonProps = AsLink | AsButton;
 
 /**
  * The button: fully round, flat, squishes on press. With `href` it is a link: "#launch" style hashes switch panels
- * (a plain anchor, the shell listens for the hash), site paths go through next/link, anything else is a plain anchor.
+ * (a plain anchor, the shell listens for the hash), site paths go through next/link unless `reloadDocument` is set,
+ * anything else is a plain anchor.
  */
 export function Button(props: ButtonProps) {
   const { tone = "primary", size = "m", icon, iconEnd, full, className, children, ...rest } = props;
@@ -33,8 +38,8 @@ export function Button(props: ButtonProps) {
   };
   const inner = <>{icon}<span>{children}</span>{iconEnd}</>;
   if (rest.href !== undefined) {
-    const { href, ...anchor } = rest as Omit<AsLink, keyof Shared>;
-    if (href.startsWith("/") && !href.startsWith("//")) return <Link href={href} {...anchor} {...shared}>{inner}</Link>;
+    const { href, reloadDocument, ...anchor } = rest as Omit<AsLink, keyof Shared>;
+    if (href.startsWith("/") && !href.startsWith("//") && !reloadDocument) return <Link href={href} {...anchor} {...shared}>{inner}</Link>;
     return <a href={href} {...anchor} {...shared}>{inner}</a>;
   }
   const { type = "button", ...button } = rest as Omit<AsButton, keyof Shared>;

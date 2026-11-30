@@ -5,6 +5,7 @@ import { FeeSplitter } from "@/components/FeeSplitter";
 import { Poomp, type Pose } from "@/components/Logo";
 import { Doodle } from "@/components/decor/Doodle";
 import { pointPoompAtElement } from "@/components/poomp-look";
+import { titleId } from "@/components/shell/panels";
 import { Button } from "@/components/ui/Button";
 import { Dialog, type DialogHandle } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
@@ -170,6 +171,27 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
     }
     document.getElementById(key === "image" || key === "description" ? PICTURE_ID : FIELD_ID[key])?.focus();
   }, [focusAsk]);
+  // A launch link opens the page on this panel (the coin pop-up's "launch with these rules" loads the page anew). A
+  // first paint is no panel switch, so the shell leaves focus on the page: hand it to the panel's title, which is read
+  // just before the line that says a link filled the form. Never away from something the visitor already focused.
+  // The browser applies the address's #launch itself when it draws its first frame, or when a page still arriving
+  // finishes parsing, and as section#launch cannot take focus it puts focus back on the page. Slow fonts hold that
+  // frame back until after this effect: so ask again two frames on (Chrome applies the hash before the first frame's
+  // callbacks; the second frame is for a browser that applies it after them) and once at load.
+  useEffect(() => {
+    if (!fromLink && !link.problem) return;
+    const focusTitle = () => {
+      if (document.documentElement.dataset.panel !== "launch" || document.activeElement !== document.body) return;
+      document.getElementById(titleId("launch"))?.focus({ preventScroll: true });
+    };
+    focusTitle();
+    let frame = window.requestAnimationFrame(() => { frame = window.requestAnimationFrame(focusTitle); });
+    if (document.readyState !== "complete") window.addEventListener("load", focusTitle);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("load", focusTitle);
+    };
+  }, [fromLink, link.problem]);
 
   // pump.fun's starting figures (where a new coin's price starts, the reading at graduation) and whether USDC is
   // switched on: read when the extras step or the review opens, never before, and only when a chain is configured.
