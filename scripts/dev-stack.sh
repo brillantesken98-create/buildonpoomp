@@ -16,7 +16,8 @@
 # (SPIKE_VALIDATOR_EXTRA, as in scripts/test-vault.sh). SKIP_PREFLIGHT_BUILD=1 and
 # SPIKE_REUSE_PATCHED=1 mean what they mean in scripts/test-keeper.sh: nothing is rebuilt or
 # installed, and the patched fixture copy is used as it is. DEV_NEXT_DIST_DIR names the build
-# folder written into the env block (default .next-agent).
+# folder written into the env block (default .next-agent). DEV_CRANK_ENABLED=true switches the
+# site's "Poke the vault" section on in that block (off by default, like every new feature).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -116,6 +117,7 @@ NEXT_PUBLIC_RPC_URL=http://127.0.0.1:$RPC_PORT
 NEXT_PUBLIC_BOP_VAULT_PROGRAM_ID=$PROGRAM_ID
 NEXT_PUBLIC_LOOKUP_TABLE=$LOOKUP_TABLE
 NEXT_PUBLIC_LAUNCH_ENABLED=true
+NEXT_PUBLIC_CRANK_ENABLED=${DEV_CRANK_ENABLED:-false}
 NEXT_PUBLIC_SITE_URL=http://localhost:$WEB_PORT
 DATABASE_URL=$DB_URL
 NEXT_DIST_DIR=${DEV_NEXT_DIST_DIR:-.next-agent}

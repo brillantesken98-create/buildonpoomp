@@ -1,0 +1,42 @@
+/* The fine print: a coin's tab and the launch review's group. Existing tokens only (app/globals.css). Each group is
+   the shared <details> (components/ui/Disclosure); its lines sit one tone lighter, on paper, so a long sentence
+   reads as its own row. Nothing in this file moves. */
+.fine { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
+.head { display: grid; gap: var(--space-2); min-width: 0; }
+.head p { margin: 0; max-width: 65ch; }
+.note { margin: 0; }
+.small { color: var(--muted); font-size: var(--step-small); line-height: 1.45; }
+.groups { display: grid; gap: var(--space-3); min-width: 0; }
+.lines { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.line { min-width: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-inner); background: var(--paper); color: var(--deep); line-height: 1.45; overflow-wrap: anywhere; }
+.empty { margin: 0; color: var(--tile-muted); font-size: var(--step-small); }
+
+/* keys: a name, the address with its copy button and link, then what the key can and cannot do */
+.keys { display: grid; gap: var(--space-2); margin: 0; }
+.key { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--paper); color: var(--deep); }
+.key dt { font-weight: 600; }
+.key dd { display: grid; gap: var(--space-2); min-width: 0; margin: 0; }
+.key p { margin: 0; line-height: 1.45; }
+.addressRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; }
+.address { min-width: 0; font-size: var(--step-small); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; word-break: break-all; }
+.kind { color: var(--muted-light); font-size: var(--step-small); }
+.does { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.label { font-weight: 600; }
+.link { display: inline-flex; align-items: center; min-height: var(--target); color: inherit; font-weight: 600; font-size: var(--step-small); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.2em; }
+.link:hover { text-decoration-color: currentColor; }
+
+/* the chain check: one button, its result, and the lines that differ */
+.check { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-tile); background: var(--tile); color: var(--tile-ink); }
+.check p { margin: 0; }
+.checkRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.status:empty { display: none; }
+.result { font-weight: 600; }
+.failed { color: var(--danger); font-weight: 600; }
+.diffs { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.diff { display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--paper); color: var(--deep); overflow-wrap: anywhere; }
+.diff p { margin: 0; line-height: 1.45; }
+
+/* the review's group: the same lines under small group headings, inside the review's own <details> */
+.reviewGroups { display: grid; gap: var(--space-4); min-width: 0; }
+.reviewGroup { display: grid; gap: var(--space-2); min-width: 0; }
+.reviewTitle { margin: 0; font-family: var(--font-text); font-size: var(--step-body); font-weight: 600; line-height: 1.3; }

@@ -13,15 +13,15 @@ Fourteen tasks run one after another, in the order of this table, each on its ow
 | `discover` | `activate` for SOL and USDC vaults not yet bound (custom pairs and vaults with dev-token milestones can only be bound by their launcher). On a completed curve: the latching `collect` at once (fees earned on the curve are booked under the bonding split), `note_completion` and later `latch_graduation` if that collect fails, then pump.fun's `migrate_v2`. `check_binding` when pump.fun no longer pays the coin's creator fees to the vault (logged as an ALERT). `release_reserve` once a burn reserve is past its deadline or the vault is detached. Refreshes the `coins`, `team_members` and `milestones` tables. **Version 3:** the fallback latch is never sent while the latching `collect` passes simulation, nor while a creator fee is still parked on the curve (the program refuses it then). Also sends `settle_trial` for a hold whose collect window has passed and `expire_held_share` for a claim link past its deadline, each simulated first; reads the `HeldShare` accounts of held team slots into `held_shares`; writes `platform_state` and `platform_key_changes`; records each coin's `created_slot` and where it was read. |
 | `index` | nothing; stores every `bop_vault` event of each vault in `vault_events` (except `MarketObserved`) and applies what they mean for epochs, claims, team totals, milestones and held shares. Each row carries `fee_payer`, the wallet that sent the transaction. A `StalledRewardsReleased` empties that coin's `reward_accruals` in the same database transaction (see "After a stall release"). Also writes `coins.pending_creator_fee`: what pump.fun is still holding for the coin (see below). |
 | `trades` | nothing; indexes every trade of every coin on its bonding curve and on its PumpSwap pool into `trades`, decoded from pump.fun's own events. A coin with no cursor is read from its first transaction; a trade is stored once whatever happens. |
-| `early` | nothing; F3, not built in this package (WP21): once a coin's early window has settled it will read the window's buys once and write `early_buyers` and the window file. The task is registered and does nothing yet. |
+| `early` | nothing; F3: once a coin's early window is finalized it reads the window's buys once, at `finalized`, and writes `early_buyers`, the window file in `early_files` and `coins.early_collected_at` in one database transaction. It runs for every coin and covers max(10, the vault's `sniper_window_slots`) slots. A window the node cannot serve is retried with a growing pause (5 minutes doubling to 6 hours) and never guessed. Capped by `EARLY_MAX_COINS_PER_TICK`; a venue with more than `EARLY_MAX_SIGNATURES` transactions is never read. Does nothing under `DRY_RUN` or with no database. |
 | `collect` | `collect` and, after graduation, `collect_amm` (and `unwrap_quote` on a SOL coin), when a simulation says at least the coin's threshold would be booked. When `collect_amm` fails in simulation **inside PumpSwap**, the pool still names the inbox and at least a threshold is waiting, it takes pump.fun's own single-creator route instead: PumpSwap's `sweep_creator_fee` and `collect_coin_creator_fee` into the inbox's quote account, then the vault's `unwrap_quote` (SOL) or `sync` (token). On a SOL coin that costs the keeper one token account's rent, which ends up in the vault. Any other failure is left alone |
 | `buyback` | one `buyback_and_burn` (or `_amm`) chunk per coin: a random spend in the 90% to 100% band the program accepts, `min_tokens_out` from reserves read just before, then the vault's interval plus a random pause. Buys with the coin's own quote token. |
 | `payout` | `pay_team_member` for every member owed at least the threshold, and `pay_platform`, to the addresses stored on-chain. A team slot held for a claim link is skipped (it has no wallet until the link names one). Also `release_dev_tokens`: the dev lock's vested coins go to the creator wallet in steps of half a percent of the creator's portion, plus the remainder once the schedule has run out, and only when the creator's token account exists |
 | `sampling` | F2: `commit_samples`, balance samples at slots only the period's secret seed determines, `roll_samples` (reveal and commit the next) when the period ends, `abandon_samples` for a period it cannot reveal |
 | `milestones` | F4, F5: `observe_market` when the next milestone's threshold is reached (to arm a window) and at random moments while a window is open (at once when the price is below the threshold), `fire_milestone` when the window is confirmed |
-| `rewards` | one fee epoch per coin (`post_rewards_epoch`) and one dev-token epoch per fired dev milestone (`post_dev_epoch`), each with its published inputs; expires epochs past their window; reconciles the database with the chain. A coin whose launch set an early window gets **no round** until the early-window reader (WP21) says the round can be cut; a coin with the stall rule has its events indexed first |
+| `rewards` | one fee epoch per coin (`post_rewards_epoch`) and one dev-token epoch per fired dev milestone (`post_dev_epoch`), each with its published inputs; expires epochs past their window; reconciles the database with the chain. A coin whose launch set an early window gets **no round** until its window file is published and its trade history has caught up with the round's newest sample (see "The early rule"); a coin with the stall rule has its events indexed first |
 | `claims` | `claim_reward`, `claim_reward_token` and `claim_dev_tokens` for open leaves, so holders are paid without asking |
-| `holders` | nothing; F3, not built in this package (WP21): holders figures per coin into `holder_stats`. Registered, does nothing yet. |
+| `holders` | nothing; F3: holders figures per coin into one overwritten `holder_stats` row (one token-account read and one supply read per measurement). A coin is measured when it has no figures yet, has traded since its figures, or its figures are older than `HOLDERS_MAX_AGE_SECS`; oldest first, at most `HOLDERS_MAX_COINS_PER_TICK` per tick. **Only coins whose early window has been read are measured**, because the launch-slot figures come from that window. Does nothing under `DRY_RUN` or with no database. |
 | `stall` | F1: `release_stalled_rewards` and `burn_stalled_dev_tokens` when the program's clock says they are due, on coins whose creator switched the stall rule on. Logs an `ALERT` every time it sends (see "The stall fallbacks"). |
 | `upstream` | nothing; hourly and once at start it reads pump.fun's three programs and config accounts and says whether they still match the build this keeper was tested against (see "The pump.fun watch") |
 
@@ -88,11 +88,35 @@ Every other epoch file is still version 1 and is written byte for byte as before
 
 ### The early rule (F3)
 
-The program stores a coin's early window and nothing else: the rule is applied by whoever posts the rounds. This package only puts the gate in place. `rewards` asks `earlyRound` (`src/tasks/early.ts`) before every fee or dev-token round of a coin with a window; today that answers "not ready", so **such a coin gets no round from this keeper yet**, and no snapshot is kept for a round that waits. WP21 fills in the reader, the counted buys and the trades-cursor check, and needs no edit in `keeper.ts`.
+The program stores a coin's early window and nothing else: the rule is applied by whoever posts the rounds, here this keeper. `rewards` asks `earlyRound` (`src/tasks/early.ts`) before every fee or dev-token round of a coin with a window. A round is cut only when all three hold:
+
+- the coin's creation slot is known (`discover` reads it),
+- the `early` task has read the window and published its file,
+- the trade index has caught up with the round's newest sample. `trade_cursors.last_slot` is the slot of the last transaction a venue had, so on a quiet coin the gate also asks the node for that venue's transactions newer than the cursor (the curve and the canonical pool): a successful one at or before the sample slot means wait, none means the index is complete. A full page of 1000 or a node error means wait.
+
+Until then **the coin gets no round**, the keeper says so once, and no snapshot is kept for a round that waits. When it is cut, the weights are the SDK's `computeEarlyWeights` over the counted buys (`src/tasks/counted.ts`): coins bought inside the window never count, coins that arrived by transfer never count, and a sale comes off counted coins first. The epoch file is version 2 and carries the `early` block, so anyone can recompute it.
+
+Known limit: while a rule coin's window cannot be read (the node no longer serves the coin's first transactions, or a venue has more than `EARLY_MAX_SIGNATURES` transactions) it gets no reward round. On a coin that also has the stall rule this can end with the holders' bucket going to buy and burn.
 
 ### bop-crank
 
-`bop-crank` (`src/crank-main.ts`) is registered as a bin and is a stub: it prints that it is not built, prints "Not affiliated with pump.fun", sends nothing and exits non-zero. WP22 builds it on the SDK's planner.
+`bop-crank` (`src/crank-main.ts`, `npm run crank -- ...`) is the public crank loop: anyone can run it with any funded wallet. It is a loop over the SDK's `planCranks` and nothing else. It has no database and no role, and it cannot post reward rounds or take samples: those stay with the rewards key.
+
+```
+bop-crank --rpc <url> --program <id> --keypair <file> [--mint <mint>]... [--once] [--dry-run]
+          [--epoch-files <url>] [--save-epoch-files <dir>]
+          [--interval <secs>] [--priority-fee <microlamports>] [--min-collect <n>] [--min-payout <n>]
+          [--latch-fallback-secs <n>] [--rearm-cooldown-secs <n>] [--trial-commit-window-secs <n>]
+```
+
+- The keypair comes from the `--keypair` file only (a JSON array of 64 bytes). There is no default path, no environment variable and no Solana CLI config read. Without `--keypair` it refuses and sends nothing.
+- Without `--mint` it lists every vault of the program each round. Each round it plans, simulates and sends the first action, then plans again until the plan is empty; a failed action is left out for the rest of that round; one coin gets at most 16 transactions per round. `--interval` is the pause between rounds (60 s).
+- `--dry-run` plans once, simulates every action, prints the balance change and sends nothing.
+- `--epoch-files <url>` lets it pay out rounds that are already posted, from their published files. `--save-epoch-files <dir>` mirrors a round file under `<dir>/epoch-files/<mint>/<asset>/<id>.json` only after it checks against the on-chain round.
+- The three `-secs` options are for a short-timelocks test build; production uses the program's constants.
+- This build refuses a node whose genesis hash is mainnet-beta, and a node that does not answer.
+- Cost: the sender pays the network fee and, on a few first-time steps, the rent of an account the step has to open. Measured once on the local test build: 890,880 lamports on a coin's first `collect`, 3,918,480 on its first buyback.
+- `--help` and every run print "This build is a devnet preview." and "Not affiliated with pump.fun".
 
 ## Holder rewards
 

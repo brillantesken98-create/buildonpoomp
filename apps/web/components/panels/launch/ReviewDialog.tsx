@@ -687,7 +687,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
                 <Row label="pump.fun fees" sub={`its creator fee is 0.30% on the bonding curve, paid in ${unit}`}>Unchanged</Row>
                 <Row label="Creator fees" sub={SAY.detach}>Can be redirected</Row>
               </Group>
-              <FinePrintGroup values={values} open={enabled} />
+              <FinePrintGroup values={values} open={enabled} feeBps={fee} launcher={launcher} />
             </div>
 
             {enabled ? (

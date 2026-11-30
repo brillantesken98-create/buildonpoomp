@@ -11,6 +11,8 @@
     "test": "tsx --test test/*.test.ts",
     "check:no-test-wallet": "node scripts/check-no-test-wallet.mjs",
     "test:e2e": "esbuild test/e2e/launch.e2e.ts --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.json --log-level=warning --outfile=.e2e-out/launch.e2e.mjs && node --test --test-concurrency=1 .e2e-out/launch.e2e.mjs",
+    "test:e2e:crank": "esbuild test/e2e/crank.e2e.ts --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.json --log-level=warning --outfile=.e2e-out/crank.e2e.mjs && node --test --test-concurrency=1 .e2e-out/crank.e2e.mjs",
+    "test:e2e:disclosure": "esbuild test/e2e/disclosure.e2e.ts --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.json --log-level=warning --outfile=.e2e-out/disclosure.e2e.mjs && node --test --test-concurrency=1 .e2e-out/disclosure.e2e.mjs",
     "test:e2e:trade": "esbuild test/e2e/trade.e2e.ts --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.json --log-level=warning --outfile=.e2e-out/trade.e2e.mjs && node --test --test-concurrency=1 .e2e-out/trade.e2e.mjs"
   },
   "dependencies": {

@@ -89,3 +89,11 @@ Poomp's pitch on home (owner: "on the home screen also, make a summarized narrat
 ## Owner change, 2026-11-30: the note's tone
 
 The owner replaced the second half of poomp's note (the vault, the rules, the lock, "am smart brick") with the site's new tone: same platform, same volume, same pump.fun, but on our own terms, and "they made the game. u only got to play it. now u own the game. brick by brick." The owner wants site wording to read like propaganda against the way the game is run: the copy may rally and mock, but states as fact only what is checkable, and makes no accusation of wrongdoing against pump.fun. What the platform does is now carried by the h1 and the five badges, not by the note. Everything else on home stays as it is.
+
+## Growth v3 wave 4, 2026-11-30: "Poke the vault" and the fine print (short path)
+
+- Stays: everything. The existing site is the direction; existing tokens and CSS Modules only; no new colour, font, token or motion library.
+- Added, not mounted yet (the coin dialog mounts them in wave 5): `components/coin-dialog/Poke.tsx` with `poke.module.css` (off unless `NEXT_PUBLIC_CRANK_ENABLED=true`), `components/coin-dialog/FinePrint.tsx` and `CheckChain.tsx` with `fineprint.module.css`, and `GET /api/disclosure`.
+- Changed on a live surface: the review dialog's fine print group (`components/panels/launch/FinePrintGroup.tsx`) now prints the coin's fine print from the form, in a native `<details>`, with the priced platform fee or "Fee to confirm".
+- Motion (animate gate): Operate UI, nothing new moves. Chain code loads with `import()` on a press.
+- Copy: every sentence lives in `lib/copy/poke.ts` or the tested deck `lib/disclosure.ts`, under `test/copy-rules.test.ts`.

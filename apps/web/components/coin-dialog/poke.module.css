@@ -1,0 +1,22 @@
+/* "Poke the vault" on a coin's vault tab: the steps any wallet can send. Only existing tokens (app/globals.css).
+   The section sits on the dialog's own field; each step is a row one tone step from it, like the dialog's other
+   rows. A row can take focus (it gets it back after its step is sent), so it draws the site's own focus ring.
+   Nothing in this file moves except the link underline, which reduced motion switches off. */
+.poke { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.note, .title, .lede, .line, .status, .label, .small, .error, .sent { margin: 0; }
+.title { font-family: var(--font-display); font-weight: 700; font-size: var(--step-lead); line-height: 1.1; letter-spacing: -0.02em; }
+.lede, .line { max-width: 60ch; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); min-width: 0; }
+.status { color: var(--muted); font-size: var(--step-small); }
+.status:empty { display: none; }
+.rows { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); color: var(--tile-ink); }
+.row:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: var(--radius-inner); }
+.text { display: grid; gap: var(--space-1); flex: 1 1 16rem; min-width: 0; }
+.label { font-weight: 600; overflow-wrap: anywhere; }
+.small { font-size: var(--step-small); line-height: 1.45; overflow-wrap: anywhere; }
+.sent { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-weight: 600; }
+.error { flex-basis: 100%; color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }
+.link { display: inline-flex; align-items: center; min-height: var(--target); color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.2em; transition: text-decoration-color var(--t-hover) ease; }
+@media (hover: hover) { .link:hover { text-decoration-color: currentColor; } }
+@media (prefers-reduced-motion: reduce) { .link { transition: none; } }

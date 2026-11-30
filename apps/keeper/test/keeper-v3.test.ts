@@ -739,7 +739,7 @@ test("a coin with the early rule gets no round until the early-window reader say
   assert.deepEqual(chain.sent, []);
   assert.deepEqual([repo.of("createPendingEpoch").length, repo.of("insertSample").length], [0, 0]);
   assert.equal(lines.map((l) => JSON.parse(l)).filter((r) => /early rule/.test(r.msg)).length, 1, "said once, not every pass");
-  // the stub itself: never "ready" with made-up weights
+  // the reader itself with no database behind it: never "ready" with made-up weights
   const g = await earlyRound({} as never, { mint: "m", windowSlots: 5, window: [], lookback: [], boostBps: 0 });
   assert.equal(g.ready, false);
 });
@@ -846,7 +846,7 @@ test("the two new public files carry the cluster and the notice", async () => {
   assert.deepEqual([clusterLabel("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"), clusterLabel("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"), clusterLabel("something-else"), clusterLabel(null)], ["mainnet-beta", "devnet", "local", "unknown"]);
 });
 
-test("the bop-crank stub says it is not built, names nobody it is not, and sends nothing", () => {
+test("bop-crank without a keypair refuses, names nobody it is not, and sends nothing", () => {
   const out: string[] = [];
   assert.equal(crankMain(["--rpc", "http://127.0.0.1:1"], (l) => out.push(l)), 1, "not a success: nobody should think a crank is running");
   assert.equal(crankMain(["--help"], () => {}), 0);

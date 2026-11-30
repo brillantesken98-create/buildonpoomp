@@ -85,6 +85,11 @@ export interface Config {
    * Null: the first coin the keeper knows, by address.
    */
   upstreamSampleMint: PublicKey | null;
+  // ---- version 3 (F3) ----
+  /** `early`: windows read per tick, and the most transactions of a curve or pool a window read walks. */
+  earlyLimits: { maxCoinsPerTick: number; maxSignatures: number };
+  /** `holders`: coins measured per tick, and the age (seconds) past which figures are measured again without a trade. */
+  holdersLimits: { maxCoinsPerTick: number; maxAgeSecs: number };
 }
 
 /**
@@ -268,6 +273,8 @@ export function loadConfig(env: Env = process.env): Config {
     maxTradeTxPerTick: int(env, "MAX_TRADE_TX_PER_TICK", 500, 1, 100_000),
     maxPendingFeeCoinsPerTick: int(env, "MAX_PENDING_FEE_COINS_PER_TICK", 100, 0, 10_000),
     upstreamSampleMint: env.UPSTREAM_SAMPLE_MINT?.trim() ? pubkey(env, "UPSTREAM_SAMPLE_MINT") : null,
+    earlyLimits: { maxCoinsPerTick: int(env, "EARLY_MAX_COINS_PER_TICK", 5, 1), maxSignatures: int(env, "EARLY_MAX_SIGNATURES", 20_000, 1000) },
+    holdersLimits: { maxCoinsPerTick: int(env, "HOLDERS_MAX_COINS_PER_TICK", 20, 1), maxAgeSecs: int(env, "HOLDERS_MAX_AGE_SECS", 3600, 1) },
   };
 }
 

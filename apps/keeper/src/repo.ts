@@ -5,6 +5,7 @@ import pg from "pg";
 import type { EpochAsset, MilestonesState, TradeRecord, VaultState } from "@bop/sdk";
 import { tradePrice } from "@bop/sdk";
 import type { StoredUpstreamRow, UpstreamReading, UpstreamRepo } from "./upstream.js";
+import { DryHoldersRepo, PgHoldersRepo, type HoldersRepo } from "./repo-holders.js";
 
 export interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: any[]; rowCount: number | null }>;
@@ -165,6 +166,8 @@ export interface HeldShareRow {
 export type HeartbeatPhase = "start" | "ok" | "error";
 
 export interface Repo extends UpstreamRepo {
+  /** F3: the queries of `repo-holders.ts` over the same database. Absent or null: no database behind this repo. */
+  readonly holdersRepo?: HoldersRepo | null;
   readonly writable: boolean;
   ping(): Promise<void>;
   upsertCoin(v: VaultState, flags: CoinFlags, team?: { hasQuoteAccount: (boolean | null)[] }): Promise<void>;
@@ -238,7 +241,11 @@ const jsonSafe = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_k, x) =
 
 export class PgRepo implements Repo {
   readonly writable = true;
-  constructor(private readonly pool: PoolLike) {}
+  /** F3: the early window, counted buys and holders queries, on this repo's own pool (closes with it). */
+  readonly holdersRepo: HoldersRepo;
+  constructor(private readonly pool: PoolLike) {
+    this.holdersRepo = new PgHoldersRepo(pool);
+  }
 
   /** `ssl`: false for none, otherwise whether the server certificate must verify. */
   static connect(url: string, ssl: false | { rejectUnauthorized: boolean }): PgRepo {
@@ -828,7 +835,12 @@ export class PgRepo implements Repo {
 /** DRY_RUN: reads pass through to `inner` when there is one, writes do nothing. */
 export class DryRepo implements Repo {
   readonly writable = false;
-  constructor(private readonly inner: Repo | null) {}
+  /** F3 queries, read-only: every write is a no-op. Null with no database. */
+  readonly holdersRepo: HoldersRepo | null;
+  constructor(private readonly inner: Repo | null) {
+    const through = inner?.holdersRepo ?? null;
+    this.holdersRepo = through ? (through.writable ? new DryHoldersRepo(through) : through) : null;
+  }
   ping = async () => {
     await this.inner?.ping();
   };
