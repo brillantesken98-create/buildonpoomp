@@ -92,7 +92,7 @@ export function QuestionDeck() {
           </li>
         ))}
       </ol>
-      <Sticker tone="butter" size="s" tilt={6} className={s.cardSticker}>gud question</Sticker>
+      <Sticker tone="butter" size="s" tilt={6} className={s.cardSticker}>owners ask</Sticker>
       <Doodle kind="spark" className={s.cardSpark} />
       </div>
 

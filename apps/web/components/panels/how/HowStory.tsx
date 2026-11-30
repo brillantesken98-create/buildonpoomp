@@ -17,7 +17,7 @@ type Beat = { id: string; name: string; title: string; body: ReactNode; say: str
 const BEATS: Beat[] = [
   {
     id: "pump", name: "The fee drips out", title: "a trade pays a fee",
-    body: <>every trade of the coin pays pump.fun&rsquo;s creator fee{"\u00a0"}<HelpDot label="the creator fee">pump.fun sets it: 0.30% on the bonding curve, then 0.95% down to 0.05% on PumpSwap as market cap grows. It is paid in SOL.</HelpDot>. out it drips. i only do the pumping.</>,
+    body: <>every trade of the coin pays pump.fun&rsquo;s creator fee{"\u00a0"}<HelpDot label="the creator fee">pump.fun sets it: 0.30% on the bonding curve, then 0.95% down to 0.05% on PumpSwap as market cap grows. It is paid in SOL.</HelpDot>. out it drips. they made that. i pump.</>,
     say: "A trade pays a fee. Every trade of the coin pays pump.fun's creator fee. Out it drips.",
   },
   {

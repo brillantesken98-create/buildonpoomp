@@ -19,9 +19,9 @@ export function HowPanel() {
     >
       <div className={s.intro}>
         <PanelTitle panel="how" as="h2">how it works</PanelTitle>
-        <p className={s.lede} {...reveal("rise", 1)}>where a coin&rsquo;s creator fees go, in four pictures. a brick drew them.</p>
+        <p className={s.lede} {...reveal("rise", 1)}>own the game: where a coin&rsquo;s creator fees go, in four pictures by a brick.</p>
         <p className={`hand ${s.note}`} aria-hidden="true">
-          <span>i pump. fees fall out. is sience.</span>
+          <span>u own the game now. heer is map.</span>
           <Doodle kind="arrow" i={2} className={s.noteArrow} />
         </p>
       </div>

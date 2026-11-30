@@ -18,7 +18,7 @@ export function QuestionsPanel() {
     >
       <div className={s.intro}>
         <PanelTitle panel="questions" as="h2">questions</PanelTitle>
-        <p className={s.lede} {...reveal("rise", 1)}>twelve things people ask a brick. the scary three come first.</p>
+        <p className={s.lede} {...reveal("rise", 1)}>twelve things to ask before you own the game. scary three first.</p>
       </div>
       <QuestionDeck />
     </Panel>

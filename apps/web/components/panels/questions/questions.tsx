@@ -31,7 +31,7 @@ export const QUESTIONS: Question[] = [
   },
   {
     id: "listed", q: "will my coin still show on pump.fun?", verdict: "yes.", tone: "green", pose: "happy",
-    a: <>it is a pump.fun coin, created by pump.fun&rsquo;s own program, listed and traded there like every other one. the only difference is where its creator fees go. that is our one idea.</>,
+    a: <>it is a pump.fun coin, created by pump.fun&rsquo;s own program, listed and traded there like every other one. the only difference is where its creator fees go. same pump.fun, on our own terms.</>,
   },
   {
     id: "cost", q: "what does it cost?", verdict: "Fee to confirm", tone: "butter", pose: "oops",

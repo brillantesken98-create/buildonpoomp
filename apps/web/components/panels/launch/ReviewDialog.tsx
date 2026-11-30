@@ -230,7 +230,7 @@ function Checked({ values, picture, facts }: { values: FormValues; picture: stri
       </div>
       <p className={s.checkedTitle}><CheckIcon />Every rule passes. Nothing was signed.</p>
       <p className={s.checkedLine}>{NOT_ENABLED_MESSAGE} Nothing was sent anywhere.</p>
-      <p className={`hand ${s.checkedHand}`} aria-hidden="true">i checkd it. twise. is gud coin</p>
+      <p className={`hand ${s.checkedHand}`} aria-hidden="true">i checkd it. twise. ur rules pass</p>
       <Group title="what was checked" open={false}>
         {facts.map((fact) => <div key={fact} className={s.fact}><dt className="sr-only">Checked</dt><dd><CheckIcon />{fact}</dd></div>)}
       </Group>
@@ -471,7 +471,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
     <Dialog
       ref={ref} size="m" className={s.reviewDialog} onClose={onClose}
       title={checked ? "checked. all gud" : found ? "an unfinished launch" : "the launch, exactly"}
-      lede={checked ? "this is a preview, so that is as far as it goes today." : found ? "found again after a reload. its vault is still waiting." : "read it. we know. read it anyway."}
+      lede={checked ? "this is a preview, so that is as far as it goes today." : found ? "found again after a reload. its vault is still waiting." : "your launch. read it anyway."}
       footer={
         <>
           <p className={s.footHint} id="launch-go-hint">{hint}</p>

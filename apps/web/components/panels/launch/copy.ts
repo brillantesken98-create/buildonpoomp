@@ -4,7 +4,7 @@
 import { DEV_BUY } from "@/lib/copy/p0";
 
 export const TITLE = "launch a coin";
-export const LEDE_ON = (cluster: string) => `one smol question at a time. the coin is a normal pump.fun coin; the rules are the part you add. this is ${cluster}.`;
+export const LEDE_ON = (cluster: string) => `one smol question at a time. a normal pump.fun coin, but this time you own the rules. this is ${cluster}.`;
 export const LEDE_OFF = "one smol question at a time. nothing gets signed today: launching is not switched on yet.";
 
 export const STEP_IDS = ["name", "ticker", "split", "payout", "lock", "devbuy", "extras", "review"] as const;
@@ -12,14 +12,14 @@ export type StepId = (typeof STEP_IDS)[number];
 
 /** Each step: the chip's label, the question, and what poomp scribbles about it (decoration, his handwriting). */
 export const STEP: Record<StepId, { label: string; title: string; note: string }> = {
-  name: { label: "name", title: "what is it called?", note: "name it. i named me poomp" },
+  name: { label: "name", title: "what is it called?", note: "ur coin, ur name. am poomp" },
   ticker: { label: "ticker", title: "and the ticker?", note: "short 1. like BRIK" },
-  split: { label: "split", title: "where do the fees go?", note: "push the briks. alwayz 100" },
+  split: { label: "split", title: "where do the fees go?", note: "u push the briks. alwayz 100" },
   payout: { label: "payout", title: "who gets the creator share?", note: "dis is ur pocket" },
-  lock: { label: "lock", title: "lock the rules forever?", note: "lok = forever. even i cant undo" },
+  lock: { label: "lock", title: "lock your rules forever?", note: "lok = forever. even i cant undo" },
   devbuy: { label: "dev buy", title: "buy some yourself?", note: "u buy sum, it gets lokd" },
-  extras: { label: "extras", title: "any extras?", note: "u can skip dis. is fine" },
-  review: { label: "review", title: "read it before you sign", note: "pls read. i cant. am brick" },
+  extras: { label: "extras", title: "any extras?", note: "add ur own rules. or skip" },
+  review: { label: "review", title: "read it before you sign", note: "ur rules. so u read them" },
 };
 
 /** The payout step when a team shares the creator payout: the wallet no longer "gets the creator share". */

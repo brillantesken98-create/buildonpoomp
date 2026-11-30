@@ -15,7 +15,7 @@ export const VIEWS = { pitch: "wat is this", coins: "the coins" } as const;
 export const POKE = "poke these";
 
 /** What poomp says when he is poked, in turn. Jokes only: no facts live here. */
-export const OUCH = ["ow. am brick, not buton", "hehe. do it agen", "i felt that in my 1 brain cel", "stop. am werking", "poke the badges. not me"] as const;
+export const OUCH = ["ow. am brick, not pawn", "hehe. ur game now", "they rote the manual. i red it", "stop. am bilding", "poke the badges. not me"] as const;
 
 export type FeatureId = "split" | "burn" | "holders" | "lock" | "devbuy";
 
@@ -36,33 +36,33 @@ export const FEATURES: readonly Feature[] = [
     id: "split",
     name: "split the fees",
     plain: "You choose how the vault splits your coin's creator fees between buyback and burn, holder rewards and your own payout, and the three always add up to 100%.",
-    goofy: "three bricks. always 100%. i counted. twise.",
+    goofy: "ur fees. ur split. always 100%. i counted.",
     demoNote: "Example splits.",
   },
   {
     id: "burn",
     name: "buyback and burn",
     plain: "The vault uses its buyback share of the fees to buy your coin back and burn it, so the supply only goes down.",
-    goofy: "number go down. the suply one. thats on purpose.",
+    goofy: "suply go down. on purpose. ur rule, not theirs.",
   },
   {
     id: "holders",
     name: "pay holders",
     plain: "The vault pays holder rewards to eligible holders: pro rata to the coins they hold, or weighted by time held if the creator chose that.",
-    goofy: "no lottery. no wheel to spin. i ate the wheel.",
+    goofy: "no wheel to spin. u set the rule. i ate the wheel.",
     demoNote: "Example holders.",
   },
   {
     id: "lock",
     name: "lock the rules",
     plain: "One switch at launch writes your split into the vault, and after that it can never be changed, not by you and not by us.",
-    goofy: "no undo. not even for me. especialy not for me.",
+    goofy: "no undo. u rote the rule. not even i can tuch it.",
   },
   {
     id: "devbuy",
     name: "locked dev buy",
     plain: "Optional: buy some of your own coin at launch, and it sits in the vault until a cliff, then unlocks evenly where everyone can watch. The buyer is the coin's own vault, so this buy does not pay pump.fun's first-block fee.",
-    goofy: "buy ur own bag in public. then wait. am brick, i can wait.",
+    goofy: "ur bag, out in the open. then wait. am brick, i can wait.",
     demoNote: "Example: a 30 day cliff, 180 days in all.",
   },
 ];

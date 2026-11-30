@@ -29,7 +29,7 @@ export const PRESETS = {
 export const MORE = {
   label: "more rules",
   title: "more rules",
-  lede: "three quiet ones. all off unless you say so.",
+  lede: "three more, yours. all off unless you say.",
   none: "none",
   on: (n: number) => `${num(n)} on`,
   fix: "needs fixing",

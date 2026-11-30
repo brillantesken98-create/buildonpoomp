@@ -23,7 +23,7 @@ export default function NotFound() {
             <PresetSticker name="brick" className={s.sticker} />
           </div>
           <h1 id="lost-title" className="display">this brick fell off</h1>
-          <p className="lead">404. there is no page at this address. we checked twice, because the first time we forgot what we were looking for.</p>
+          <p className="lead">404. there is no page at this address. nobody made this one. the game you get to own is back at the start.</p>
           <ul className={s.links}>
             <li><Button href="/">Back to the start</Button></li>
             <li><Button tone="soft" href="/#launch">launch a coin</Button></li>
