@@ -40,7 +40,19 @@
 .doodled > .doodle { position: absolute; max-width: none; }
 .doodled[data-kind="underline"] > .doodle, .doodled[data-kind="squiggle"] > .doodle { left: -2%; width: 104%; bottom: -0.28em; height: 0.36em; }
 .doodled[data-kind="strike"] > .doodle { left: -4%; width: 108%; top: 50%; height: 0.4em; margin-top: -0.2em; }
-.doodled[data-kind="circle"] > .doodle { left: -0.5em; top: -0.3em; width: calc(100% + 1em); height: calc(100% + 0.6em); }
+/* Circle. Its stroke spans 93.82% of the drawing's width, starting 3.1% in, so the drawing is sized from the words
+   plus a fixed reach: the stroke passes both ends of any words by 0.3075em, what "our own terms" already had (a flat
+   1em wider reached 0.41em past a short word like "lock" and ran into its neighbours). The room beside the words is
+   margin, so the circle does not grow: a little before them, more after, where a comma sits close. */
+.doodled[data-kind="circle"] { margin-inline: 0.1em 0.3em; }
+.doodled[data-kind="circle"] > .doodle { --reach: 0.3075em; left: calc(-0.033 * (100% + 2 * var(--reach)) - var(--reach)); top: -0.3em; width: calc(1.0659 * (100% + 2 * var(--reach))); height: calc(100% + 0.6em); }
+/* As an inline-block the circled words allow a line break before the comma after them; as a plain inline box they
+   wrap together with it. The circle then hangs from the text's own box, so 1lh, with the half-leading rounded down
+   as Chrome's line box rounds it, puts the circle where the inline-block's box had it (to the pixel in Chrome). */
+@supports (top: round(down, 1lh, 1px)) {
+  .doodled[data-kind="circle"] { display: inline; }
+  .doodled[data-kind="circle"] > .doodle { top: calc(-0.3em - round(down, (1lh - 100%) / 2, 1px)); height: calc(1lh + 0.6em); }
+}
 
 /* ---- Scene: drawn props. The crane's brick swings a little. ---- */
 .scene { display: block; overflow: visible; pointer-events: none; }

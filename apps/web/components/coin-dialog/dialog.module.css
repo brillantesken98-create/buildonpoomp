@@ -265,8 +265,10 @@
 .tradeGo { display: grid; }
 .tradeSays { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--step-small); line-height: 1.4; overflow-wrap: anywhere; }
 .tradeSays:empty { display: none; }
-.receipt { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
-.receipt .textLink { min-height: 0; }
+/* The box with the receipt of a trade that just landed. It has its own name: .receipt is the activity table's last
+   cell, which must not take this box's tile. */
+.tradeReceipt { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); }
+.tradeReceipt .textLink { min-height: 0; }
 .check { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-3); min-height: var(--target); padding: var(--space-3) var(--space-4); border-radius: var(--radius-inner); background: var(--tile); font-weight: 600; cursor: pointer; }
 .checkInput { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--button); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {

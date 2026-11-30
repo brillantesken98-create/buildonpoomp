@@ -308,7 +308,7 @@ function LiveTrade({ mint, symbol, unit, decimals, quoteKind, quoteMint, detache
   const amountError = parsed && !parsed.ok ? parsed.error : pressed && !text.trim() ? "Type an amount, like 0.5." : null;
   // The receipt of the trade that just landed. It takes the quote box's place until a new amount is typed, then moves under the button.
   const receipt = result && (status === "done" || status === "quoted") ? (
-    <div className={s.receipt} data-receipt="">
+    <div className={s.tradeReceipt} data-receipt="">
       <p className={s.strong}>{result.side === "buy" ? "Bought" : "Sold"}. <TxLink signature={result.signature} /></p>
       {result.receipt ? receiptLines(result.receipt, symbol, unit, decimals).map((line) => <p key={line} className="nums">{line}</p>) : <p>The trade is confirmed. This wallet&apos;s balances could not be read again just now.</p>}
     </div>
