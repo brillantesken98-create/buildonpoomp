@@ -478,9 +478,10 @@ export function Extras({ ref, values, errors, show, change, enabled, facts, fact
         {OPTION_IDS.map((option) => {
           const why = option === "pair" ? null : blocked(option, values);
           const wrong = failing(option);
+          // The first row (never blocked) takes focus when the step opens: StepShell looks for data-autofocus.
           return (
             <button
-              type="button" key={option} id={extraRowId(option)} className={s.extraRow} aria-haspopup="dialog" aria-disabled={why ? true : undefined}
+              type="button" key={option} id={extraRowId(option)} className={s.extraRow} aria-haspopup="dialog" aria-disabled={why ? true : undefined} data-autofocus={option === "pair" ? "" : undefined}
               data-on={isOn(option, values) || (option === "loyalty" && moreIsOn("stall", values)) ? "" : undefined} data-invalid={wrong ? "" : undefined}
               onClick={(e) => press(option, e.currentTarget)}
             >

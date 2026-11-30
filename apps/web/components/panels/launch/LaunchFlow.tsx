@@ -611,8 +611,9 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
               {enabled && !connectedWallet ? <WalletControl variant="panel" /> : null}
               {enabled || values.payoutWallet.trim() ? null : (
                 <div className={s.pretendRow}>
-                  {/* The press keeps focus where it is: leaving the field would fold its hint away and slide this button out from under the finger. */}
-                  <Button tone="soft" size="s" icon={<PlusIcon />} onMouseDown={(e) => e.preventDefault()} onClick={() => { setPayoutEdited(true); change({ payoutWallet: PRETEND_WALLET }); react("happy"); }}>use a pretend wallet</Button>
+                  {/* The press keeps focus where it is: leaving the field would fold its hint away and slide this button out from under the finger.
+                      From the keyboard the button itself has focus, and it goes once the field is filled: focus moves to the field. */}
+                  <Button tone="soft" size="s" icon={<PlusIcon />} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { if (document.activeElement === e.currentTarget) document.getElementById(FIELD_ID.payoutWallet)?.focus(); setPayoutEdited(true); change({ payoutWallet: PRETEND_WALLET }); react("happy"); }}>use a pretend wallet</Button>
                   <span className={s.optional}>no wallet to hand? this preview signs nothing.</span>
                 </div>
               )}

@@ -32,14 +32,15 @@ const TINTS = ["light", undefined, undefined, "pale", undefined, undefined, unde
 const tint = (i: number) => TINTS[(i * 5 + 3) % TINTS.length];
 
 /**
- * Columns first, from the narrowest card that still shows a picture (88px on a phone, 104px elsewhere), then as
- * many rows as fit with the picture no flatter than about 4:3. The rows then share the height exactly, so the grid
- * fills its box and never scrolls. A box with no height of its own (scripts on, but nothing sized it) gets 3 rows.
+ * Columns first, from the narrowest card that still shows a picture and about 13 letters of name (96px on a phone,
+ * 104px elsewhere), then as many rows as fit with the picture no flatter than about 4:3. The rows then share the
+ * height exactly, so the grid fills its box and never scrolls. A box with no height of its own (scripts on, but
+ * nothing sized it) gets 3 rows.
  */
 function measure(width: number, height: number): Fit {
   const narrow = width < NARROW;
   const gap = narrow ? 8 : 10;
-  const least = narrow ? 88 : 104;
+  const least = narrow ? 96 : 104;
   let cols = Math.floor((width + gap) / (least + gap));
   cols = Math.max(2, Math.min(cols, narrow ? 4 : 12));
   const card = (width - (cols - 1) * gap) / cols;

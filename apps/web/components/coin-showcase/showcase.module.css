@@ -40,7 +40,8 @@
 .card:focus-visible { border-radius: var(--card-r); outline-offset: 2px; }
 .cardPic { grid-area: 1 / 1; }
 .viewport:not([data-fit]) .cardPic { aspect-ratio: 1; }
-.name { grid-area: 2 / 1; padding-inline: var(--space-1); overflow: hidden; font-size: var(--step-small); font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+/* Inset on the left only, in line with the split bar: on the right the name may run to the picture's edge. */
+.name { grid-area: 2 / 1; padding-inline: var(--space-1) 0; overflow: hidden; font-size: var(--step-small); font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .cardBar { grid-area: 3 / 1; min-height: 0.875rem; padding-inline: var(--space-1); }
 /* Stuck on by hand: every few cards sit a touch crooked. */
 .cell:nth-child(3n + 1) .card { rotate: -0.7deg; }

@@ -66,7 +66,8 @@ export function StepShell({ current, onEdit, label, reach, focus = "field", clas
     const card = root.current?.querySelector<HTMLElement>(`[data-step="${CSS.escape(steps[at]?.id ?? "")}"]`);
     if (card) {
       card.setAttribute("data-arrive", "");
-      const field = focus === "field" ? card.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [role=slider], [data-autofocus]") : null;
+      // The first field that is drawn: fields inside a closed pop-up (the extras step's) are not, and cannot take focus.
+      const field = focus === "field" ? Array.from(card.querySelectorAll<HTMLElement>("input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [role=slider], [data-autofocus]")).find((el) => el.getClientRects().length > 0) : null;
       (field ?? card.querySelector<HTMLElement>("[data-step-title]"))?.focus({ preventScroll: true });
     }
     if (at > was) {

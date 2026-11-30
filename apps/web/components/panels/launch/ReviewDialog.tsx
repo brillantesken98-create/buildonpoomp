@@ -452,6 +452,9 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
   const stage = status.kind === "submitting" ? status.stage : "";
   useEffect(() => {
     if (status.kind !== "idle") result.current?.scrollIntoView({ block: "nearest" });
+    // The check's result takes the place of the button that was pressed, so focus would fall to the page: it goes to
+    // the dialog's title (now the result's), as when the dialog opens.
+    if (status.kind === "preview") document.getElementById(result.current?.closest("dialog")?.getAttribute("aria-labelledby") ?? "")?.focus({ preventScroll: true });
   }, [status.kind, stage]);
 
   const hint = !enabled

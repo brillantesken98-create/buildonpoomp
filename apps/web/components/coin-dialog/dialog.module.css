@@ -221,15 +221,17 @@
   .line .copy { grid-column: 2; grid-row: 1 / span 2; }
   .chart { --y-lane: 2.75rem; }
   .xTick:nth-child(even) { display: none; }
-  /* The table: line 1 the action and its amount, line 2 the time and the receipt. */
+  /* The table: line 1 the action and its amount, line 2 the time and the receipt. The amount side takes at most half
+     the row (a long amount wraps its sub-line under it), so the time keeps its cell and the action two lines at most. */
   .table, .table tbody { display: block; }
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "action amount" "time receipt"; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-inner); }
+  .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(50%); grid-template-areas: "action amount" "time receipt"; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-inner); }
   .table tbody tr:nth-child(odd) { background: var(--tile); }
   .table tbody tr:nth-child(odd) > * { background: none; }
   .table tbody th, .table tbody td { display: block; height: auto; padding: 0; border-radius: 0; }
   .table .action { grid-area: action; }
   .amount { grid-area: amount; }
+  .amount .sub { white-space: normal; }
   .time { grid-area: time; font-size: var(--step-small); }
   .receipt { grid-area: receipt; font-size: var(--step-small); }
   .table tbody tr.emptyRow { display: block; }
