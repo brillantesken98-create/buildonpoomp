@@ -17,23 +17,23 @@ type Beat = { id: string; name: string; title: string; body: ReactNode; say: str
 const BEATS: Beat[] = [
   {
     id: "pump", name: "The fee drips out", title: "a trade pays a fee",
-    body: <>every trade of the coin pays pump.fun&rsquo;s creator fee{"\u00a0"}<HelpDot label="the creator fee">pump.fun sets it: 0.30% on the bonding curve, then 0.95% down to 0.05% on PumpSwap as market cap grows. It is paid in SOL.</HelpDot>. out it drips. they made that. i pump.</>,
-    say: "A trade pays a fee. Every trade of the coin pays pump.fun's creator fee. Out it drips.",
+    body: <>every trade of the coin pays pump.fun&rsquo;s creator fee{"\u00a0"}<HelpDot label="the creator fee">pump.fun sets it: 0.30% on the bonding curve, then 0.95% down to 0.05% on PumpSwap as market cap grows. It is paid in SOL.</HelpDot>. out it drips. your rules decide the rest.</>,
+    say: "A trade pays a fee. Every trade pays pump.fun's creator fee. Your rules decide the rest.",
   },
   {
     id: "vault", name: "Into the vault", title: "it runs into the vault",
-    body: <>the fee lands in the coin&rsquo;s vault{"\u00a0"}<HelpDot label="the vault">A program. It only moves money by the rules set at launch.</HelpDot>, not in our pocket. the coin is still a normal pump.fun coin, listed and traded there like any other.</>,
-    say: "It runs into the vault. The fee lands in the coin's vault, not in our pocket. The coin is still a normal pump.fun coin, listed and traded there like any other.",
+    body: <>the fee lands in the coin&rsquo;s vault{"\u00a0"}<HelpDot label="the vault">A program. It only moves money by the rules set at launch.</HelpDot>, for all to see. the coin stays a normal pump.fun coin, listed and traded there like any other.</>,
+    say: "It runs into the vault. The fee lands in the coin's vault, for all to see. The coin stays a normal pump.fun coin, listed and traded there like any other.",
   },
   {
     id: "split", name: "Split three ways", title: "the vault splits it",
-    body: <>three ways, by the rules picked at launch: <Tag tone="green">buyback and burn</Tag> <Tag tone="peach">holders</Tag> <Tag tone="butter">creator</Tag></>,
-    say: "The vault splits it three ways, by the rules picked at launch: buyback and burn, holders, creator.",
+    body: <>three ways, as the creator set at launch: <Tag tone="green">buyback and burn</Tag> <Tag tone="peach">holders</Tag> <Tag tone="butter">creator</Tag></>,
+    say: "The vault splits it three ways, as the creator set at launch: buyback and burn, holders, creator.",
   },
   {
     id: "pay", name: "Burn and pay out", title: "it burns and pays",
-    body: <>a keeper{"\u00a0"}<HelpDot label="the keeper">{HOW.keeper}</HelpDot> pokes the vault. it buys the coin back and burns it, pays eligible holders{"\u00a0"}<HelpDot label="eligible holders">Pro rata to the coins held, or weighted by time held if the creator chose that. Wallets owned by programs, and wallets under a minimum balance if the coin sets one, receive nothing.</HelpDot> and pays the creator. every step leaves a receipt on chain.</>,
-    say: "It burns and pays. A keeper pokes the vault. It buys the coin back and burns it, pays eligible holders and pays the creator. Every step leaves a receipt on chain.",
+    body: <>a keeper{"\u00a0"}<HelpDot label="the keeper">{HOW.keeper}</HelpDot> or anyone pokes the vault: it buys back and burns the coin, pays eligible holders{"\u00a0"}<HelpDot label="eligible holders">Pro rata to the coins held, or weighted by time held if the creator chose that. Wallets owned by programs, and wallets under a minimum balance if the coin sets one, receive nothing.</HelpDot> and the creator, each with a receipt on chain.</>,
+    say: "It burns and pays. A keeper or anyone pokes the vault: it buys back and burns the coin, pays eligible holders and the creator, each with a receipt on chain.",
   },
 ];
 const LAST = BEATS.length - 1;
@@ -167,7 +167,7 @@ export function HowStory() {
       ) : null}
       <div className={s.stickers} aria-hidden="true">
         <PresetSticker name="wip" size="s" className={s.stickerA} />
-        <PresetSticker name="moon" size="s" className={s.stickerB} />
+        <PresetSticker name="devnet" size="s" className={s.stickerB} />
       </div>
 
       <div className={s.controls}>

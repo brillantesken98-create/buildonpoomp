@@ -474,7 +474,7 @@ export function ReviewDialog({ ref, values, errors, status, today, enabled, read
     <Dialog
       ref={ref} size="m" className={s.reviewDialog} onClose={onClose}
       title={checked ? "checked. all gud" : found ? "an unfinished launch" : "the launch, exactly"}
-      lede={checked ? "this is a preview, so that is as far as it goes today." : found ? "found again after a reload. its vault is still waiting." : "your launch. read it anyway."}
+      lede={checked ? "on this preview, the check is the last step." : found ? "found again after a reload. its vault is still waiting." : "your launch. read it first."}
       footer={
         <>
           <p className={s.footHint} id="launch-go-hint">{hint}</p>

@@ -67,6 +67,8 @@
 .crayon { position: absolute; z-index: 0; left: calc(var(--space-4) * -1); bottom: calc(var(--space-5) * -1); width: 8rem; rotate: -6deg; overflow: visible; pointer-events: none; }
 .crayon path { fill: none; stroke: var(--peach); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
 .noteSticker { position: absolute; z-index: 2; right: calc(var(--space-3) * -1); top: calc(var(--space-4) * -1); }
+/* Wide, the one-line title runs right above the note's corner: the sticker sits lower so it clears the title's descenders. */
+@media (min-width: 64rem) { .noteSticker { top: calc(var(--space-1) * -1); } }
 
 /* The one action, and the author. */
 .act { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; }

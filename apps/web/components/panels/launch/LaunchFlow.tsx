@@ -625,7 +625,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
                       : payoutRole
                         ? `${values.payoutWallet === connectedWallet ? "Filled in from your connected wallet." : `Not your connected wallet (${short(connectedWallet)}).`} ${payoutRole}`
                         : values.payoutWallet === connectedWallet
-                          ? `Filled in from your connected wallet. Change it if the creator share should go somewhere else.${allToHolders ? "" : ` ${holderBps > 0 ? "The creator's part of a locked dev buy" : "A locked dev buy"} unlocks to this address too.`}`
+                          ? `Filled in from your connected wallet. Change it to send the creator share somewhere else.${allToHolders ? "" : ` ${holderBps > 0 ? "The creator's part of a locked dev buy" : "A locked dev buy"} unlocks to this address too.`}`
                           : `Not your connected wallet (${short(connectedWallet)}). The creator share goes to the address typed here${allToHolders ? "" : values.devBuyOn ? `, and so ${holderBps > 0 ? "does the creator's part of the dev buy when its lock opens, even though your wallet pays for it" : "do the dev buy tokens when their lock opens, even though your wallet pays for them"}` : ", and so would a locked dev buy"}.`
                 }
                 autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next"
@@ -736,7 +736,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
         <p className="sr-only" role="status">{status.kind === "invalid" && errorCount(errors) > 0 ? `${errorCount(errors) === 1 ? "1 thing" : `${errorCount(errors)} things`} to fix first. Everything you typed is still there.` : ""}</p>
         <noscript><p className={s.reviewLine}>This form needs JavaScript to check anything, so its buttons are off without it.</p></noscript>
 
-        <Dialog ref={picture} size="s" title="a picture and some words" lede="what shows up on pump.fun." footer={<Button onClick={() => picture.current?.close()}>done</Button>}>
+        <Dialog ref={picture} size="s" title="a picture and some words" lede="what people see on pump.fun." footer={<Button onClick={() => picture.current?.close()}>done</Button>}>
           <div className={s.pictureForm}>
             <div className={s.field}>
               <label className={s.fileLabel} htmlFor={FIELD_ID.image}>Image{enabled ? null : <span className={s.optional}>optional</span>}</label>
@@ -769,7 +769,7 @@ export function LaunchFlow({ today, enabled, quote = quoteLaunch, submit = submi
                 </div>
               </div>
               <p className={s.hint} id={`${FIELD_ID.image}-hint`}>
-                {IMAGE_TYPE_NAMES}, up to {megabytes(LIMITS.imageBytes)}. Square looks best.
+                {IMAGE_TYPE_NAMES}, up to {megabytes(LIMITS.imageBytes)}. Square works well.
                 {enabled ? " We store both files on this site. Their address is written into the coin at launch and can never be changed. The files themselves live here, and this site does not change them." : null}
               </p>
               {errors.image && (values.image || show("image")) ? <p className={s.error} id={`${FIELD_ID.image}-error`}><AlertIcon /><span>{errors.image}</span></p> : null}

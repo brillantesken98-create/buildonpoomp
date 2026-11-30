@@ -158,9 +158,10 @@ test("the section: with the flag on, a wallet may read and press; without one it
 
 test("the keeper answer, flag on: any wallet can send the steps from the coin's vault tab", () => {
   const said = keeperAnswer(true);
-  assert.equal(said.q, "what if the keeper stops?");
-  assert.equal(said.verdict, "you can poke it.");
+  assert.equal(said.q, "who keeps a vault going?");
+  assert.equal(said.verdict, "keeper. and you.");
   assert.ok(said.a.includes("any wallet can send them, from the coin's vault tab."));
+  assert.ok(said.a.includes("if our keeper stops, the money stays in the vault under the same rules."));
   assert.doesNotMatch(said.a, /bop-crank|not switched on/);
   assert.match(said.a, /one job is still ours: working out who gets which share of the holder rewards\.$/);
 });
@@ -168,6 +169,7 @@ test("the keeper answer, flag on: any wallet can send the steps from the coin's 
 test("the keeper answer, flag off: it names the bop-crank tool and promises no button", () => {
   const said = keeperAnswer(false);
   assert.ok(said.a.includes("any wallet can send them with the bop-crank tool. the buttons on this site are not switched on in this build."));
+  assert.ok(said.a.includes("if our keeper stops, the money stays in the vault under the same rules."));
   assert.doesNotMatch(said.a, /vault tab/);
   assert.doesNotMatch(said.verdict, /poke/, "the verdict does not point at a button that is off");
   assert.match(said.a, /one job is still ours: working out who gets which share of the holder rewards\.$/);

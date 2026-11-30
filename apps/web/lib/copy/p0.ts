@@ -89,7 +89,7 @@ export const upstreamNote = (flags: { changed: boolean; configChanged: boolean }
 export const PAUSED = "Paused. pump.fun's program on this network does not match what this site was built for, so nothing is sent until it does.";
 
 /** The public cranks of F1 are behind their own flag, off in this build. The buttons are not shown while it is off. */
-export const CRANK_OFF = "The buttons for these steps are not switched on in this build. Any wallet can still send them with the bop-crank tool.";
+export const CRANK_OFF = "Any wallet can send these steps with the bop-crank tool. Their buttons are not switched on in this build.";
 
 /** Answers in the questions panel this build makes exact. Lowercase: that panel's own voice. */
 export const QUESTIONS = {

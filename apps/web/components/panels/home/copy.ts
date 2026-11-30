@@ -2,8 +2,8 @@
 // (the card's budget is about 350 visible words for the whole page) and checked for facts in one place.
 // Voice: poomp's jokes are lowercase and misspelled on purpose; labels, figures and facts are spelled right.
 
-/** The page's one h1: plainly what this is. */
-export const TITLE = "pump.fun coins, with fee rules you lock";
+/** The page's one h1, in the owner's words: what you do here, and on whose terms. */
+export const TITLE = "launch on pump.fun, but on your own terms";
 
 /** The one action. It switches to the launch panel. */
 export const ACTION = "launch a coin";
@@ -15,7 +15,7 @@ export const VIEWS = { pitch: "wat is this", coins: "the coins" } as const;
 export const POKE = "poke these";
 
 /** What poomp says when he is poked, in turn. Jokes only: no facts live here. */
-export const OUCH = ["ow. am brick, not pawn", "hehe. ur game now", "they rote the manual. i red it", "stop. am bilding", "poke the badges. not me"] as const;
+export const OUCH = ["ow. am brick, not pawn", "hehe. ur turn now", "ur coin, ur rules. i red them", "stop. am bilding", "poke the badges. not me"] as const;
 
 export type FeatureId = "split" | "burn" | "holders" | "lock" | "devbuy";
 
@@ -43,20 +43,20 @@ export const FEATURES: readonly Feature[] = [
     id: "burn",
     name: "buyback and burn",
     plain: "The vault uses its buyback share of the fees to buy your coin back and burn it, so the supply only goes down.",
-    goofy: "suply go down. on purpose. ur rule, not theirs.",
+    goofy: "suply go down. on purpose. ur call.",
   },
   {
     id: "holders",
     name: "pay holders",
     plain: "The vault pays holder rewards to eligible holders: pro rata to the coins they hold, or weighted by time held if the creator chose that.",
-    goofy: "no wheel to spin. u set the rule. i ate the wheel.",
+    goofy: "u set the rule. the wheel? i ate it.",
     demoNote: "Example holders.",
   },
   {
     id: "lock",
     name: "lock the rules",
     plain: "One switch at launch writes your split into the vault, and after that it can never be changed, not by you and not by us.",
-    goofy: "no undo. u rote the rule. not even i can tuch it.",
+    goofy: "u rote the rule. for keeps. not even i can tuch it.",
   },
   {
     id: "devbuy",

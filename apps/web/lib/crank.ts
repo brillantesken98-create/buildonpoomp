@@ -148,7 +148,7 @@ export const pokeLede = (mode: PokeMode): string => (mode === "off" ? POKE.ledeO
 
 export type KeeperAnswer = { q: string; verdict: string; a: string; helpLabel: string; help: string };
 /**
- * The questions panel's answer to "what if the keeper stops?". With the crank buttons on it points at the coin's
+ * The questions panel's answer to "who keeps a vault going?". With the crank buttons on it points at the coin's
  * vault tab; with them off it names the bop-crank tool and says the buttons are not switched on in this build.
  * Both are true of the chain: every one of those steps is open to any wallet either way.
  */

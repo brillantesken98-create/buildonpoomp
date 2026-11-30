@@ -16,7 +16,7 @@ export const POKE = {
   /** With the buttons switched on (NEXT_PUBLIC_CRANK_ENABLED). */
   ledeOn: "Anyone can press these. The money goes where this vault's rules say, never to the wallet that pressed. Pressing pays you nothing extra. You pay the network fee, and now and then the rent of an account a step has to open. Each row shows its cost first.",
   /** With them off, which is the default. No button is drawn under it. */
-  ledeOff: "The buttons are not switched on in this build. On chain, every step is already open to any wallet, and the bop-crank tool sends them.",
+  ledeOff: "On chain, every step is already open to any wallet, and the bop-crank tool sends them. The buttons are not switched on in this build.",
   noWallet: "Connect a wallet to press these. Reading is free.",
   read: "See what is ready",
   readAgain: "Check again",
@@ -142,19 +142,19 @@ export const ROW = {
 } as const;
 
 /**
- * The questions panel's answer to "what if the keeper stops?", in poomp's lowercase. `on` is what a build with the
+ * The questions panel's answer to "who keeps a vault going?", in poomp's lowercase. `on` is what a build with the
  * buttons switched on says; `off` is every other build, where the steps are just as open on chain and the site
- * names the tool that sends them.
+ * names the tool that sends them. Both still say what happens if the keeper stops.
  */
 export const KEEPER = {
-  q: "what if the keeper stops?",
+  q: "who keeps a vault going?",
   on: {
-    verdict: "you can poke it.",
-    a: "the money stays in the vault under the same rules. nothing gets redirected. collecting, buying back, burning and paying out do not need us: any wallet can send them, from the coin's vault tab. one job is still ours: working out who gets which share of the holder rewards.",
+    verdict: "keeper. and you.",
+    a: "collecting, buying back, burning and paying out do not need us: any wallet can send them, from the coin's vault tab. if our keeper stops, the money stays in the vault under the same rules. one job is still ours: working out who gets which share of the holder rewards.",
   },
   off: {
-    verdict: "money stays put.",
-    a: "the money stays in the vault under the same rules. nothing gets redirected. collecting, buying back, burning and paying out do not need us: any wallet can send them with the bop-crank tool. the buttons on this site are not switched on in this build. one job is still ours: working out who gets which share of the holder rewards.",
+    verdict: "keeper. and you.",
+    a: "collecting, buying back, burning and paying out do not need us: any wallet can send them with the bop-crank tool. the buttons on this site are not switched on in this build. if our keeper stops, the money stays in the vault under the same rules. one job is still ours: working out who gets which share of the holder rewards.",
   },
   helpLabel: "holder reward rounds",
   help: "One key of ours posts each round's list. If the creator switched the fallback on and no round moves for the number of days stored in the vault, anyone can send the waiting rewards to buy and burn instead.",

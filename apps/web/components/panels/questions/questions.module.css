@@ -34,7 +34,7 @@
 /* An arrow at either end is aria-disabled, so it keeps its focus; it is drawn as a disabled IconButton. The element
    name outweighs the IconButton's own tone colour, wherever the production stylesheet puts it. */
 .controls > button[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
-/* Twelve 44px dots, the two arrows and the gaps need 40rem. Where the row is narrower (a phone, and the card's
+/* Eleven 44px dots, the two arrows and the gaps fit in 40rem. Where the row is narrower (a phone, and the card's
    column on a small landscape screen) the dots only show where you are: the arrows, a swipe and the arrow keys
    turn the cards, the dots stay reachable from the keyboard, and they share the row so none lands on an arrow. */
 @container question-controls (max-width: 39.99rem) {

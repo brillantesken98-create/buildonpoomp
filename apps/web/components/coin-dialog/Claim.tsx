@@ -62,7 +62,7 @@ export function Claim({ mint, unit, decimals }: { mint: string; unit: string; de
 
   return (
     <section className={s.stack} aria-label="Your holder rewards">
-      <p className={s.faint}>the keeper sends these too. this is the impatient button</p>
+      <p className={s.faint}>the keeper sends these too. or claim yours here</p>
       {!wallet.address ? (
         <div className={s.connect}>
           <p>Connect a wallet to see what it can claim from this coin&apos;s open reward rounds.</p>

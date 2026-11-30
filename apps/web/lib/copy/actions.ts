@@ -34,7 +34,7 @@ export const HOLD = {
   titleLapsed: "This hold ran out",
   titleDone: "Settled",
   /** poomp's scribble. Decoration: lowercase, in the `hand` class, aria-hidden. */
-  note: "u can leave. ur fees cant.",
+  note: "ur fees wait. til the date.",
   /** While the hold runs. `days` is the length of the collect window. */
   running: (date: string, days: number) => `Your fee share is held in this coin's vault until ${date} UTC. You can collect it in the ${days} days after that.`,
   /** Inside the collect window. */

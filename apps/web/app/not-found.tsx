@@ -7,7 +7,7 @@ import { ConfettiField } from "@/components/decor/ConfettiField";
 import s from "./not-found.module.css";
 
 export const metadata: Metadata = {
-  title: "404, this brick fell off",
+  title: "404, empty lot",
   description: "There is no page at this address on build on poomp.",
 };
 
@@ -22,8 +22,8 @@ export default function NotFound() {
             <Poomp pose="oops" className={s.poomp} />
             <PresetSticker name="brick" className={s.sticker} />
           </div>
-          <h1 id="lost-title" className="display">this brick fell off</h1>
-          <p className="lead">404. there is no page at this address. nobody made this one. the game you get to own is back at the start.</p>
+          <h1 id="lost-title" className="display">empty lot</h1>
+          <p className="lead">404. there is no page at this address. your rules are waiting back at the start.</p>
           <ul className={s.links}>
             <li><Button href="/">Back to the start</Button></li>
             <li><Button tone="soft" href="/#launch">launch a coin</Button></li>

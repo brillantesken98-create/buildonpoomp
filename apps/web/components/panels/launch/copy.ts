@@ -4,8 +4,8 @@
 import { DEV_BUY } from "@/lib/copy/p0";
 
 export const TITLE = "launch a coin";
-export const LEDE_ON = (cluster: string) => `one smol question at a time. a normal pump.fun coin, but this time you own the rules. this is ${cluster}.`;
-export const LEDE_OFF = "one smol question at a time. nothing gets signed today: launching is not switched on yet.";
+export const LEDE_ON = (cluster: string) => `one smol question at a time. you write the rules. pump.fun makes the coin. this is ${cluster}.`;
+export const LEDE_OFF = "one smol question at a time. you write the rules. launching is off here, so nothing gets signed.";
 
 export const STEP_IDS = ["name", "ticker", "split", "payout", "lock", "devbuy", "extras", "review"] as const;
 export type StepId = (typeof STEP_IDS)[number];
@@ -31,7 +31,7 @@ export const HELP = {
   splitWho: (minimum: boolean) => `Not eligible: wallets owned by programs (multisigs, liquidity positions, lending)${minimum ? ", and wallets holding fewer coins than the minimum balance set in the extras" : ""}.`,
   lockOn: "On: the split is written into the vault and can never be changed. Not by you, not by us, not by anyone who asks nicely.",
   lockOff: "Off: you can change the split later, and your coin page says so to every holder. With the lock off, the vault also makes smaller buybacks, most of all after graduation. Locking lifts this.",
-  devBuy: (unit: string) => `The launch transaction buys the coin with your ${unit} and puts what it bought into a lock, so nobody has to take your word that you will not dump it.`,
+  devBuy: (unit: string) => `The launch transaction buys the coin with your ${unit} and puts what it bought into a lock, so anyone can see it locked on chain instead of taking your word.`,
   /** P0.3: the dev buy's upper bound. The sentence lives in lib/copy/p0.ts, where the copy test reads it. */
   devBuyCap: DEV_BUY.help,
   devBuyTo: "When the lock opens, the tokens go to the creator payout wallet. That is the wallet paying for them only if you left that field alone.",

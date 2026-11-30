@@ -151,7 +151,7 @@ export const QUESTIONS = {
   who: {
     q: "who can do what?",
     verdict: "it is written down.",
-    a: "every coin has a fine print tab. it lists what the vault enforces, what the creator can still change, which keys exist and what each one can and cannot do, and where you are trusting us. it is read from the chain and you can recheck it from your own browser.",
+    a: "every coin has a fine print tab anyone can read. it lists what the vault enforces, what the creator can still change, which keys exist and what each one can and cannot do, and where you are trusting us. it is read from the chain and you can recheck it from your own browser.",
   },
   early: {
     q: "do early buys get holder rewards?",

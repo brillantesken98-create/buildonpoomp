@@ -121,7 +121,7 @@ export const EARLY = {
 
 /** F1. Off by default; when on the site sends one period. */
 export const STALL = {
-  heading: "if our keeper stops",
+  heading: "if rewards stall",
   switch: "Burn rewards that are stuck",
   off: "Off. Holder rewards wait in the vault for as long as it takes.",
   rule: (days: number) =>

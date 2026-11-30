@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-const title = "build on poomp: pump.fun, plus one extra brain cell";
-const description = "An independent launcher for pump.fun coins. Your coin still lives on pump.fun; its creator fees go to a vault that buys back, burns and pays holders by rules you lock at launch. Devnet preview. Not affiliated with pump.fun.";
+const title = "build on poomp: launch on pump.fun, on your own terms";
+const description = "Write your own fee rules on an independent launcher. Your coin lives on pump.fun; its creator fees go to a vault that buys back, burns and pays holders by rules you lock at launch. Devnet preview. Not affiliated with pump.fun.";
 
 export const metadata: Metadata = {
   title: { absolute: title },
