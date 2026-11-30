@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="Four panels of poomp the brick presenting a plan on a flip chart. Chart one: launch coin. Chart two: coin graduats. Chart three: everybody leavs. In the fourth panel the chart still says everybody leavs and poomp looks back at it in horror.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy and oops poses) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <g id="chart" stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M340 350 318 548M524 350 556 548M432 350V520" fill="none" stroke-width="13"/>
+      <rect x="204" y="30" width="378" height="324" rx="12" fill="#fcfffc" stroke-width="10"/>
+      <path d="M204 76V42C204 35 209 30 216 30H570C577 30 582 35 582 42V76Z" fill="#2c4638" stroke-width="10"/>
+      <circle cx="290" cy="53" r="8" fill="#b9d6c4" stroke-width="5"/><circle cx="496" cy="53" r="8" fill="#b9d6c4" stroke-width="5"/>
+    </g>
+    <g id="brick">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+      <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+      <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+      <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    </g>
+    <g id="happy" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+      <path d="M84-110 106-150" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <use xlink:href="#brick"/>
+      <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+      <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+    </g>
+    <g id="oops" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/><path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+      <use xlink:href="#brick"/>
+      <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+      <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+    </g>
+  </defs>
+
+  <rect width="600" height="600" fill="#ffe7a3"/>
+  <rect x="600" width="600" height="600" fill="#ffd3b8"/>
+  <rect y="600" width="600" height="600" fill="#b6f0d0"/>
+  <rect x="600" y="600" width="600" height="600" fill="#b6f0d0"/>
+  <rect y="520" width="1200" height="80" fill="#f1fbf2"/>
+  <rect y="1120" width="1200" height="80" fill="#f1fbf2"/>
+  <path d="M0 520H1200M0 1120H1200" stroke="#0c3630" stroke-width="10"/>
+
+  <g>
+    <use xlink:href="#chart"/>
+    <g class="h" fill="#1f3329" text-anchor="middle" transform="rotate(-3 393 215)">
+      <text x="393" y="196" font-size="96">launch</text>
+      <text x="393" y="300" font-size="96">coin</text>
+    </g>
+    <use xlink:href="#happy" transform="translate(166 454) rotate(-5) scale(0.95)"/>
+  </g>
+  <g transform="translate(600 0)">
+    <use xlink:href="#chart"/>
+    <g class="h" fill="#1f3329" text-anchor="middle" transform="rotate(2 393 215)">
+      <text x="393" y="190" font-size="96">coin</text>
+      <text x="393" y="290" font-size="76">graduats</text>
+    </g>
+    <use xlink:href="#happy" transform="translate(166 454) rotate(3) scale(0.95)"/>
+  </g>
+  <g transform="translate(0 600)">
+    <use xlink:href="#chart"/>
+    <g class="h" fill="#1f3329" text-anchor="middle" transform="rotate(-2 393 215)">
+      <text x="393" y="184" font-size="68">everybody</text>
+      <text x="393" y="296" font-size="104">leavs</text>
+    </g>
+    <use xlink:href="#happy" transform="translate(166 454) rotate(-7) scale(0.95)"/>
+  </g>
+  <g transform="translate(600 600)">
+    <use xlink:href="#chart"/>
+    <g class="h" fill="#1f3329" text-anchor="middle" transform="rotate(-2 393 215)">
+      <text x="393" y="184" font-size="68">everybody</text>
+      <text x="393" y="296" font-size="104">leavs</text>
+    </g>
+    <use xlink:href="#oops" transform="translate(186 458) rotate(9) scale(0.93)"/>
+  </g>
+
+  <path d="M600 0V1200M0 600H1200" stroke="#0c3630" stroke-width="20"/>
+  <rect x="8" y="8" width="1184" height="1184" fill="none" stroke="#0c3630" stroke-width="16"/>
+</svg>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="A vintage propaganda style poster. Poomp the brick, huge and heroic, holds a small brick up like a torch in front of a sunburst. Slogan: dont just play the game. Own it. Ribbon: brick by brick.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy pose arm and mouth, looking pose pupils pointed up)
+     in the colours of app/globals.css. The torch is his own brick outline, small, plain green, with no face and no seam (so it never reads as a capsule).
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <clipPath id="c"><rect width="1200" height="1200"/></clipPath>
+  <g clip-path="url(#c)">
+  <rect width="1200" height="1200" fill="#ffd3b8"/>
+  <path d="M853 255L2748 388 2649 874ZM853 255L2428 1318 2099 1689ZM853 255L1686 1963 1215 2120ZM853 255L720 2150 234 2051ZM853 255L-210 1830 -581 1501ZM853 255L-855 1088 -1012 617ZM853 255L-1042 122 -943 -364ZM853 255L-722 -808 -393 -1179ZM853 255L20 -1453 491 -1610ZM853 255L986 -1640 1472 -1541ZM853 255L1916 -1320 2287 -991ZM853 255L2561 -578 2718 -107Z" fill="#ffe7a3"/>
+  <path d="M0 560 620 860 0 900Z" fill="#4ed290"/>
+  <circle cx="866" cy="232" r="165" fill="#fcfffc" stroke="#1f3329" stroke-width="10"/>
+  <path d="M0 872 1200 792V1200H0Z" fill="#1f3329"/>
+  
+  <g class="d" fill="#1f3329" transform="rotate(-4 60 300)">
+    <text x="56" y="170" font-size="112">DONT JUST</text>
+    <text x="56" y="282" font-size="112">PLAY THE</text>
+    <text x="56" y="394" font-size="112">GAME.</text>
+  </g>
+  <g transform="translate(700 612) rotate(-9) scale(2.25)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/>
+    <path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <g transform="translate(100 -152) rotate(-24) scale(0.34)">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#4ed290" stroke="#0c3630" stroke-width="30"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="16"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="14"/>
+    </g>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-46" cy="-26" r="13" fill="#0c3630"/><circle cx="46" cy="-30" r="9" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+  <text class="d" x="600" y="1050" font-size="256" fill="#ffe7a3" text-anchor="middle" transform="rotate(-3.8 600 1000)">OWN IT.</text>
+  <g transform="rotate(-3.8 600 1128)">
+    <path d="M290 1092H910L882 1127 910 1162H290L318 1127Z" fill="#4ed290"/>
+    <text class="d" x="600" y="1147" font-size="58" fill="#1f3329" text-anchor="middle" style="letter-spacing:1px">BRICK BY BRICK</text>
+  </g>
+  </g>
+</svg>
