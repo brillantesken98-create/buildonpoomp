@@ -82,16 +82,31 @@ Needs on your machine: the Solana CLI (this repo was built with `solana-cli 2.1.
 
 ### 4.1 Is pump.fun on devnet what the code expects?
 
-Not known. Every test here ran on a local validator loaded with a snapshot of pump.fun's **mainnet** programs taken on 2026-11-28. Nothing has looked at devnet. The vault calls three pump.fun programs by fixed address and reads their config accounts. Look before you spend anything (read-only):
+Checked on 2026-11-30, read-only. pump.fun on devnet is a **different build** from the one every test here ran on (a snapshot of pump.fun's **mainnet** programs taken on 2026-11-28), but everything the code calls is there and looks the same from the outside. How: account reads against `https://api.devnet.solana.com` only (`solana program show`, `solana program dump`, `getAccountInfo`, `getMultipleAccounts`, and `getProgramAccounts` with tight filters; nothing was signed, sent or simulated), then the dumped devnet programs were compared with the tested ones by disassembly, without running them.
+
+- **The programs.** Pump, PumpSwap and the fee program are deployed and executable, and so is Mayhem (`MAyhSmzXzV1pTf7LsNkrNwkWKTo4ougAJ1PPg47MD4e`), a fourth pump.fun program every launch passes to `create_v2`. All four have upgrade authority `GUYCUEpxSkm1ccDo3LSKMR4Xpe5bgMnEZaFygWUSEVH3` and were last deployed in devnet slots 510,657,843 (Pump), 508,659,436 (PumpSwap), 508,659,783 (fees) and 483,199,576 (Mayhem). pump.fun can redeploy them at any time; the keeper's hourly check notes it when it does.
+- **What differs in the build.** None of the four is byte for byte the tested program. Devnet's Pump (1,996,760 bytes, sha256 `bcee35d3eeb158090dd08764a8c5c03a2852c3cee553a0ce61dd5482469a5ec7`) has no first-slot fee, no minimum creator fee and no Token-2022 transfer-fee code, and lacks one admin instruction, `set_block0_tax_bps`. The fee program lacks `withdraw` and three protocol-fee instructions. PumpSwap has the same 45 instructions.
+- **What matches in the interface.** The 7 instructions the vault calls and the 5 more the SDK builds are all there. For each of the 12, the devnet build checks the same accounts in the same order, with the same error codes and pinned addresses, and reads the instruction data with the same code as the tested build. So the vault's 24-byte `buy_exact_quote_in_v3` (no `partial_fill`) is read as two amounts with `partial_fill` false, as in the tests. `get_fees_with_quote_mint` is the same code all the way down (78 functions compared), so its 24-byte answer is the same too. What differs is the trading logic inside (the missing features above), and only a launch runs that.
+- **What matches in the accounts.** Every account a SOL launch, trade, collect, buyback, migration or the lookup table uses exists, with the owner the code expects. The 8 buyback fee recipients are the same, in the same order. Nothing is switched off (`create_v2_enabled` is on, PumpSwap's `disable_flags` is 0). The bonding curve fee is 0/95/30 basis points (lp, protocol, creator) in one tier, as tested. The SDK's own `checkPumpCompat` passes, with two warnings: Global is 1,088 bytes (1,104 tested, the two fields at the end read as 0), and no survey is recorded in `pump-caps.ts`.
+- **Curves and pools.** Devnet makes 166-byte bonding curves (the tested build makes 206). All 21 curves sampled (those carrying today's seed whose creator starts with one given byte) are 166 bytes, with the creator, the flags, the quote (zeroes, which the vault and the SDK read as SOL), the creator fee, the depth and the seed where the vault reads them. Two coins made and migrated at today's settings are Token-2022 mints with metadata, and their pools sit at the canonical address with the layout the vault reads (301 bytes: 287 plus 14 that PumpSwap's own `extend_account` adds, in both builds).
+- **What changes what you can test.**
+  - Curves are 100 times smaller. Global seeds them with 0.3 SOL (30 SOL on mainnet): about 0.85 SOL of buys completes a curve and a coin graduates at about 4.11 SOL market cap. The SDK refuses a dev buy above about 0.85 SOL. A curve buyback on a fresh curve is at most 0.0014 to 0.0015 SOL, just above the program's 0.001 SOL minimum.
+  - Fees are small. At 30 basis points a curve that fills pays about 0.0026 SOL of creator fees, but the keeper waits for 0.005 SOL before it collects (`MIN_COLLECT_LAMPORTS`) and for 0.05 SOL in a coin's holder bucket before it posts a round (`MIN_REWARDS_EPOCH_LAMPORTS`). For section 7, lower both on the devnet keeper (it accepts down to 1 and 890,880 lamports), or trade a lot more.
+  - **No USDC.** The program and the SDK pin mainnet USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`), which on devnet is an empty system account; devnet's Global lists `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` instead. A new platform is SOL only and the site hides USDC there: keep it that way on devnet.
+  - No quote-control pairs (devnet's list is empty), no per-coin creator fee rates (switched off), no first-slot fee, and quote coins at most 2 deep.
+  - Curves carry no `created_at_slot`, so the early rule takes a coin's creation slot from its create transaction instead, a path the tests have only run on made-up chain data.
+  - Devnet's trade events may be shorter (their last two fields belong to the missing features). The SDK then falls back to the older decoder, which allows for that. Not seen on a real transaction yet.
+
+What this means: nothing found stops a SOL launch on devnet, so going ahead with 4.2 to 4.5 is reasonable. The trading code inside pump.fun's devnet build is still not the code the tests ran, so section 7 remains the real test, and a failed simulation there is a finding, not a mistake. To repeat the first look (read-only):
 
 ```sh
-for p in 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ; do
+for p in 6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ MAyhSmzXzV1pTf7LsNkrNwkWKTo4ougAJ1PPg47MD4e; do
   solana program show "$p" --url https://api.devnet.solana.com
 done
 solana account 4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf --url https://api.devnet.solana.com | head -5   # pump.fun's Global
 ```
 
-If a program is missing, stop: the platform cannot run on devnet as it is, and the honest options are a private test cluster or a very small, guarded mainnet trial after the checklist. If all three exist, step 4.5 checks the remaining accounts for you and refuses to go on if one is missing. Even then, devnet's pump.fun may be a different version from mainnet's; only a real launch (section 7) shows that.
+If a program is missing, stop: the platform cannot run on devnet as it is, and the honest options are a private test cluster or a very small, guarded mainnet trial after the checklist. If all four exist, step 4.5 checks the remaining accounts for you and refuses to go on if one is missing. Even then, devnet's pump.fun is a different build from mainnet's (see above); only a real launch (section 7) shows how its trading code behaves.
 
 ### 4.2 A fresh program id (recommended)
 
@@ -131,7 +146,7 @@ shasum -a 256 target/deploy/bop_vault.so                       # write this down
 
 ### 4.4 Deploy
 
-The program is 829,096 bytes. Deploying the production build to a local validator cost 5.777 SOL (5.7714 of it is rent that stays with the program). Have about 7 devnet SOL on the deployer. Devnet SOL is free but rationed: `solana airdrop 5 <deployer address> --url https://api.devnet.solana.com`, or https://faucet.solana.com.
+The version 3 production build is 1,328,056 bytes. Its rent, for the program data and the program account, is 9,245,615,280 lamports (about 9.25 SOL) and stays with the program; the write transactions cost about 0.007 SOL more. Have about 10 devnet SOL on the deployer. (Version 1 was 829,096 bytes and cost 5.777 SOL on a local validator.) Devnet SOL is free but rationed: `solana airdrop 5 <deployer address> --url https://api.devnet.solana.com`, or https://faucet.solana.com.
 
 ```sh
 REPO="$(pwd)"                      # the repository root; if this path has spaces, copy bop_vault.so somewhere without
@@ -147,7 +162,7 @@ solana program deploy \
 solana program show "$(solana-keygen pubkey bop_vault-keypair.json)" --url https://api.devnet.solana.com
 ```
 
-`program show` must print your program id, `Authority:` equal to your deployer address, and `Data Length: 829096`. If a deploy stops halfway it prints a seed phrase for a buffer account; `solana program close --buffers --url https://api.devnet.solana.com --keypair deployer.json` gets that SOL back.
+`program show` must print your program id, `Authority:` equal to your deployer address, and `Data Length: 1328056`. If a deploy stops halfway it prints a seed phrase for a buffer account; `solana program close --buffers --url https://api.devnet.solana.com --keypair deployer.json` gets that SOL back.
 
 Now move `bop_vault-keypair.json` offline, and delete the copy in `.keys/` if you made one.
 
@@ -316,6 +331,8 @@ solana airdrop 2 "$(solana-keygen pubkey ~/bop-keys/devnet/keeper.json)" --url h
 
 ## 5. Render
 
+**Update, 2026-11-30.** The services were created one at a time with the Render CLI, not from this blueprint: `bop-web` (live, serving the domain), `bop-db`, `bop-keeper` (no keys yet, so it cannot start) and `poomp-tick` (parked on a once-a-year schedule until its keys are in). **Do not apply `render.yaml` as a blueprint now**: it would try to create them a second time. What is left is the values in 5.1, pasted on each service's Environment page (the database URL is `bop-db`'s Internal Database URL), and the keeper's 1 GB disk at `/var/data/bop-keeper` (section 1, choice 2), added before the keeper first starts.
+
 Only you can do these: they need your GitHub and Render logins and your card.
 
 ### 5.1 Have these ready
@@ -389,9 +406,9 @@ Do this **before the first launch.** A coin's metadata address is `https://build
 
 1. Check the domain serves the site over https.
 2. On `bop-web` > Environment set `NEXT_PUBLIC_LAUNCH_ENABLED` to `true` and choose **Save, rebuild, and deploy** (it is compiled into the page, so a plain "Save and deploy" is not enough).
-3. Set a real wallet (Phantom, Solflare or Backpack) to devnet, put devnet SOL in it, and launch a coin with a small dev buy. No real wallet has been tested with this site: only a test wallet on a local validator. The site refuses to send a launch transaction that a wallet has rewritten; if you see that, it is a finding, not a mistake of yours.
+3. Set a real wallet (Phantom, Solflare or Backpack) to devnet, put devnet SOL in it, and launch a coin with a small dev buy, paid in SOL (devnet has no USDC this platform can use; a devnet curve fills at about 0.85 SOL, so the site refuses a bigger dev buy). No real wallet has been tested with this site: only a test wallet on a local validator. The site refuses to send a launch transaction that a wallet has rewritten; if you see that, it is a finding, not a mistake of yours.
 4. Watch `bop-keeper`'s log: `coin discovered`, then the coin appears on `/coins` within about a minute.
-5. Trade it a little from a second wallet so there are creator fees. Over the next hours the keeper should collect, buy back and burn, and pay the creator. Holder rewards take longer by design: the keeper looks once an hour, posts an epoch only when a coin's holder bucket holds at least 0.05 SOL (`MIN_REWARDS_EPOCH_LAMPORTS`), and the program opens claims 24 hours after that.
+5. Trade it a little from a second wallet so there are creator fees. Over the next hours the keeper should collect, buy back and burn, and pay the creator. Holder rewards take longer by design: the keeper looks once an hour, posts an epoch only when a coin's holder bucket holds at least 0.05 SOL (`MIN_REWARDS_EPOCH_LAMPORTS`), and the program opens claims 24 hours after that. **On devnet, lower two keeper settings first** (`bop-keeper` > Environment): devnet curves are 100 times smaller than mainnet's, so a filled curve pays only about 0.0026 SOL of creator fees, under the default `MIN_COLLECT_LAMPORTS` of 0.005 SOL, and a holder round needs 0.05 SOL in the bucket. The keeper accepts down to `1` for `MIN_COLLECT_LAMPORTS` and `890880` for `MIN_REWARDS_EPOCH_LAMPORTS`. Without that, steps 5 to 7 will not happen on devnet.
 6. Claim a reward from the coin page with the holder wallet once the 24 hours have passed.
 7. Use the guardian key once, on purpose: cancel one epoch during its 24 hours, so you know you can. (`cancel_rewards_epoch` has no helper in the SDK; it is called through `getProgram(...).methods`.)
 
@@ -565,7 +582,7 @@ Sections 1 to 12 were written for version 2 and still hold. This section is what
 | The program | Same program id, new binary. Build both binaries as in 4.3 and deploy the production one (`target/deploy/bop_vault.so`, never `bop_vault.test.so`: the TEST build has holds of seconds). The IDL has 51 instructions. No account needs migrating and none exists yet. |
 | The database | One new migration, `0005_growth_v3.sql`, applied by the next deploy like any other (8.1). It only adds columns and tables. |
 | The SDK | `@bop/sdk` 3.0.0. The site and the keeper each install a packed copy, so both must be rebuilt after it changes. |
-| pump.fun on devnet (4.1) | **Still not looked at.** The read-only survey this version planned was not approved and did not run. The SDK and the keeper therefore mark devnet's capabilities unknown, and `/healthz` says so in a warning. Do the look in 4.1 before the first devnet launch. If a call the vault makes is missing there, the choices are the ones in 4.1: a private test cluster, a small guarded mainnet trial after section 9, or wait. |
+| pump.fun on devnet (4.1) | **Looked at on 2026-11-30, read-only** (see 4.1). A different, older build than the tests used, but every instruction the vault and the SDK call is there with the same interface. SOL only (no USDC), curves 100 times smaller, and the keeper's collect and rewards thresholds need lowering for section 7. `pump-caps.ts` still has no devnet row, so the SDK and the keeper keep warning that devnet's capabilities are unknown; that is a note, not a pause. |
 | Site flags | `NEXT_PUBLIC_TRADE_ENABLED` and `NEXT_PUBLIC_CRANK_ENABLED` are not in `render.yaml`, so both are off on a blueprint deploy: the trade tab holds no field and "Poke the vault" has no button. Each needs exactly `true` and "Save, rebuild, and deploy". Every creator option of version 3 is off until a creator switches it on in the form. |
 
 ### 13.2 Running it
