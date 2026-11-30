@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { WalletControl } from "@/components/wallet/WalletControl";
 import { CONFIG } from "@/lib/config";
@@ -31,6 +31,7 @@ export function HeldShareClaim({ mint, slot, share = null, shareOfPayout }: { mi
   const now = useSyncExternalStore(clockStore.subscribe, clockStore.getSnapshot, clockStore.getServerSnapshot);
   const [work, setWork] = useState<Work>({ state: "idle" });
   const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (CONFIG.chain) captureClaimLink(mint, window.location, window.history);
@@ -58,13 +59,19 @@ export function HeldShareClaim({ mint, slot, share = null, shareOfPayout }: { mi
       setWork({ state: "failed", reason: ACT.unexpected });
     }
   };
-  const forget = () => { setWork({ state: "forgotten", slot: link?.kind === "link" ? link.slot : slot ?? 0 }); forgetClaimLink(); };
+  // The box's buttons go once the link is forgotten: focus goes to the box's title. Not while a claim is with the wallet.
+  const forget = (event: MouseEvent<HTMLButtonElement>) => {
+    if (work.state === "working") return;
+    if (document.activeElement === event.currentTarget) title.current?.focus();
+    setWork({ state: "forgotten", slot: link?.kind === "link" ? link.slot : slot ?? 0 });
+    forgetClaimLink();
+  };
   const busy = work.state === "working";
   const shownSlot = work.state === "done" || work.state === "forgotten" ? work.slot : link?.kind === "link" ? link.slot : slot ?? 0;
 
   return (
     <section className={s.box} aria-labelledby={titleId}>
-      <h3 className="title" id={titleId}>{HELD.title(shownSlot + 1)}</h3>
+      <h3 ref={title} className="title" id={titleId} tabIndex={-1}>{HELD.title(shownSlot + 1)}</h3>
       <div className={s.status} role="status" aria-live="polite">
         {work.state === "done" ? (
           <div className={s.row}>

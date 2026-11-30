@@ -67,7 +67,8 @@ export function WalletControl({ variant, id }: Props) {
             <ul className={styles.list}>
               {wallet.options.map((option) => (
                 <li key={option.name}>
-                  <button type="button" className={styles.item} disabled={busy} onClick={() => { void connectWallet(option.name).then(() => { if (walletStore.getSnapshot().status === "connected") close(); }); }}>
+                  {/* aria-disabled, not disabled: the wallet pressed keeps its focus while it asks, and after a refusal. */}
+                  <button type="button" className={styles.item} aria-disabled={busy || undefined} onClick={() => { if (busy) return; void connectWallet(option.name).then(() => { if (walletStore.getSnapshot().status === "connected") close(); }); }}>
                     {/* A wallet's own icon, as the data: URI the wallet supplied. Nothing is fetched. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     {option.icon ? <img src={option.icon} alt="" width={20} height={20} /> : <span className={styles.blank} aria-hidden="true" />}

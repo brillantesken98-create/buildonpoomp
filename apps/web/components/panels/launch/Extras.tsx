@@ -176,13 +176,30 @@ export function Extras({ ref, values, errors, show, change, enabled, facts, fact
                 invalid={at?.row === i && at.part === "b"} aria-describedby={at?.row === i && at.part === "b" ? errorId : undefined}
                 onChange={(e) => set(rows.map((r, j) => (j === i ? { ...r, releasePct: e.target.value } : r)))} autoComplete="off"
               />
-              <IconButton label={`Remove milestone ${i + 1}`} className={s.rowRemove} onClick={() => set(rows.filter((_, j) => j !== i))}><CloseIcon /></IconButton>
+              <IconButton
+                id={`launch-x-${prefix}-${i}-remove`} label={`Remove milestone ${i + 1}`} className={s.rowRemove}
+                // Rows are kept by place: the next milestone moves up under this button. The last row's button goes with
+                // its row, so focus goes to the row above, or to "add a milestone" when no row is left.
+                onClick={(e) => {
+                  if (i === rows.length - 1 && document.activeElement === e.currentTarget) document.getElementById(i > 0 ? `launch-x-${prefix}-${i - 1}-remove` : `launch-x-${prefix}-add`)?.focus();
+                  set(rows.filter((_, j) => j !== i));
+                }}
+              ><CloseIcon /></IconButton>
             </div>
             {at?.row === i ? <ListError id={errorId} text={said} /> : null}
           </div>
         ))}
         {at ? null : <ListError id={errorId} text={said} />}
-        {rows.length < EXTRA_LIMITS.maxMilestones ? <Button tone="soft" size="s" icon={<PlusIcon />} className={s.rowAdd} onClick={() => set([...rows, fresh])}>add a milestone</Button> : null}
+        {rows.length < EXTRA_LIMITS.maxMilestones ? (
+          <Button
+            id={`launch-x-${prefix}-add`} tone="soft" size="s" icon={<PlusIcon />} className={s.rowAdd}
+            // The press that fills the list takes this button away: focus goes to the new row's reading.
+            onClick={(e) => {
+              if (rows.length + 1 === EXTRA_LIMITS.maxMilestones && document.activeElement === e.currentTarget) window.setTimeout(() => document.getElementById(`launch-x-${prefix}-${rows.length}-cap`)?.focus(), 0);
+              set([...rows, fresh]);
+            }}
+          >add a milestone</Button>
+        ) : null}
       </div>
     );
   };
@@ -331,7 +348,17 @@ export function Extras({ ref, values, errors, show, change, enabled, facts, fact
                           onChange={(e) => change({ team: values.team.map((r, j) => (j === i ? { ...r, pct: e.target.value } : r)) })} autoComplete="off"
                         />
                         <span className={s.teamEnds}>{link ? HELD.listed : address && !addressProblem(address) ? <>ends <span className={s.address}>{address.slice(-6)}</span></> : null}</span>
-                        <IconButton label={`Remove wallet ${i + 1}`} className={s.rowRemove} disabled={values.team.length === 1} onClick={() => change({ team: values.team.filter((_, j) => j !== i) })}><CloseIcon /></IconButton>
+                        {/* aria-disabled, not disabled: the one wallet left cannot go, and removing wallet 1 of 2 leaves this
+                            button on that wallet's row with the focus it has. Rows are kept by place: the next wallet moves up
+                            under this button. The last row's button goes with its row, so focus goes to the row above. */}
+                        <IconButton
+                          id={`launch-x-team-${i}-remove`} label={`Remove wallet ${i + 1}`} className={s.rowRemove} aria-disabled={values.team.length === 1 || undefined}
+                          onClick={(e) => {
+                            if (values.team.length === 1) return;
+                            if (i === values.team.length - 1 && document.activeElement === e.currentTarget) document.getElementById(`launch-x-team-${i - 1}-remove`)?.focus();
+                            change({ team: values.team.filter((_, j) => j !== i) });
+                          }}
+                        ><CloseIcon /></IconButton>
                       </div>
                       {bad ? <ListError id="launch-x-team-error" text={teamSaid} /> : null}
                     </div>
@@ -339,7 +366,16 @@ export function Extras({ ref, values, errors, show, change, enabled, facts, fact
                 })}
                 <p className={s.say} aria-live="polite">The shares add up to {percent(teamSum)}.</p>
                 {teamAt ? null : <ListError id="launch-x-team-error" text={teamSaid} />}
-                {values.team.length < EXTRA_LIMITS.maxTeam ? <Button tone="soft" size="s" icon={<PlusIcon />} className={s.rowAdd} onClick={() => change({ team: [...values.team, { wallet: "", pct: "" }] })}>add a wallet</Button> : null}
+                {values.team.length < EXTRA_LIMITS.maxTeam ? (
+                  <Button
+                    tone="soft" size="s" icon={<PlusIcon />} className={s.rowAdd}
+                    // The press that fills the list takes this button away: focus goes to the new row's address.
+                    onClick={(e) => {
+                      if (values.team.length + 1 === EXTRA_LIMITS.maxTeam && document.activeElement === e.currentTarget) window.setTimeout(() => document.getElementById(`launch-x-team-${values.team.length}-wallet`)?.focus(), 0);
+                      change({ team: [...values.team, { wallet: "", pct: "" }] });
+                    }}
+                  >add a wallet</Button>
+                ) : null}
               </div>
               {anyHeld ? (
                 <>

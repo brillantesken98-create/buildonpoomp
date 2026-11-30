@@ -110,6 +110,7 @@ export function CoinGrid({ coins, example, state, live = true, className }: Coin
   const uid = useId();
   const root = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const [fit, setFit] = useState<Fit | null>(null);
   const [sort, setSort] = useState<Sort>("newest");
   const [query, setQuery] = useState("");
@@ -250,7 +251,7 @@ export function CoinGrid({ coins, example, state, live = true, className }: Coin
             <label className={s.search}>
               <span className="sr-only">Search coins by name or ticker</span>
               <SearchIcon className={s.searchIcon} />
-              <input className={s.searchInput} type="search" value={query} placeholder="find a coin" autoComplete="off" spellCheck={false} enterKeyHint="search" onChange={(event) => { setQuery(event.target.value); setPage(0); setDir(0); setQuiet(true); }} />
+              <input ref={search} className={s.searchInput} type="search" value={query} placeholder="find a coin" autoComplete="off" spellCheck={false} enterKeyHint="search" onChange={(event) => { setQuery(event.target.value); setPage(0); setDir(0); setQuiet(true); }} />
             </label>
             <fieldset className={s.sort}>
               <legend className="sr-only">Sort the coins</legend>
@@ -270,7 +271,8 @@ export function CoinGrid({ coins, example, state, live = true, className }: Coin
           <div className={s.none}>
             <Poomp pose="oops" className={s.nonePoomp} />
             <p className={s.noneLine} role="status">No coin matches &ldquo;{query.trim()}&rdquo;.</p>
-            <Button tone="soft" size="s" onClick={() => { setQuery(""); setPage(0); setQuiet(true); }}>clear the search</Button>
+            {/* The button goes with the empty result it sits in: focus goes back to the search field. */}
+            <Button tone="soft" size="s" onClick={(e) => { if (document.activeElement === e.currentTarget) search.current?.focus(); setQuery(""); setPage(0); setQuiet(true); }}>clear the search</Button>
           </div>
         ) : (
           <ul key={`${at}:${fit?.cols ?? 0}x${fit?.rows ?? 0}`} className={s.grid} style={gridStyle} data-mode={quiet ? "quiet" : dir > 0 ? "next" : dir < 0 ? "prev" : "first"} data-wall={empty ? "" : undefined}>

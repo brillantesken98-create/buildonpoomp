@@ -167,6 +167,10 @@
 .teamLine .rowRemove { grid-area: remove; }
 .teamEnds { grid-area: ends; display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: 3.25rem; color: var(--muted); font-size: var(--step-small); white-space: nowrap; overflow: hidden; }
 .rowRemove { margin-bottom: 0.25rem; }
+/* "Remove wallet 1" while it is the only wallet is aria-disabled, so a press that leaves one row keeps its focus; it is
+   drawn as a disabled IconButton. The element name outweighs the IconButton's own colour, wherever the production
+   stylesheet puts it. */
+button.rowRemove[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
 .rowAdd { justify-self: start; }
 .pairCols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 .pairCols dt { color: var(--muted); font-size: var(--step-small); line-height: 1.3; }

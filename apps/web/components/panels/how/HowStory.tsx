@@ -66,6 +66,8 @@ export function HowStory() {
   const number = useRef<HTMLSpanElement>(null);
   const story = useRef<Story | null>(null);
   const atNow = useRef(0);
+  const beats = useRef<HTMLOListElement>(null);
+  const dots = useRef<HTMLOListElement>(null);
 
   // GSAP is fetched only when this panel is first opened.
   useEffect(() => {
@@ -129,7 +131,10 @@ export function HowStory() {
       else if (event.key === "End") to = LAST;
       if (to < 0 || to > LAST) return;
       event.preventDefault();
+      const from = atNow.current;
       go(to);
+      // A "?" in the beat on screen hides with its beat: focus goes to the dot of the beat that shows now.
+      if (to !== from && target instanceof Node && beats.current?.contains(target)) dots.current?.querySelectorAll("button")[to]?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -138,7 +143,7 @@ export function HowStory() {
   const atEnd = at === LAST;
   return (
     <div className={s.story} data-live={live ? "" : undefined} role="group" aria-roledescription="story" aria-label="Where the creator fees go, in four steps">
-      <ol className={s.beats}>
+      <ol ref={beats} className={s.beats}>
         {BEATS.map((beat, n) => (
           <li key={beat.id} className={s.beat} data-on={n === at ? "" : undefined}>
             <div className={`${s.frame} ${s.pic}`}>
@@ -169,7 +174,7 @@ export function HowStory() {
         {/* aria-disabled, not disabled: at the first beat the button keeps the focus it has. A press there does nothing
             (go() would say step 1 again and stop the opening play). */}
         <IconButton label="Previous step" tone="soft" aria-disabled={at === 0 || undefined} onClick={() => { if (at > 0) go(at - 1); }}><ArrowLeftIcon /></IconButton>
-        <ol className={s.dots}>
+        <ol ref={dots} className={s.dots}>
           {BEATS.map((beat, n) => (
             <li key={beat.id}>
               <button type="button" className={s.dot} aria-label={`Step ${n + 1}: ${beat.name}`} aria-current={n === at ? "step" : undefined} onClick={() => go(n)} />

@@ -26,6 +26,8 @@ export function QuestionDeck() {
   const [said, setSaid] = useState("");
   const atNow = useRef(0);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const cards = useRef<HTMLOListElement>(null);
+  const dots = useRef<HTMLOListElement>(null);
 
   const go = useCallback((to: number) => {
     const next = Math.min(LAST, Math.max(0, to));
@@ -51,7 +53,10 @@ export function QuestionDeck() {
       else if (event.key === "End") to = LAST;
       if (to < 0 || to > LAST) return;
       event.preventDefault();
+      const from = atNow.current;
       go(to);
+      // A "?" in the card on screen hides with its card: focus goes to the dot of the card that shows now.
+      if (atNow.current !== from && target instanceof Node && cards.current?.contains(target)) dots.current?.querySelectorAll("button")[atNow.current]?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -83,7 +88,7 @@ export function QuestionDeck() {
 
       <div className={s.cardWrap}>
       <Poomp pose={pose} className={s.peek} />
-      <ol className={s.cards} data-dir={dir} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { swipe.current = null; }}>
+      <ol ref={cards} className={s.cards} data-dir={dir} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { swipe.current = null; }}>
         {QUESTIONS.map((item, n) => (
           <li key={item.id} className={s.card} data-on={n === at ? "" : undefined}>
             <h3 className={s.q}>{item.q}</h3>
@@ -99,7 +104,7 @@ export function QuestionDeck() {
       <div className={s.controls}>
         {/* aria-disabled, not disabled: an arrow that reaches either end keeps the focus it has. go() stops at the ends. */}
         <IconButton label="Previous question" tone="soft" aria-disabled={at === 0 || undefined} onClick={() => go(at - 1)}><ArrowLeftIcon /></IconButton>
-        <ol className={s.dots}>
+        <ol ref={dots} className={s.dots}>
           {QUESTIONS.map((item, n) => (
             <li key={item.id}>
               <button type="button" className={s.dot} aria-label={`Question ${n + 1}: ${item.q}`} aria-current={n === at ? "step" : undefined} onClick={() => go(n)} />

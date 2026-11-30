@@ -23,9 +23,10 @@
 .error { color: var(--danger-light); font-weight: 600; max-width: none; }
 .list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target); padding: 0 var(--space-4); border-radius: var(--radius-round); background: var(--mint-pale); color: var(--deep); font-weight: 600; text-align: left; cursor: pointer; transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
-.item:disabled { color: var(--muted-light); cursor: progress; }
+/* While a wallet is asked, every item is aria-disabled (the one pressed keeps its focus): drawn as before. */
+.item[aria-disabled="true"] { color: var(--muted-light); cursor: progress; }
 .item img, .blank { flex: none; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-round); }
-@media (hover: hover) and (pointer: fine) { .item:hover:not(:disabled) { background: var(--deep); color: var(--cream); } }
+@media (hover: hover) and (pointer: fine) { .item:hover:not([aria-disabled="true"]) { background: var(--deep); color: var(--cream); } }
 @media (max-width: 35.99em) { .wrap[data-variant="header"] { display: flex; width: 100%; } .wrap[data-variant="header"] .trigger { width: 100%; } }
 @media (prefers-reduced-motion: reduce) {
   .trigger { transition: background-color var(--t-hover) ease, color var(--t-hover) ease; }
