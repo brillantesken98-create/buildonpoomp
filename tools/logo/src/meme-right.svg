@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The four panel right meme on a sunny grass field. Top left: poomp the brick beams with his arms up and says: i lockd my coin's rules at launch. Top right: a peach brick smiles and asks: so u can stil change them later, right? Bottom left: poomp just stares back with a flat mouth and says nothing. Bottom right: the peach brick's smile turns into a worried wobble: ...right?">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (top left: happy pose; bottom left: idle eyes with the
+     sleepy pose's flat line mouth) in the colours of app/globals.css. The peach brick is poomp's body shape in peach
+     (top right: idle face; bottom right: oops face). It does not update itself: if poomp's drawing changes there,
+     redraw him here. pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <clipPath id="panel"><rect width="579" height="579"/></clipPath>
+    <!-- the sunny field, as seen behind poomp; the peach brick's shots use it mirrored -->
+    <g id="field" stroke-linejoin="round" stroke-linecap="round">
+      <rect width="579" height="579" fill="#d6f6e2"/>
+      <path d="M554.7 90.8 549.5 110.1M521.8 74.6 509.6 90.4M497.6 47 480.3 57" fill="none" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="579" cy="0" r="80" fill="#ffe7a3" stroke="#0c3630" stroke-width="8"/>
+      <path d="M-10 356C80 322 180 316 290 340 380 360 470 326 589 334V600H-10Z" fill="#b6f0d0" stroke="#0c3630" stroke-width="7"/>
+      <path d="M-10 436C120 416 300 412 589 430V600H-10Z" fill="#cfeeb0" stroke="#0c3630" stroke-width="7"/>
+      <g stroke="#17694a" stroke-width="7" fill="none">
+        <path d="M22 528 30 506M38 528 40 502M54 528 48 508"/>
+        <path d="M500 520 508 498M516 520 518 494M532 520 526 500"/>
+      </g>
+    </g>
+    <!-- poomp's body and eye whites (BrickBody, then the eyes of BrickFace) -->
+    <g id="poomp" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+      <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+      <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+      <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    </g>
+    <!-- the other brick: poomp's body shape in peach, with the same eye whites -->
+    <g id="peach" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="13"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#f1fbf2" stroke-width="9"/>
+      <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="1200" fill="#fcfffc"/>
+
+  <!-- 1. poomp, happy: i lockd my coin's rules at launch -->
+  <g transform="translate(14 14)">
+    <g clip-path="url(#panel)">
+      <use xlink:href="#field"/>
+      <g transform="translate(262 436) rotate(-3) scale(1.3)" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/>
+        <path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+        <use xlink:href="#poomp"/>
+        <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+        <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+        <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+      </g>
+      <path d="M56 16H396A40 40 0 0 1 436 56V194A40 40 0 0 1 396 234H300L280 290 252 234H56A40 40 0 0 1 16 194V56A40 40 0 0 1 56 16Z" fill="#fcfffc" stroke="#0c3630" stroke-width="9" stroke-linejoin="round"/>
+      <g class="h" font-size="60" fill="#1f3329" text-anchor="middle">
+        <text x="226" y="83">i lockd my</text>
+        <text x="226" y="147">coin's rules</text>
+        <text x="226" y="211">at launch</text>
+      </g>
+    </g>
+    <rect width="579" height="579" fill="none" stroke="#0c3630" stroke-width="8"/>
+  </g>
+
+  <!-- 2. the peach brick, smiling: so u can stil change them later, right? -->
+  <g transform="translate(607 14)">
+    <g clip-path="url(#panel)">
+      <use xlink:href="#field" transform="translate(579 0) scale(-1 1)"/>
+      <g transform="translate(317 436) rotate(3) scale(1.3)" stroke-linejoin="round" stroke-linecap="round">
+        <use xlink:href="#peach"/>
+        <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+        <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/>
+        <path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+      </g>
+      <path d="M163 16H523A40 40 0 0 1 563 56V198A40 40 0 0 1 523 238H330L300 292 280 238H163A40 40 0 0 1 123 198V56A40 40 0 0 1 163 16Z" fill="#fcfffc" stroke="#0c3630" stroke-width="9" stroke-linejoin="round"/>
+      <g class="h" font-size="60" fill="#1f3329" text-anchor="middle">
+        <text x="343" y="81">so u can stil</text>
+        <text x="343" y="144">change them</text>
+        <text x="343" y="207">later, right?</text>
+      </g>
+    </g>
+    <rect width="579" height="579" fill="none" stroke="#0c3630" stroke-width="8"/>
+  </g>
+
+  <!-- 3. poomp, a closer shot: says nothing. idle eyes, and the sleepy pose's flat mouth drawn wider, so it reads as a
+       deadpan line across the seam rather than a cross -->
+  <g transform="translate(14 607)">
+    <g clip-path="url(#panel)">
+      <use xlink:href="#field"/>
+      <g transform="translate(286 408) rotate(-3) scale(1.55)" stroke-linejoin="round" stroke-linecap="round">
+        <use xlink:href="#poomp"/>
+        <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+        <path d="M-40 52 52 45" fill="none" stroke="#0c3630" stroke-width="10"/>
+      </g>
+    </g>
+    <rect width="579" height="579" fill="none" stroke="#0c3630" stroke-width="8"/>
+  </g>
+
+  <!-- 4. the peach brick, same shot: the smile wobbles into the oops mouth. ...right? -->
+  <g transform="translate(607 607)">
+    <g clip-path="url(#panel)">
+      <use xlink:href="#field" transform="translate(579 0) scale(-1 1)"/>
+      <g transform="translate(317 436) rotate(3) scale(1.3)" stroke-linejoin="round" stroke-linecap="round">
+        <use xlink:href="#peach"/>
+        <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+        <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+        <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+      </g>
+      <path d="M163 64H523A40 40 0 0 1 563 104V198A40 40 0 0 1 523 238H330L300 292 280 238H163A40 40 0 0 1 123 198V104A40 40 0 0 1 163 64Z" fill="#fcfffc" stroke="#0c3630" stroke-width="9" stroke-linejoin="round"/>
+      <text x="343" y="178" class="h" font-size="108" fill="#1f3329" text-anchor="middle">...right?</text>
+    </g>
+    <rect width="579" height="579" fill="none" stroke="#0c3630" stroke-width="8"/>
+  </g>
+</svg>

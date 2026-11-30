@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The domino effect meme. A row of dominoes grows from tiny at the left to gigantic at the right. A tiny poomp brick pokes the first, tiny domino with one arm, and it starts to tip. By it: one brick red the manual. On the gigantic last domino: the people own the game.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (looking pose, pupils pointed at the domino, with one
+     arm out like the oops pose's, straightened into a poke) in the colours of app/globals.css.
+     It does not update itself: if poomp's drawing changes there, redraw him here. pump.fun is named in words only:
+     never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <rect width="1200" height="1200" fill="#ffe7a3"/>
+  <rect y="1100" width="1200" height="100" fill="#2fa873"/>
+  <path d="M0 1100H1200" stroke="#0c3630" stroke-width="10"/>
+
+  <!-- the label, by the tiny domino -->
+  <g class="h" fill="#1f3329" font-size="78">
+    <text x="24" y="786">one brick</text>
+    <text x="24" y="864">red the</text>
+    <text x="24" y="942">manual</text>
+  </g>
+
+  <!-- poomp: looking pose, poking -->
+  <g transform="translate(92 1044) scale(.56)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M118-10 196-40" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M118-10 196-40" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-40" cy="-16" r="13" fill="#0c3630"/><circle cx="50.5" cy="-24" r="9" fill="#0c3630"/>
+    <circle cx="8" cy="48" r="8" fill="#0c3630"/>
+  </g>
+
+  <!-- the dominoes, tiny to gigantic -->
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(11 230 1100)">
+      <rect x="192" y="1016" width="38" height="84" rx="7" fill="#1f3329" stroke="#0c3630" stroke-width="7"/>
+      <path d="M198 1058H224" stroke="#3a5547" stroke-width="3"/>
+      <g fill="#fcfcfc"><circle cx="211" cy="1037" r="4.2"/><circle cx="201.5" cy="1069.5" r="4.2"/><circle cx="220.5" cy="1088.5" r="4.2"/></g>
+    </g>
+    <rect x="260" y="970" width="52" height="130" rx="9" fill="#1f3329" stroke="#0c3630" stroke-width="8"/>
+    <path d="M268 1035H304" stroke="#3a5547" stroke-width="4"/>
+    <g fill="#fcfcfc"><circle cx="274" cy="990.5" r="5.2"/><circle cx="298" cy="1014.5" r="5.2"/><circle cx="286" cy="1067.5" r="5.2"/></g>
+    <rect x="334" y="872" width="90" height="228" rx="14" fill="#1f3329" stroke="#0c3630" stroke-width="10"/>
+    <path d="M345 986H413" stroke="#3a5547" stroke-width="6"/>
+    <g fill="#fcfcfc"><circle cx="357" cy="907" r="8.5"/><circle cx="379" cy="929" r="8.5"/><circle cx="401" cy="951" r="8.5"/><circle cx="357" cy="1021" r="8.5"/><circle cx="401" cy="1065" r="8.5"/></g>
+    <rect x="448" y="690" width="164" height="410" rx="22" fill="#1f3329" stroke="#0c3630" stroke-width="12"/>
+    <path d="M466 895H594" stroke="#3a5547" stroke-width="8"/>
+    <g fill="#fcfcfc"><circle cx="490" cy="752.5" r="14.5"/><circle cx="570" cy="752.5" r="14.5"/><circle cx="490" cy="832.5" r="14.5"/><circle cx="570" cy="832.5" r="14.5"/><circle cx="490" cy="957.5" r="14.5"/><circle cx="530" cy="997.5" r="14.5"/><circle cx="570" cy="1037.5" r="14.5"/></g>
+    <rect x="634" y="60" width="546" height="1040" rx="40" fill="#1f3329" stroke="#0c3630" stroke-width="14"/>
+    <path d="M672 580H1142" stroke="#3a5547" stroke-width="12"/>
+  </g>
+  <g class="d" fill="#fcfcfc" text-anchor="middle" font-size="124">
+    <text x="907" y="298">THE</text>
+    <text x="907" y="430">PEOPLE</text>
+    <text x="907" y="752" fill="#4ed290">OWN</text>
+    <text x="907" y="884">THE</text>
+    <text x="907" y="1016">GAME</text>
+  </g>
+</svg>

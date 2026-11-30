@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="They said, we are. On a dark band at the top: they said the trenches would hit a wall. Below, a whole brick wall built from small smiling bricks in green, butter, peach, pink and mint, every one with a googly face grinning out at the viewer. Near the middle of the wall, poomp the brick pops out a little in a yellow hard hat. A paper strip across the wall reads: we ARE the wall.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (the looking pose's pupils with the happy pose's grin,
+     under a hard hat) in the colours of app/globals.css. Every other brick in the wall is his body in one flat palette
+     fill, with eyes and mouths mixed from the six poses. It does not update itself: if poomp's drawing changes there,
+     redraw him here. pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <path id="body" d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" stroke="#0c3630" stroke-width="13"/>
+    <g id="eyes" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"><circle cx="-52" cy="-14" r="30"/><circle cx="42" cy="-22" r="21"/></g>
+    <g id="look" fill="#0c3630"><circle cx="-52" cy="-14" r="13"/><circle cx="42" cy="-22" r="9"/></g>
+    <g id="idle" fill="#0c3630"><circle cx="-62" cy="-4" r="12"/><circle cx="50" cy="-30" r="8"/></g>
+    <g id="up" fill="#0c3630"><circle cx="-52" cy="-27" r="12"/><circle cx="42" cy="-32" r="8"/></g>
+    <g id="oops" fill="#0c3630"><circle cx="-66" cy="-22" r="11"/><circle cx="54" cy="-12" r="8"/></g>
+    <g id="hide" fill="#0c3630"><circle cx="-58" cy="-30" r="12"/><circle cx="37" cy="-34" r="8"/></g>
+    <g id="sleepy" fill="#0c3630"><circle cx="-52" cy="-1" r="11"/><circle cx="42" cy="-11" r="7"/></g>
+    <g id="lids" stroke="#0c3630" stroke-width="9"><path d="M-82-12A30 30 0 0 1-22-12Z"/><path d="M21-20A21 21 0 0 1 63-20Z"/></g>
+    <g id="grin"><path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/><path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/></g>
+    <g id="tongue"><path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/></g>
+  </defs>
+
+  <!-- the wall: mortar, then every brick in running bond -->
+  <rect y="256" width="1200" height="944" fill="#bad2d2"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(79.9 329.1) scale(0.66)"><use href="#body" fill="#ffc7d4"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#ffc7d4"/><use href="#grin"/></g>
+    <g transform="translate(288 329.1) rotate(-0.3) scale(0.66)"><use href="#body" fill="#4ed290"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(496 329.1) rotate(0.2) scale(0.66)"><use href="#body" fill="#ffe7a3"/><use href="#eyes"/><use href="#up"/><use href="#grin"/></g>
+    <g transform="translate(704 329.1) rotate(-1.1) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#look"/><use href="#tongue"/></g>
+    <g transform="translate(912 329.1) rotate(-1.1) scale(0.66)"><use href="#body" fill="#b6f0d0"/><use href="#eyes"/><use href="#oops"/><use href="#grin"/></g>
+    <g transform="translate(1120 329.1) rotate(-0.7) scale(0.66)"><use href="#body" fill="#ffd3b8"/><use href="#eyes"/><use href="#idle"/><use href="#grin"/></g>
+    <g transform="translate(-24.1 463.2) rotate(-0.7) scale(0.66)"><use href="#body" fill="#ffe7a3"/><use href="#eyes"/><use href="#idle"/><use href="#tongue"/></g>
+    <g transform="translate(184 463.2) rotate(-0.9) scale(0.66)"><use href="#body" fill="#ffd3b8"/><use href="#eyes"/><use href="#hide"/><use href="#tongue"/></g>
+    <g transform="translate(392 463.2) rotate(-1.2) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#cfeeb0"/><use href="#tongue"/></g>
+    <g transform="translate(600 463.2) rotate(-0.6) scale(0.66)"><use href="#body" fill="#4ed290"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(808 463.2) rotate(-0.8) scale(0.66)"><use href="#body" fill="#ffc7d4"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#ffc7d4"/><use href="#grin"/></g>
+    <g transform="translate(1016 463.2) rotate(0.2) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#look"/><use href="#tongue"/></g>
+    <g transform="translate(1224.1 463.2) scale(0.66)"><use href="#body" fill="#b6f0d0"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(79.9 597.3) rotate(-0.6) scale(0.66)"><use href="#body" fill="#b6f0d0"/><use href="#eyes"/><use href="#idle"/><use href="#grin"/></g>
+    <g transform="translate(288 597.3) rotate(-0.3) scale(0.66)"><use href="#body" fill="#4ed290"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(496 597.3) rotate(0.1) scale(0.66)"><use href="#body" fill="#ffc7d4"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#ffc7d4"/><use href="#grin"/></g>
+    <g transform="translate(704 597.3) rotate(0.8) scale(0.66)"><use href="#body" fill="#ffd3b8"/><use href="#eyes"/><use href="#oops"/><use href="#grin"/></g>
+    <g transform="translate(912 597.3) rotate(0.6) scale(0.66)"><use href="#body" fill="#b6f0d0"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(1120 597.3) rotate(0.5) scale(0.66)"><use href="#body" fill="#ffe7a3"/><use href="#eyes"/><use href="#idle"/><use href="#tongue"/></g>
+    <g transform="translate(-24.1 731.4) rotate(0.8) scale(0.66)"><use href="#body" fill="#ffe7a3"/><use href="#eyes"/><use href="#look"/><use href="#tongue"/></g>
+    <g transform="translate(184 731.4) rotate(0.9) scale(0.66)"><use href="#body" fill="#ffd3b8"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#ffd3b8"/><use href="#tongue"/></g>
+    <g transform="translate(392 731.4) rotate(-0.7) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#idle"/><use href="#grin"/></g>
+    <g transform="translate(808 731.4) rotate(-0.5) scale(0.66)"><use href="#body" fill="#ffc7d4"/><use href="#eyes"/><use href="#look"/><use href="#tongue"/></g>
+    <g transform="translate(1016 731.4) rotate(0.9) scale(0.66)"><use href="#body" fill="#4ed290"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#4ed290"/><use href="#grin"/></g>
+    <g transform="translate(1224.1 731.4) rotate(-0.3) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(79.9 865.5) rotate(-0.6) scale(0.66)"><use href="#body" fill="#4ed290"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(288 865.5) rotate(-0.9) scale(0.66)"><use href="#body" fill="#ffc7d4"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#ffc7d4"/><use href="#grin"/></g>
+    <g transform="translate(496 865.5) rotate(-0.5) scale(0.66)"><use href="#body" fill="#ffd3b8"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(704 865.5) rotate(1.1) scale(0.66)"><use href="#body" fill="#b6f0d0"/><use href="#eyes"/><use href="#idle"/><use href="#grin"/></g>
+    <g transform="translate(912 865.5) rotate(-0.3) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(1120 865.5) rotate(0.3) scale(0.66)"><use href="#body" fill="#ffe7a3"/><use href="#eyes"/><use href="#idle"/><use href="#grin"/></g>
+    <g transform="translate(79.9 1133.7) rotate(0.7) scale(0.66)"><use href="#body" fill="#b6f0d0"/><use href="#eyes"/><use href="#look"/><use href="#tongue"/></g>
+    <g transform="translate(288 1133.7) rotate(0.6) scale(0.66)"><use href="#body" fill="#4ed290"/><use href="#eyes"/><use href="#idle"/><use href="#tongue"/></g>
+    <g transform="translate(496 1133.7) scale(0.66)"><use href="#body" fill="#ffc7d4"/><use href="#eyes"/><use href="#look"/><use href="#tongue"/></g>
+    <g transform="translate(704 1133.7) rotate(0.9) scale(0.66)"><use href="#body" fill="#ffd3b8"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#ffd3b8"/><use href="#grin"/></g>
+    <g transform="translate(912 1133.7) rotate(-0.2) scale(0.66)"><use href="#body" fill="#ffe7a3"/><use href="#eyes"/><use href="#look"/><use href="#grin"/></g>
+    <g transform="translate(1120 1133.7) scale(0.66)"><use href="#body" fill="#cfeeb0"/><use href="#eyes"/><use href="#sleepy"/><use href="#lids" fill="#cfeeb0"/><use href="#grin"/></g>
+  </g>
+
+  <!-- poomp, set in the wall a size up, in a hard hat -->
+  <g transform="translate(600 749) scale(0.86)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <!-- hard hat: the raised ridge, the dome with a shine, and the brim -->
+    <g stroke="#0c3630">
+      <path d="M-14-120C-14-158-8-176 4-180 16-176 22-158 22-120Z" fill="#ffe7a3" stroke-width="8"/>
+      <path d="M-66-90C-66-142-36-166 4-166 44-166 74-142 74-90Z" fill="#ffe7a3" stroke-width="9"/>
+      <path d="M-14-163V-92M22-163V-92" fill="none" stroke-width="7"/>
+      <path d="M-46-108C-44-126-34-142-22-150" fill="none" stroke="#fcfcfc" stroke-width="8"/>
+      <path d="M-96-89C-96-98-88-101-78-101H86C96-101 104-98 104-89 104-80 96-76 86-76H-78C-88-76-96-80-96-89Z" fill="#ffe7a3" stroke-width="9"/>
+    </g>
+    <!-- face -->
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-14" r="13" fill="#0c3630"/><circle cx="42" cy="-22" r="9" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+
+  <!-- the strip -->
+  <path d="M-20 930.5L20 927.2L60 929.2L100 929.4L140 927.9L180 930.9L220 928.1L260 927.9L300 926.8L340 927.7L380 930.9L420 929.3L460 929.1L500 928.2L540 931L580 929.8L620 930.1L660 929.2L700 928.1L740 926.7L780 929.1L820 926.7L860 928.6L900 930.2L940 927.2L980 927.5L1020 929.6L1060 926.8L1100 930.2L1140 927.9L1180 930L1220 928.2L1220 1088.6L1180 1089.3L1140 1091.3L1100 1089.6L1060 1089.1L1020 1091.5L980 1091L940 1089.2L900 1088.1L860 1092.3L820 1092.4L780 1091L740 1090.3L700 1092.5L660 1089.2L620 1088.4L580 1089.4L540 1089.6L500 1090L460 1088L420 1092.2L380 1087.9L340 1090.5L300 1092.5L260 1090.7L220 1088.8L180 1088L140 1092.1L100 1089L60 1089.1L20 1090.9L-20 1088.4Z" fill="#fcfffc" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+  <text x="602" y="1060" class="h" font-size="148" fill="#1f3329" text-anchor="middle">we<tspan dx="34">ARE</tspan><tspan dx="34">the</tspan><tspan dx="34">wall</tspan></text>
+
+  <!-- the band -->
+  <rect width="1200" height="256" fill="#1f3329"/>
+  <g class="d" fill="#f1fbf2" text-anchor="middle" font-size="84">
+    <text x="600" y="113">THEY<tspan dx="26">SAID</tspan><tspan dx="26">THE</tspan><tspan dx="26">TRENCHES</tspan></text>
+    <text x="600" y="210">WOULD<tspan dx="26">HIT</tspan><tspan dx="26">A</tspan><tspan dx="26">WALL</tspan></text>
+  </g>
+</svg>

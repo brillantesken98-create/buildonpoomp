@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The tag yourself meme. Title: tag yourself. Six poomp bricks in a grid of three by two, each on its own tile with one prop and a hand lettered label. One holds a big magnifying glass that makes his eye huge: reads the fine print. One is buried in tiny browser windows and sweating: 47 tabs open. One dozes with a little z: says wen in his sleep. One sticks his tongue out and pokes a small safe with a long stick: pokes the vault for fun. One beams up at a bag of snacks held over his head: brings snacks to the trenches. One concentrates, writing with a pencil on a paper scroll so long it runs out of the picture: rote the rules. took a nap.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx in the colours of app/globals.css: (1) looking pose,
+     pupils pointed down, the big eye seen through the glass; (2) oops pose; (3) sleepy pose, its z drawn bigger; (4) idle
+     face with the happy pose's left arm, the right arm angled out to hold the stick; (5) happy pose, its arms holding the
+     bag; (6) looking pose, pupils pointed at the pencil tip, one white arm out to hold the pencil. It does not update itself: if poomp's drawing changes there, redraw him here.
+     pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <!-- the brick with its two eye whites; each poomp adds his own pupils and mouth -->
+    <g id="brick">
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+      <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+      <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+      <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+      <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+      <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+      <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+      <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+      <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    </g>
+    <!-- one tiny browser window; its title bar takes the fill of the <use> -->
+    <g id="tab" stroke="#0c3630" stroke-width="5">
+      <rect x="-35" y="-26" width="70" height="52" rx="8" fill="#fcfcfc"/>
+      <path d="M-35-11V-18C-35-22.4-31.4-26-27-26H27C31.4-26 35-22.4 35-18V-11Z"/>
+      <g fill="#0c3630" stroke="none"><circle cx="-25" cy="-18.5" r="3"/><circle cx="-16" cy="-18.5" r="3"/><circle cx="-7" cy="-18.5" r="3"/></g>
+      <path d="M-23 3H23M-23 14H6" fill="none" stroke="#bad2d2" stroke-width="6"/>
+    </g>
+    <path id="tag-bag-shape" d="M-128-230L-119.9-242-111.9-230L-103.8-242-95.7-230L-87.6-242-79.6-230L-71.5-242-63.4-230L-55.4-242-47.3-230L-39.2-242-31.1-230L-23.1-242-15-230L-6.9-242 1.1-230L9.2-242 17.3-230L25.4-242 33.4-230L41.5-242 49.6-230L57.6-242 65.7-230L73.8-242 81.9-230L89.9-242 98-230C108-200 108-148 98-118L89.9-106 81.9-118L73.8-106 65.7-118L57.6-106 49.6-118L41.5-106 33.4-118L25.4-106 17.3-118L9.2-106 1.1-118L-6.9-106-15-118L-23.1-106-31.1-118L-39.2-106-47.3-118L-55.4-106-63.4-118L-71.5-106-79.6-118L-87.6-106-95.7-118L-103.8-106-111.9-118L-119.9-106-128-118C-138-148-138-200-128-230Z"/>
+    <clipPath id="tag-bag"><use href="#tag-bag-shape"/></clipPath>
+    <clipPath id="tag-tile6"><rect x="804" y="684" width="372" height="350" rx="26"/></clipPath>
+  </defs>
+  <rect width="1200" height="1200" fill="#f1fbf2"/>
+
+  <text x="600" y="156" class="d" font-size="150" fill="#1f3329" text-anchor="middle">TAG YOURSELF</text>
+
+  <!-- the six tiles -->
+  <rect x="24" y="186" width="372" height="350" rx="26" fill="#cfeeb0"/>
+  <rect x="414" y="186" width="372" height="350" rx="26" fill="#ffd3b8"/>
+  <rect x="804" y="186" width="372" height="350" rx="26" fill="#cfeeb0"/>
+  <rect x="24" y="684" width="372" height="350" rx="26" fill="#ffd3b8"/>
+  <rect x="414" y="684" width="372" height="350" rx="26" fill="#cfeeb0"/>
+  <rect x="804" y="684" width="372" height="350" rx="26" fill="#ffd3b8"/>
+
+  <!-- 1: the magnifying glass -->
+  <g transform="translate(243 422) rotate(-3) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-124 66-193 37" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-124 66-193 37" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <use href="#brick"/>
+    <circle cx="42" cy="-13" r="9" fill="#0c3630"/>
+    <circle cx="8" cy="48" r="8" fill="#0c3630"/>
+    <path d="M-126 6-211 46" fill="none" stroke="#0c3630" stroke-width="28"/><path d="M-134 10-211 46" fill="none" stroke="#ffd3b8" stroke-width="13"/>
+    <circle cx="-66" cy="-22" r="50" fill="#fcfcfc"/>
+    <circle cx="-66" cy="-22" r="50" fill="#c9f5e0" fill-opacity=".55"/>
+    <circle cx="-66" cy="-5" r="23" fill="#0c3630"/>
+    <path d="M-104-40A42 42 0 0 1-86-58" fill="none" stroke="#fcfcfc" stroke-width="9"/>
+    <circle cx="-108" cy="-24" r="5" fill="#fcfcfc"/>
+    <circle cx="-66" cy="-22" r="62" fill="none" stroke="#0c3630" stroke-width="24"/>
+    <circle cx="-66" cy="-22" r="62" fill="none" stroke="#ffe7a3" stroke-width="10"/>
+    <path d="M-184.7 40.5-193 37" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-184.7 40.5-193 37" fill="none" stroke="#4ed290" stroke-width="12"/>
+  </g>
+
+  <!-- 2: the tabs, oops pose -->
+  <g transform="translate(600 424) rotate(2) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#tab" fill="#ffe7a3" transform="translate(-104 -198) rotate(8)"/>
+    <use href="#tab" fill="#c9f5e0" transform="translate(-6 -214) rotate(-6)"/>
+    <use href="#tab" fill="#b6f0d0" transform="translate(92 -196) rotate(-9)"/>
+    <use href="#tab" fill="#ffe7a3" transform="translate(-146 -120) rotate(-14)"/>
+    <use href="#tab" fill="#b6f0d0" transform="translate(-58 -140) rotate(-4)"/>
+    <use href="#tab" fill="#ffc7d4" transform="translate(34 -146) rotate(6)"/>
+    <use href="#tab" fill="#c9f5e0" transform="translate(150 -142) rotate(12)"/>
+    <use href="#tab" fill="#c9f5e0" transform="translate(-160 -34) rotate(-8)"/>
+    <use href="#tab" fill="#ffe7a3" transform="translate(162 -50) rotate(9)"/>
+    <path d="M-130 26-174-8" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-130 26-174-8" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <use href="#brick"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+    <use href="#tab" fill="#ffc7d4" transform="translate(-146 46) rotate(-10)"/>
+    <use href="#tab" fill="#b6f0d0" transform="translate(152 44) rotate(8)"/>
+  </g>
+
+  <!-- 3: asleep, sleepy pose -->
+  <g transform="translate(985 416) rotate(-6) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#brick"/>
+    <circle cx="-52" cy="-1" r="11" fill="#0c3630"/><circle cx="42" cy="-11" r="7" fill="#0c3630"/>
+    <path d="M-82-12A30 30 0 0 1-22-12Z" fill="#4ed290" stroke="#0c3630" stroke-width="9"/>
+    <path d="M21-20A21 21 0 0 1 63-20Z" fill="#bad2d2" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-14 50 30 46" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M92-118 112-120 94-98 114-100M124-146 138-148 126-132 140-134" fill="none" stroke="#0c3630" stroke-width="7" transform="translate(92 -104) scale(1.6) translate(-92 98)"/>
+  </g>
+
+  <!-- 4: the stick and the vault, happy pose -->
+  <g transform="translate(160 926) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M96-40 142.5-92" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M96-40 142.5-92" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <use href="#brick"/>
+    <circle cx="-62" cy="-4" r="12" fill="#0c3630"/><circle cx="50" cy="-30" r="8" fill="#0c3630"/>
+    <path d="M-40 40C-10 52 30 50 58 36" fill="none" stroke="#0c3630" stroke-width="10"/><path d="M4 48C2 72 10 84 24 82 36 80 38 64 34 46Z" fill="#ffc7d4" stroke="#0c3630" stroke-width="8"/>
+    <rect x="194" y="-6" width="66" height="92" rx="10" fill="#bad2d2" stroke="#0c3630" stroke-width="8"/>
+    <rect x="203" y="3" width="48" height="74" rx="6" fill="none" stroke="#0c3630" stroke-width="4.5"/>
+    <circle cx="222" cy="40" r="15" fill="#ffe7a3" stroke="#0c3630" stroke-width="6"/>
+    <path d="M222 25V33M242 28V54" fill="none" stroke="#0c3630" stroke-width="5.5"/>
+    <path d="M206-20 201-32M227-22V-35M248-20 253-32" fill="none" stroke="#0c3630" stroke-width="6"/>
+    <path d="M128-124 195 24" fill="none" stroke="#0c3630" stroke-width="18"/><path d="M128-124 195 24" fill="none" stroke="#ffe7a3" stroke-width="7"/>
+    <path d="M135.5-84 142.5-92" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M135.5-84 142.5-92" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+  </g>
+
+  <!-- 5: the snack bag overhead, idle face with the happy pose's arms -->
+  <g transform="translate(600 926) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
+    <use href="#tag-bag-shape" fill="#ffe7a3"/>
+    <g clip-path="url(#tag-bag)">
+      <rect x="-140" y="-250" width="260" height="32" fill="#ffd3b8"/>
+      <rect x="-140" y="-130" width="260" height="30" fill="#ffd3b8"/>
+      <path d="M-140-218H120M-140-130H120" fill="none" stroke="#0c3630" stroke-width="6"/>
+    </g>
+    <ellipse cx="-15" cy="-174" rx="64" ry="32" fill="#fcfcfc" stroke="#0c3630" stroke-width="6"/>
+    <g fill="#ffd3b8" stroke="#0c3630" stroke-width="5">
+      <ellipse cx="-44" cy="-172" rx="17" ry="12" transform="rotate(-20 -44 -172)"/>
+      <ellipse cx="-14" cy="-180" rx="17" ry="12" transform="rotate(14 -14 -180)"/>
+      <ellipse cx="16" cy="-168" rx="17" ry="12" transform="rotate(-8 16 -168)"/>
+    </g>
+    <use href="#tag-bag-shape" fill="none" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <use href="#brick"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+
+  <!-- 6: the scroll of rules, so long it comes down from out of the picture -->
+  <g clip-path="url(#tag-tile6)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M1082 650C1078 740 1086 820 1082 900 1080 940 1082 962 1084 984H1160C1158 962 1156 940 1158 900 1162 820 1154 740 1158 650Z" fill="#fcfffc" stroke="#0c3630" stroke-width="6"/>
+    <path d="M1092 688q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 706q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 724q3-4 6 0t6 0t6 0t6 0t6 0t6 0M1092 742q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 760q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 778q3-4 6 0t6 0t6 0t6 0t6 0M1092 796q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 814q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 832q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 850q3-4 6 0t6 0t6 0t6 0t6 0t6 0M1092 868q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 886q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 904q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 922q3-4 6 0t6 0t6 0t6 0t6 0t6 0M1092 940q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M1092 958q3-4 6 0t6 0t6 0t6 0t6 0t6 0t6 0" fill="none" stroke="#3a5547" stroke-width="3.5"/>
+    <rect x="1074" y="976" width="92" height="30" rx="15" fill="#fcfffc" stroke="#0c3630" stroke-width="6"/>
+    <path d="M1086 998H1150" fill="none" stroke="#bad2d2" stroke-width="5"/>
+    <ellipse cx="1160" cy="991" rx="8" ry="15" fill="#fcfffc" stroke="#0c3630" stroke-width="5"/>
+    <path d="M1160 991m-3 0a3 3.5 0 1 1 3 4" fill="none" stroke="#0c3630" stroke-width="3"/>
+  </g>
+  <g transform="translate(940 926) scale(.86)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M124 34 174-34" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M124 34 174-34" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <use href="#brick"/>
+    <circle cx="-39.3" cy="-16.7" r="13" fill="#0c3630"/><circle cx="50.8" cy="-23.9" r="9" fill="#0c3630"/>
+    <circle cx="8" cy="48" r="8" fill="#0c3630"/>
+    <g transform="translate(174 -34) rotate(-35)" stroke="#0c3630" stroke-width="5">
+      <rect x="-50" y="-9" width="12" height="18" rx="5" fill="#ffc7d4"/>
+      <rect x="-38" y="-9" width="10" height="18" fill="#bad2d2"/>
+      <rect x="-28" y="-9" width="60" height="18" fill="#ffe7a3"/>
+      <path d="M32-9 52 0 32 9Z" fill="#ffd3b8"/>
+      <path d="M45-3 52 0 45 3Z" fill="#0c3630"/>
+    </g>
+    <path d="M168.4-26.4 174-34" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M168.4-26.4 174-34" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+  </g>
+
+  <g class="h" font-size="50" fill="#1f3329" text-anchor="middle">
+    <text x="210" y="586">reads the</text><text x="210" y="638">fine print</text>
+    <text x="600" y="586">47 tabs open</text>
+    <text x="990" y="586">says wen in</text><text x="990" y="638">his sleep</text>
+    <text x="210" y="1084">pokes the</text><text x="210" y="1136">vault for fun</text>
+    <text x="600" y="1084">brings snacks</text><text x="600" y="1136">to the trenches</text>
+    <text x="990" y="1084">rote the rules.</text><text x="990" y="1136">took a nap</text>
+  </g>
+</svg>

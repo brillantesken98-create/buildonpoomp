@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The two identical characters pointing at each other meme. In a plain warehouse room, two poomp bricks, mirror images of each other, both in the same tiny paper cat-ear headband, point straight at each other. Caption: when two devs launch the same cat coin in the same block. Under the left one: the og. Under the right one: no, the og.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (looking pose pupils pointed at the other poomp, the oops
+     pose's mouth, and one arm held straight out at him; the right poomp is the same drawing mirrored) in the colours of
+     app/globals.css. The paper cat-ear headband is a prop. It does not update itself: if poomp's drawing changes there,
+     redraw him here. pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+
+  <!-- the room: wall, a doorway, floor -->
+  <rect width="1200" height="1200" fill="#bad2d2"/>
+  <g stroke="#0c3630" stroke-linejoin="round">
+    <path d="M446 1000V502C446 490 456 480 468 480H732C744 480 754 490 754 502V1000Z" fill="#f1fbf2" stroke-width="10"/>
+    <path d="M470 1000V516C470 509 475 504 482 504H718C725 504 730 509 730 516V1000Z" fill="#ffe7a3" stroke-width="8"/>
+    <circle cx="498" cy="772" r="12" fill="#fcfffc" stroke-width="7"/>
+  </g>
+  <rect y="1000" width="1200" height="200" fill="#ffd3b8"/>
+  <path d="M0 1000H1200" stroke="#0c3630" stroke-width="10"/>
+
+  <!-- caption -->
+  <rect width="1200" height="350" fill="#fcfffc"/>
+  <path d="M0 350H1200" stroke="#0c3630" stroke-width="10"/>
+  <g class="d" fill="#1f3329" text-anchor="middle" font-size="84">
+    <text x="600" y="112">WHEN TWO DEVS LAUNCH</text>
+    <text x="600" y="208">THE SAME CAT COIN</text>
+    <text x="600" y="304">IN THE SAME BLOCK</text>
+  </g>
+
+  <!-- the left poomp -->
+  <g transform="translate(262 865) rotate(3) scale(1.45)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- the pointing arm, straight at the other one -->
+    <path d="M126 0 196-4" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M126 0 196-4" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <!-- the tiny paper cat-ear headband -->
+    <path d="M-116-92-98-150-68-92Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="8"/><path d="M-106-101-96-133-80-101Z" fill="#ffc7d4"/>
+    <path d="M18-93 48-151 66-93Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="8"/><path d="M30-102 46-134 56-102Z" fill="#ffc7d4"/>
+    <path d="M-146-50C-146-74-131-89-104-89L84-91" fill="none" stroke="#0c3630" stroke-width="18"/><path d="M-146-50C-146-74-131-89-104-89L84-91" fill="none" stroke="#ffe7a3" stroke-width="8"/>
+    <!-- face: pupils on the other one, mouth from the oops pose -->
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-39" cy="-15" r="13" fill="#0c3630"/><circle cx="51" cy="-23" r="9" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+  </g>
+
+  <!-- the right poomp: the same drawing, mirrored -->
+  <g transform="translate(938 865) rotate(-3) scale(-1.45 1.45)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M126 0 196-4" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M126 0 196-4" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-116-92-98-150-68-92Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="8"/><path d="M-106-101-96-133-80-101Z" fill="#ffc7d4"/>
+    <path d="M18-93 48-151 66-93Z" fill="#ffe7a3" stroke="#0c3630" stroke-width="8"/><path d="M30-102 46-134 56-102Z" fill="#ffc7d4"/>
+    <path d="M-146-50C-146-74-131-89-104-89L84-91" fill="none" stroke="#0c3630" stroke-width="18"/><path d="M-146-50C-146-74-131-89-104-89L84-91" fill="none" stroke="#ffe7a3" stroke-width="8"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-39" cy="-15" r="13" fill="#0c3630"/><circle cx="51" cy="-23" r="9" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+  </g>
+
+  <!-- the labels -->
+  <g class="h" fill="#1f3329" text-anchor="middle" font-size="80">
+    <text x="262" y="1118">the og</text>
+    <text x="938" y="1118">no, the og</text>
+  </g>
+</svg>

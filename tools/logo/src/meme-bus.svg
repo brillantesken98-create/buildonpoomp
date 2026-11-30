@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" role="img" aria-label="The two people on a bus meme, seen down the aisle. Left, in the gloom: a peach brick slumps against a window that shows only a flat rock wall, sweating, a phone held up to its face. Caption: refreshing the chart every 4 seconds. Right, in the sun: poomp the brick leans back at a window full of rolling hills, a sun and one cloud, grinning with his arms up. Caption: logged off. the rules got it.">
+<!-- Poomp's brick is copied from apps/web/components/brick-art.tsx (happy pose, on the right) in the colours of
+     app/globals.css. The brick on the left is poomp's body in peach with the oops face (its own sweat drop) and one
+     arm, holding a phone. It does not update itself: if poomp's drawing changes there, redraw him here.
+     pump.fun is named in words only: never draw its logo here.
+     The fonts are the nearest system stand-ins for the site's League Spartan and Patrick Hand. -->
+  <style>
+    .d { font-family: "Avenir Next", Futura, Impact, sans-serif; font-weight: 900; letter-spacing: -4px; }
+    .h { font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; font-weight: 700; }
+  </style>
+  <defs>
+    <clipPath id="bus-left-glass"><path d="M0 420 480 500 480 600 0 920Z"/></clipPath>
+    <clipPath id="bus-right-glass"><path d="M1200 420 720 500 720 600 1200 920Z"/></clipPath>
+  </defs>
+
+  <!-- the bus, down the aisle: walls, ceiling, the back wall, the floor. Left half in the shade, right half in the sun -->
+  <rect width="600" height="1200" fill="#2c4638"/>
+  <rect x="600" width="600" height="1200" fill="#f1fbf2"/>
+  <path d="M0 0H600V480H480L0 320Z" fill="#1f3329"/>
+  <path d="M600 0H1200V320L720 480H600Z" fill="#fcfffc"/>
+  <path d="M480 480H600V680H480Z" fill="#3a5547"/>
+  <path d="M600 480H720V680H600Z" fill="#d6f6e2"/>
+  <path d="M90 1200 480 680H600V1200Z" fill="#1f3329"/>
+  <path d="M600 680H720L1110 1200H600Z" fill="#b6f0d0"/>
+  <g fill="none" stroke="#0c3630" stroke-width="8" stroke-linejoin="round">
+    <path d="M0 320 480 480H720L1200 320"/>
+    <path d="M480 480V680H720V480"/>
+    <path d="M90 1200 480 680M720 680 1110 1200"/>
+  </g>
+
+  <!-- left windows: nothing but rock -->
+  <g clip-path="url(#bus-left-glass)">
+    <rect width="600" height="1000" fill="#3a5547"/>
+    <g fill="#2c4638">
+      <path d="M120 400H260L300 505 200 535 110 500Z"/>
+      <path d="M400 400H520V515L410 530Z"/>
+      <path d="M0 520 110 500 200 535 190 662 90 628 0 650Z"/>
+      <path d="M410 530 520 515V640L380 668Z"/>
+      <path d="M90 628 190 662 285 640 320 776 210 800 110 770Z"/>
+      <path d="M0 790 110 770 210 800 320 776 430 800 520 790V960H0Z"/>
+    </g>
+    <g fill="none" stroke="#1f3329" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M0 520 110 500 200 535 300 505 410 530 520 515"/>
+      <path d="M0 650 90 628 190 662 285 640 380 668 520 640"/>
+      <path d="M0 790 110 770 210 800 320 776 430 800 520 790"/>
+      <path d="M120 400 110 500M260 400 300 505M400 400 410 530M200 535 190 662M410 530 380 668M90 628 110 770M285 640 320 776"/>
+    </g>
+    <g fill="none" stroke="#0c3630" stroke-width="30"><path d="M280 400V800M370 400V800M428 400V800M460 400V800"/></g>
+    <g fill="none" stroke="#2c4638"><path d="M280 400V800" stroke-width="16"/><path d="M370 400V800" stroke-width="11"/><path d="M428 400V800" stroke-width="7"/><path d="M460 400V800" stroke-width="5"/></g>
+  </g>
+  <path d="M0 420 480 500 480 600 0 920" fill="none" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+
+  <!-- right windows: hills, a sun, one cloud -->
+  <g clip-path="url(#bus-right-glass)">
+    <rect x="600" width="600" height="1000" fill="#d6f6e2"/>
+    <g stroke="#0c3630" stroke-linejoin="round" stroke-linecap="round">
+      <g fill="none" stroke-width="8"><path d="M1128 452V438M1128 556V570M1076 504H1062M1180 504H1194M1091.2 467.2 1081.3 457.3M1164.8 467.2 1174.7 457.3M1091.2 540.8 1081.3 550.7M1164.8 540.8 1174.7 550.7"/></g>
+      <circle cx="1128" cy="504" r="40" fill="#ffe7a3" stroke-width="8"/>
+      <path d="M944 590C938 570 954 556 972 562 982 542 1012 540 1022 560 1040 556 1056 570 1050 590Z" fill="#fcfffc" stroke-width="7"/>
+      <path d="M690 626C760 588 840 584 910 610 980 634 1060 590 1130 594 1170 596 1200 608 1210 616V1000H690Z" fill="#cfeeb0" stroke-width="7"/>
+      <path d="M690 690C770 654 860 658 940 684 1010 706 1080 666 1150 674 1180 678 1200 688 1210 694V1000H690Z" fill="#4ed290" stroke-width="7"/>
+      <path d="M690 780C790 736 880 746 960 778 1040 810 1110 760 1210 776V1000H690Z" fill="#2fa873" stroke-width="7"/>
+    </g>
+    <g fill="none" stroke="#0c3630" stroke-width="30"><path d="M920 400V800M830 400V800M772 400V800M740 400V800"/></g>
+    <g fill="none" stroke="#f1fbf2"><path d="M920 400V800" stroke-width="16"/><path d="M830 400V800" stroke-width="11"/><path d="M772 400V800" stroke-width="7"/><path d="M740 400V800" stroke-width="5"/></g>
+  </g>
+  <path d="M1200 420 720 500 720 600 1200 920" fill="none" stroke="#0c3630" stroke-width="10" stroke-linejoin="round"/>
+
+  <!-- rows of seats going back, far to near, each with its two headrest covers -->
+  <g stroke="#0c3630" stroke-linejoin="round">
+    <rect x="462" y="575" width="115" height="55" rx="10" fill="#17694a" stroke-width="5"/>
+    <rect x="623" y="575" width="115" height="55" rx="10" fill="#2fa873" stroke-width="5"/>
+    <rect x="420" y="592" width="150" height="72" rx="12" fill="#17694a" stroke-width="6"/>
+    <rect x="630" y="592" width="150" height="72" rx="12" fill="#2fa873" stroke-width="6"/>
+    <g stroke-width="4"><rect x="436" y="597" width="50" height="17" rx="4" fill="#3a5547"/><rect x="504" y="597" width="50" height="17" rx="4" fill="#3a5547"/><rect x="646" y="597" width="50" height="17" rx="4" fill="#fcfffc"/><rect x="714" y="597" width="50" height="17" rx="4" fill="#fcfffc"/></g>
+    <rect x="354" y="618" width="205" height="99" rx="16" fill="#17694a" stroke-width="7"/>
+    <rect x="641" y="618" width="205" height="99" rx="16" fill="#2fa873" stroke-width="7"/>
+    <g stroke-width="5"><rect x="376" y="625" width="68" height="24" rx="5" fill="#3a5547"/><rect x="469" y="625" width="68" height="24" rx="5" fill="#3a5547"/><rect x="663" y="625" width="68" height="24" rx="5" fill="#fcfffc"/><rect x="756" y="625" width="68" height="24" rx="5" fill="#fcfffc"/></g>
+    <rect x="270" y="652" width="275" height="132" rx="22" fill="#17694a" stroke-width="8"/>
+    <rect x="655" y="652" width="275" height="132" rx="22" fill="#2fa873" stroke-width="8"/>
+    <g stroke-width="6"><rect x="299" y="661" width="92" height="32" rx="7" fill="#3a5547"/><rect x="424" y="661" width="92" height="32" rx="7" fill="#3a5547"/><rect x="684" y="661" width="92" height="32" rx="7" fill="#fcfffc"/><rect x="809" y="661" width="92" height="32" rx="7" fill="#fcfffc"/></g>
+    <rect x="156" y="698" width="370" height="177" rx="28" fill="#17694a" stroke-width="9"/>
+    <rect x="674" y="698" width="370" height="177" rx="28" fill="#2fa873" stroke-width="9"/>
+    <g stroke-width="7"><rect x="195" y="709" width="124" height="42" rx="9" fill="#3a5547"/><rect x="363" y="709" width="124" height="42" rx="9" fill="#3a5547"/><rect x="713" y="709" width="124" height="42" rx="9" fill="#fcfffc"/><rect x="881" y="709" width="124" height="42" rx="9" fill="#fcfffc"/></g>
+    <!-- the front row, where they sit -->
+    <rect x="-40" y="860" width="545" height="240" rx="36" fill="#17694a" stroke-width="10"/>
+    <rect x="695" y="860" width="545" height="240" rx="36" fill="#2fa873" stroke-width="10"/>
+    <path d="M-60 1040H496L488 1150H-60Z" fill="#2c4638" stroke-width="10"/>
+    <path d="M704 1040H1260V1150H712Z" fill="#2fa873" stroke-width="10"/>
+  </g>
+
+  <!-- left: the one still watching the chart (poomp's body in peach, oops face, the oops pose's right arm) -->
+  <g transform="translate(246 858) rotate(-17) scale(1.52)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M130 24 174-10" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M130 24 174-10" fill="none" stroke="#ffd3b8" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#ffd3b8" stroke="#0c3630" stroke-width="13"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#ffc7d4"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#ffc7d4" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#fcfffc" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-66" cy="-22" r="11" fill="#0c3630"/><circle cx="54" cy="-12" r="8" fill="#0c3630"/>
+    <path d="M-38 48C-24 36-10 58 6 48 22 38 38 58 56 42" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M96-112C104-98 110-90 110-82 110-72 102-66 96-66 90-66 82-72 82-82 82-90 88-98 96-112Z" fill="#c9f5e0" stroke="#0c3630" stroke-width="7"/>
+    <!-- the phone, held up close, screen to its face -->
+    <rect x="161" y="-104" width="7" height="88" rx="3.5" fill="#c9f5e0"/>
+    <rect x="172" y="-116" width="58" height="112" rx="14" fill="#3a5547" stroke="#0c3630" stroke-width="8"/>
+    <rect x="181" y="-106" width="22" height="22" rx="7" fill="#2c4638" stroke="#0c3630" stroke-width="5"/>
+    <circle cx="192" cy="-95" r="5" fill="#1f3329"/>
+  </g>
+
+  <!-- right: poomp, logged off (happy pose) -->
+  <g transform="translate(914 840) rotate(6) scale(1.6)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-98-72-118-112" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M-98-72-118-112" fill="none" stroke="#4ed290" stroke-width="12"/>
+    <path d="M66-74 86-114" fill="none" stroke="#0c3630" stroke-width="30"/><path d="M66-74 86-114" fill="none" stroke="#fcfcfc" stroke-width="12"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="#fcfcfc" stroke="#0c3630" stroke-width="13"/>
+    <path d="M-142-44C-142-70-128-84-104-84L-8-85-2 85-106 86C-128 86-142 74-142 52Z" fill="#4ed290"/>
+    <path d="M122-30C128-4 126 38 122 56 120 66 106 68 106 58 110 28 110-6 106-32 106-42 120-40 122-30Z" fill="#bad2d2"/>
+    <path d="M-120 18C-124 42-116 60-98 66" fill="none" stroke="#2fa873" stroke-width="12"/>
+    <path d="M-114-56C-106-64-92-64-82-60" fill="none" stroke="#c9f5e0" stroke-width="9"/>
+    <path d="M-11-100 3 99" fill="none" stroke="#0c3630" stroke-width="10"/>
+    <path d="M-142-44C-142-70-128-84-104-84L80-86C92-86 100-80 100-68 100-56 106-48 118-48L124-48C134-48 142-40 142-30L140 50C140 72 126 84 104 84L-106 86C-128 86-142 74-142 52Z" fill="none" stroke="#0c3630" stroke-width="13"/>
+    <circle cx="-52" cy="-14" r="30" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="42" cy="-22" r="21" fill="#fcfcfc" stroke="#0c3630" stroke-width="9"/>
+    <circle cx="-52" cy="-27" r="12" fill="#0c3630"/><circle cx="42" cy="-32" r="8" fill="#0c3630"/>
+    <path d="M-42 32C-10 42 30 40 60 28 58 62 38 74 12 74-14 74-36 60-42 32Z" fill="#0c3630" stroke="#0c3630" stroke-width="9"/>
+    <path d="M-12 62C-4 50 22 48 34 60 26 68 2 70-12 62Z" fill="#ffc7d4"/>
+  </g>
+
+  <!-- the captions -->
+  <g class="h" font-size="80" text-anchor="middle">
+    <g fill="#fcfffc">
+      <text x="300" y="120">refreshing the</text>
+      <text x="300" y="212">chart every</text>
+      <text x="300" y="304">4 seconds</text>
+    </g>
+    <g fill="#1f3329">
+      <text x="900" y="120">logged off.</text>
+      <text x="900" y="212">the rules</text>
+      <text x="900" y="304">got it</text>
+    </g>
+  </g>
+</svg>
