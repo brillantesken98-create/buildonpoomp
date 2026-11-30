@@ -77,6 +77,15 @@ export function PanelSwitcher({ children }: { children: ReactNode }) {
       const href = link.getAttribute("href") ?? "";
       const hash = href.startsWith("/#") ? href.slice(1) : href;
       if (!hash.startsWith("#")) return;
+      // The skip link: focus moves to the main content and the URL keeps naming the panel (#main names none, so a
+      // reload would land on home).
+      if (hash === "#main") {
+        const main = document.getElementById("main");
+        if (!main) return;
+        event.preventDefault();
+        main.focus();
+        return;
+      }
       const id = panelFromHash(hash);
       if (!id) return;
       event.preventDefault();

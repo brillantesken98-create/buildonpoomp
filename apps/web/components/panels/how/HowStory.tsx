@@ -166,7 +166,9 @@ export function HowStory() {
       </div>
 
       <div className={s.controls}>
-        <IconButton label="Previous step" tone="soft" disabled={at === 0} onClick={() => go(at - 1)}><ArrowLeftIcon /></IconButton>
+        {/* aria-disabled, not disabled: at the first beat the button keeps the focus it has. A press there does nothing
+            (go() would say step 1 again and stop the opening play). */}
+        <IconButton label="Previous step" tone="soft" aria-disabled={at === 0 || undefined} onClick={() => { if (at > 0) go(at - 1); }}><ArrowLeftIcon /></IconButton>
         <ol className={s.dots}>
           {BEATS.map((beat, n) => (
             <li key={beat.id}>

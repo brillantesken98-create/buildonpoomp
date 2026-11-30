@@ -55,6 +55,7 @@ export function StepShell({ current, onEdit, label, reach, focus = "field", clas
   const editing = at < far;
   const base = useId();
   const root = useRef<HTMLDivElement>(null);
+  const chips = useRef<HTMLUListElement>(null);
   const before = useRef<number | null>(null);
   const [burst, setBurst] = useState(0);
 
@@ -70,6 +71,15 @@ export function StepShell({ current, onEdit, label, reach, focus = "field", clas
       const field = focus === "field" ? Array.from(card.querySelectorAll<HTMLElement>("input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [role=slider], [data-autofocus]")).find((el) => el.getClientRects().length > 0) : null;
       (field ?? card.querySelector<HTMLElement>("[data-step-title]"))?.focus({ preventScroll: true });
     }
+    // While an earlier step is open again, a form may keep the chips to one row that scrolls sideways (the launch
+    // panel does on a phone or a short screen): the open step's own chip is brought to the middle of that row.
+    const row = chips.current;
+    const now = row?.querySelector<HTMLElement>("[data-now]");
+    if (row && now && row.scrollWidth > row.clientWidth) {
+      const r = row.getBoundingClientRect();
+      const c = now.getBoundingClientRect();
+      row.scrollLeft += c.left + c.width / 2 - (r.left + r.width / 2);
+    }
     if (at > was) {
       const t = window.setTimeout(() => setBurst((n) => n + 1), 0);
       return () => window.clearTimeout(t);
@@ -84,7 +94,7 @@ export function StepShell({ current, onEdit, label, reach, focus = "field", clas
   const done = steps.map((st, i) => ({ st, i })).filter(({ st, i }) => i <= far && has(st) && (i !== at || editing));
   return (
     <div ref={root} className={className ? `${s.steps} ${className}` : s.steps} role="group" aria-label={label}>
-      <ul className={s.chips} aria-label="Finished steps" data-empty={done.length ? undefined : ""}>
+      <ul ref={chips} className={s.chips} aria-label="Finished steps" data-empty={done.length ? undefined : ""}>
         {done.map(({ st, i }) => (
           <li key={st.id}>
             {i === at ? (
@@ -108,7 +118,8 @@ export function StepShell({ current, onEdit, label, reach, focus = "field", clas
           {i === at ? <span className={s.stepBurst}><Burst fire={burst} /></span> : null}
           <div className={s.stepHead}>
             <h3 id={`${base}-${st.id}`} className={s.stepTitle} tabIndex={-1} data-step-title="">{st.title}</h3>
-            <p className={s.stepCount}>{i === at && editing ? "the rest is kept · " : ""}{i + 1} of {steps.length}</p>
+            {/* data-kept: a form may keep "the rest is kept" for screen readers only where the title needs the width. */}
+            <p className={s.stepCount}>{i === at && editing ? <span data-kept="">the rest is kept · </span> : null}{i + 1} of {steps.length}</p>
           </div>
           {st.children}
           {st.actions ? <div className={s.stepFoot}>{st.actions}</div> : null}

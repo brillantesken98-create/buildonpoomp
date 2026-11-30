@@ -217,6 +217,9 @@
 .fileLine { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); font-size: var(--step-small); color: var(--muted); }
 .act { display: inline-flex; align-items: center; min-height: var(--target); color: var(--ink); font-weight: 600; cursor: pointer; }
 .act[aria-disabled="true"] { color: var(--muted); cursor: progress; }
+/* A "?" after a text action (the review's launch link) stands 8px further off, so its hit ring (10px with a mouse,
+   6px on a touch screen) stays off the action's last letters. */
+.act ~ [data-help] { margin-inline-start: var(--space-2); }
 
 /* ---- The review: exactly what will be signed, in a dialog. ---- */
 .reviewDialog { --dialog-w: 36rem; }
@@ -370,6 +373,9 @@
   /* Chips keep their 44px height and lose their label to the eye (it is still read aloud), so more fit on a row. */
   .steps > ul button { padding-inline: var(--space-3) var(--space-2); gap: var(--space-1); max-width: 9.5rem; }
   .steps > ul button > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* An earlier step open again: "the rest is kept" is read aloud, not drawn (the dimmed chips after the open one show
+     it), so the count stays "3 of 8" wide and the question keeps the one line it had. */
+  .steps [data-kept] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .steps > section { padding: var(--space-4); gap: var(--space-3); }
   .stepBody { gap: var(--space-2); }
   .kvRow { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
@@ -437,5 +443,13 @@
   .strip { display: none; }
   .steps { gap: var(--space-2); }
   .steps > section { padding: var(--space-3); }
+}
+/* An earlier step open again: every answer keeps its chip, so the row is longer than it was on the way through. On a
+   phone or a short screen it stays one row that slides sideways (StepShell brings the open step's chip into view),
+   so the step is no taller than it was then. The padding is room for the focus ring inside the row; the negative
+   margin keeps the row where it was, and content-box keeps a height reserved for the chips as it was. */
+@media (max-width: 39.999rem), (max-height: 49.999rem) {
+  .steps > ul:has([data-now], [data-later]) { flex-wrap: nowrap; align-items: flex-end; box-sizing: content-box; margin: calc(var(--space-2) * -1); padding: var(--space-2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 45%, transparent) transparent; }
+  .steps > ul:has([data-now], [data-later]) > li { flex: none; }
 }
 

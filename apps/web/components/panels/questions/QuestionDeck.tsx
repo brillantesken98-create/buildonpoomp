@@ -97,7 +97,8 @@ export function QuestionDeck() {
       </div>
 
       <div className={s.controls}>
-        <IconButton label="Previous question" tone="soft" disabled={at === 0} onClick={() => go(at - 1)}><ArrowLeftIcon /></IconButton>
+        {/* aria-disabled, not disabled: an arrow that reaches either end keeps the focus it has. go() stops at the ends. */}
+        <IconButton label="Previous question" tone="soft" aria-disabled={at === 0 || undefined} onClick={() => go(at - 1)}><ArrowLeftIcon /></IconButton>
         <ol className={s.dots}>
           {QUESTIONS.map((item, n) => (
             <li key={item.id}>
@@ -105,7 +106,7 @@ export function QuestionDeck() {
             </li>
           ))}
         </ol>
-        <IconButton label="Next question" tone="primary" disabled={at === LAST} onClick={() => go(at + 1)}><ArrowRightIcon /></IconButton>
+        <IconButton label="Next question" tone="primary" aria-disabled={at === LAST || undefined} onClick={() => go(at + 1)}><ArrowRightIcon /></IconButton>
       </div>
       <p className="sr-only" role="status">{said}</p>
     </div>

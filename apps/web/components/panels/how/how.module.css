@@ -38,6 +38,9 @@
 .dot:focus-visible { border-radius: var(--radius-round); outline-offset: -4px; }
 @media (hover: hover) and (pointer: fine) { .dot:not([aria-current]):hover::before { background: var(--butter); } }
 @media (prefers-reduced-motion: reduce) { .dot::before { transition: background-color var(--t-hover) ease; } }
+/* "Previous step" at the first beat is aria-disabled, so it keeps its focus; it is drawn as a disabled IconButton.
+   The element name outweighs the IconButton's own tone colour, wherever the production stylesheet puts it. */
+.controls > button[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
 /* Two classes, so the shared button's own display (same weight, later in a production stylesheet) cannot bring it back on a phone. */
 .controls .cta { display: none; margin-inline-start: var(--space-3); }
 

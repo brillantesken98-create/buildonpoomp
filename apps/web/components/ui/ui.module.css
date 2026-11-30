@@ -28,18 +28,24 @@
 .iconButton[data-tone="ghost"] { background: transparent; color: var(--ink); }
 .iconButton svg { width: 1.375rem; height: 1.375rem; }
 .iconButton:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
+/* One that is aria-disabled (it keeps its focus at the end of a row) does not light up or squish either, like .button.
+   Its dimmed look is its row's own. */
 @media (prefers-reduced-motion: no-preference) {
-  .iconButton:active:not(:disabled) { transform: scale(var(--press)); transition-duration: var(--t-press), var(--t-hover), var(--t-hover); transition-timing-function: var(--ease-out), ease, ease; }
+  .iconButton:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(var(--press)); transition-duration: var(--t-press), var(--t-hover), var(--t-hover); transition-timing-function: var(--ease-out), ease, ease; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .iconButton:hover:not(:disabled) { background: var(--button); color: var(--button-ink); }
-  .iconButton[data-tone="primary"]:hover:not(:disabled) { background: var(--button-hover); color: var(--button-hover-ink); }
+  .iconButton:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--button); color: var(--button-ink); }
+  .iconButton[data-tone="primary"]:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--button-hover); color: var(--button-hover-ink); }
 }
 @media (prefers-reduced-motion: reduce) { .iconButton { transition: background-color var(--t-hover) ease, color var(--t-hover) ease; } }
 
 /* ---- Field: label above, a soft round input, a hint that shows while the field has focus, an error once it is left. ---- */
 .field { display: grid; gap: var(--space-2); min-width: 0; }
 .labelRow { display: flex; align-items: center; gap: var(--space-2); min-height: 1.5rem; }
+/* A label with a "?": the row is as tall as the touch dot, so the 44px hit ring reaches 6px past it and stays clear of
+   the input under it (the field's gap is 8px); 4px more before the dot keep the ring (10px with a mouse) off the label. */
+.labelRow:has(> .helpDot) { min-height: 2rem; }
+.labelRow > .helpDot { margin-inline-start: var(--space-1); }
 .label { font-weight: 600; }
 .optional { color: var(--muted); font-size: var(--step-small); }
 .control { position: relative; display: flex; align-items: center; }

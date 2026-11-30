@@ -34,9 +34,10 @@
   /* 900ms: a drawn line needs the time to read as drawn (a reveal). It starts after the words it marks have arrived. */
   .doodle path { animation: doodle-draw var(--t-draw) var(--ease-in-out) backwards; animation-delay: calc(var(--t-fade) + var(--i, 0) * var(--stagger-line)); }
 }
-/* Doodled: words with a mark under, around or through them. */
+/* Doodled: words with a mark under, around or through them. The mark reaches past both ends of the words, so it is
+   freed from the page-wide `svg { max-width: 100% }` (which held it to the words' width and left the circle short). */
 .doodled { position: relative; display: inline-block; white-space: nowrap; }
-.doodled > .doodle { position: absolute; }
+.doodled > .doodle { position: absolute; max-width: none; }
 .doodled[data-kind="underline"] > .doodle, .doodled[data-kind="squiggle"] > .doodle { left: -2%; width: 104%; bottom: -0.28em; height: 0.36em; }
 .doodled[data-kind="strike"] > .doodle { left: -4%; width: 108%; top: 50%; height: 0.4em; margin-top: -0.2em; }
 .doodled[data-kind="circle"] > .doodle { left: -0.5em; top: -0.3em; width: calc(100% + 1em); height: calc(100% + 0.6em); }
