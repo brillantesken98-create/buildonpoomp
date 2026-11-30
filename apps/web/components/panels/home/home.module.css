@@ -96,18 +96,27 @@
 .meArrow { position: absolute; width: 3rem; right: 96%; top: -35%; rotate: -8deg; }
 .meSpark { position: absolute; width: 1.75rem; left: 78%; bottom: 82%; rotate: 24deg; }
 
-/* The five badges. */
+/* The ten feature coins. */
 .features { display: grid; gap: var(--space-1); min-width: 0; }
 .pokeRow { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 .poke { display: flex; align-items: flex-end; gap: var(--space-2); max-width: none; line-height: 1; rotate: -2deg; margin-inline-start: var(--space-2); white-space: nowrap; }
 .pokeSticker { position: absolute; right: 0; bottom: var(--space-1); }
 .pokeArrow { width: 2.25rem; rotate: 28deg; translate: 0 35%; }
-.badges { --loop: calc(var(--t-draw) * 3); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
-.badgeItem { display: grid; min-width: 0; }
-.badge { display: grid; justify-items: center; align-content: start; gap: var(--space-1); min-width: 0; min-height: var(--target); padding: 0; border-radius: var(--radius-tile); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.badge:focus-visible { border-radius: var(--radius-tile); }
-.badgeArt { width: min(100%, 5.75rem); height: auto; overflow: visible; rotate: var(--tilt, 0deg); transition: transform var(--t-spring) var(--ease-spring); }
-.badgeName { font-size: var(--step-small); font-weight: 600; line-height: 1.15; text-align: center; text-wrap: balance; }
+/* Ten coins in one pile, laid like bricks: two rows of five, the second pushed half a coin over (eleven tracks, two
+   per coin). The button fills its cell and is the hit area; the art is only a picture in it (tilted, nudged, never
+   part of the hit area). Cells are 44px or more each way and never touch. The coin never draws under 44px on a short
+   or zoomed screen (those scroll the panel anyway, so a smaller coin saves nothing). */
+.badges { --loop: calc(var(--t-draw) * 3); --coin: clamp(var(--target), 8vh, 4rem); display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: var(--space-2) var(--space-1); margin: 0; }
+.badgeItem { display: grid; grid-column: auto / span 2; min-width: 0; }
+.badgeItem:nth-child(10n + 6) { grid-column: 2 / span 2; }
+.badge { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--space-1); min-width: 0; min-height: var(--target); padding: 0; border-radius: var(--radius-tile); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* The ring circles the coin itself: a ring hugging the tall cell cut the corners of a two-line name on a phone. It
+   stays inside the gap, so it never covers the next coin. */
+.badge:focus-visible { outline: none; }
+.badge:focus-visible .badgeArt { border-radius: 50%; outline: 3px solid var(--focus); outline-offset: 0px; }
+.badgeArt { width: min(100%, var(--coin)); height: auto; overflow: visible; rotate: var(--tilt, 0deg); translate: 0 var(--bob, 0px); pointer-events: none; transition: transform var(--t-spring) var(--ease-spring); }
+/* 2px each side: a name that would fill its cell wraps instead, so two neighbours' names never run together. */
+.badgeName { padding-inline: 0.125rem; font-size: var(--step-small); font-weight: 600; line-height: 1.15; text-align: center; text-wrap: balance; }
 
 @keyframes home-wobble { 30% { rotate: calc(var(--tilt, 0deg) - 8deg); } 65% { rotate: calc(var(--tilt, 0deg) + 6deg); } }
 @keyframes home-stretch-a { to { transform: scaleX(0.55); } }
@@ -117,6 +126,17 @@
 @keyframes home-coin { 0% { transform: translateY(-4px); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateY(20px); opacity: 1; } 85%, 100% { transform: translateY(20px); opacity: 0; } }
 @keyframes home-shackle { 0%, 38% { transform: translateY(-7px); } 52%, 100% { transform: none; } }
 @keyframes home-hand { to { transform: rotate(360deg); } }
+@keyframes home-hop { to { transform: translateY(-7px); } }
+/* The sand drains one way, rests, and the glass starts over full: it never runs back up (a hold never counts back). */
+@keyframes home-sand-top { 0% { transform: none; } 85%, 100% { transform: scaleY(0.35); } }
+@keyframes home-sand-bottom { 0% { transform: scaleY(0.35); } 85%, 100% { transform: none; } }
+/* The arrow comes down to the button and touches it at 20% (its tip is 2.75 above the dome: BadgeArt.tsx). From there
+   both move on the same curve over the same stretch, the tip 4.25 and the dome's edge 4.19, so the arrow rides the
+   button down without sinking into it, and lifts off ahead of it on the way back. */
+@keyframes home-poke { 20% { transform: translateY(2.75px); } 40%, 55% { transform: translateY(7px); } }
+@keyframes home-press { 0%, 20% { transform: none; } 40%, 55% { transform: scaleY(0.75); } }
+@keyframes home-lens { to { transform: translateX(-14px); } }
+@keyframes home-copy { from { transform: translate(-8px, -8px); } }
 
 @media (prefers-reduced-motion: no-preference) {
   .badge:active .badgeArt { transform: scale(var(--press)); transition-duration: var(--t-press); transition-timing-function: var(--ease-out); }
@@ -129,6 +149,17 @@
   .loopCoin { animation: home-coin var(--loop) var(--ease-in-out) infinite; }
   .loopShackle { animation: home-shackle var(--loop) var(--ease-out) infinite; }
   .loopHand { transform-origin: 50px 54px; animation: home-hand calc(var(--loop) * 3) linear infinite; }
+  /* The five newer coins: a coin hops past the window, sand runs, a button is poked, a lens reads, a copy slides off.
+     Each runs out of step with the older loops of the same length, so the pile never pulses in unison: the hop and
+     the poke half a loop, the lens a third and the copy two thirds. The delay sits in the shorthand (a separate
+     animation-delay after a var() shorthand broke in a CSSOM round trip); the arrow and its button share theirs. */
+  .loopHop { animation: home-hop var(--loop) var(--ease-in-out) calc(var(--loop) / -2) infinite alternate; }
+  .loopSandTop, .loopSandBottom { transform-box: fill-box; transform-origin: 50% 100%; animation: home-sand-top calc(var(--loop) * 2) var(--ease-in-out) infinite; }
+  .loopSandBottom { animation-name: home-sand-bottom; }
+  .loopPoke { animation: home-poke var(--loop) var(--ease-in-out) calc(var(--loop) / -2) infinite; }
+  .loopPress { transform-box: fill-box; transform-origin: 50% 100%; animation: home-press var(--loop) var(--ease-in-out) calc(var(--loop) / -2) infinite; }
+  .loopLens { animation: home-lens var(--loop) var(--ease-in-out) calc(var(--loop) / -3) infinite alternate; }
+  .loopCopy { animation: home-copy var(--loop) var(--ease-in-out) calc(var(--loop) * -2 / 3) infinite alternate; }
   :global(html):has(dialog[open]) .badgeArt * { animation-play-state: paused; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -140,15 +171,51 @@
   .badgeArt { transition: none; }
 }
 
-/* A roomy pitch (the tablet's full-width one): the note and the action on the left, bigger badges on the right. */
+/* A roomy pitch (the tablet's full-width one): the note and the action on the left, the coins on the right. */
 @container (min-width: 38rem) {
   .pitch { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); grid-template-areas: "note features" "act features"; column-gap: var(--space-6); align-content: start; }
   .features { align-self: center; }
-  .badges { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: var(--space-3); }
-  .badgeItem { grid-column: span 2; }
-  .badgeItem:nth-child(4) { grid-column: 2 / span 2; }
-  .badgeArt { width: min(100%, 6.5rem); }
   .poomp { width: clamp(6rem, 16cqi, 9rem); }
+}
+
+/* Names are not drawn on a phone between 45rem and 51rem tall (360x740, 375x812, 412x760): there, two rows of names
+   are what would make home scroll. Each name stays the button's name and is its pop-up's title. A shorter phone
+   scrolls the panel either way (as 375x667 does today), so it keeps the names. */
+@media (max-width: 47.999rem) and (min-height: 45rem) and (max-height: 51rem) {
+  .badges { row-gap: var(--space-1); --coin: min(3.25rem, 6.2vh); }
+  .badgeName { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* A roomy pitch (tablets, and any pitch of 38rem or more): a pile of 3, 4 and 3 beside the note. Where the gaps are
+   8px the ring stands 2px off its coin, and the name sits 8px under the coin, so the ring clears the tallest letters
+   even on a coin nudged down by its bob. */
+@container (min-width: 38rem) {
+  .badges { grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: var(--space-2); --coin: 3.25rem; }
+  .badge { gap: var(--space-2); }
+  .badge:focus-visible .badgeArt { outline-offset: 2px; }
+  .badgeItem:nth-child(n) { grid-column: auto / span 2; }
+  .badgeItem:nth-child(7n + 1) { grid-column: 2 / span 2; }
+}
+/* On a tablet the confetti strip runs down the panel's edge right beside the pile, and the pile's long middle row
+   reaches that edge: it stops short of it, so no squiggle sits on a name. */
+@media (min-width: 48rem) and (max-width: 63.999rem) {
+  @container (min-width: 38rem) { .badges { margin-inline-end: var(--space-3); } }
+}
+@media (min-width: 64rem) {
+  /* A 320 to 384px column (1024 to about 1250 wide): two straight rows of five, so every name keeps 6px or more. */
+  @container (width < 24rem) {
+    .badges { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .badgeItem:nth-child(n) { grid-column: auto; }
+  }
+  /* Wider: the bricks again, with wider gaps, which leave the ring room to stand a little off its coin (and the name
+     8px under it, as in the pile). */
+  @container (24rem <= width < 38rem) {
+    .badges { column-gap: var(--space-2); }
+    .badge { gap: var(--space-2); }
+    .badge:focus-visible .badgeArt { outline-offset: 2px; }
+  }
+  /* The arrow from the note to poomp sits lower, so his row can rise as the pile grows without the arrow landing on
+     the note's words (it also stops the overlap a 1920x1080 screen has today). */
+  .meArrow { top: -12%; }
 }
 
 .credit { row-gap: 0; }
@@ -216,6 +283,72 @@
 .timeFill { position: absolute; inset: 0; background: var(--butter); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
 .cliff { position: absolute; top: 0; bottom: 0; left: calc(100% / 6); width: var(--stroke); background: var(--outline); }
 
+/* Two lines of a demo in one cell: the longer sets the height, so nothing jumps when they swap. */
+.swap { display: grid; }
+.swap > * { grid-area: 1 / 1; }
+.swap > [data-off] { visibility: hidden; }
+
+/* Hold my fees: the share piles up over the hold (a third of the bar), then a window twice as long opens to collect
+   it, tinted the creator payout's butter while it is open. */
+.holdBar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: end; gap: var(--space-2) var(--space-1); width: min(100%, 16rem); }
+.holdBar > .pile { grid-column: 1; justify-self: center; }
+.holdBar > .timeline { grid-column: 1; grid-row: 2; width: auto; }
+.holdWindow { grid-column: 2; grid-row: 2; height: var(--space-4); border-radius: var(--radius-round); border: var(--stroke) dashed color-mix(in srgb, var(--tile-ink) 45%, transparent); background: var(--paper); }
+.holdWindow[data-on] { border-style: solid; border-color: var(--outline); background: color-mix(in srgb, var(--butter) 35%, var(--paper)); }
+
+/* Early buys: five buys land in a row of slots; the two inside the early window are crossed off the count. The
+   window's name sits above it, so a coin never lands on a word. */
+.buys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto 2.75rem; gap: var(--space-1); width: min(100%, 16rem); }
+.earlyLabel { grid-row: 1; grid-column: 1 / -1; justify-self: start; padding-inline-start: var(--space-2); font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.earlyWindow { grid-row: 2; grid-column: 1 / span 2; border: var(--stroke) dashed color-mix(in srgb, var(--tile-ink) 45%, transparent); border-radius: var(--radius-inner); }
+.buys > .coin { position: relative; z-index: 1; grid-row: 2; align-self: center; justify-self: center; width: 1.75rem; height: 1.75rem; }
+.coin[data-early] { background: var(--paper); }
+/* Crossed off nearly flat, as a line is crossed off a list (a steep slash through a coin reads as a "no" sign). */
+.coin[data-early]::after { content: ""; position: absolute; left: -0.25rem; right: -0.25rem; top: calc(50% - var(--stroke) / 2); height: var(--stroke); border-radius: var(--radius-round); background: var(--outline); transform: rotate(-6deg); }
+
+/* Poke the vault: the coin's own press, drawn larger (a picture, not a control), and the vault's three steps; each
+   poke lights the next. The arrow moves 7 and the dome's edge 4.19 (BadgeArt.tsx), so they meet at the bottom. */
+.pokeDemo { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3) var(--space-4); width: min(100%, 16rem); }
+.pokeDemo > .demoLine { grid-column: 1 / -1; }
+.pressPic { width: 3.5rem; height: auto; overflow: visible; }
+.pressDome { transform-box: fill-box; transform-origin: 50% 100%; }
+.pressPic[data-down] .pressDome { transform: scaleY(0.75); }
+.pressPic[data-down] .pressArrow { transform: translateY(7px); }
+.pokeSteps { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.pokeSteps li { padding: var(--space-1) var(--space-3); border-radius: var(--radius-round); border: var(--stroke) dashed color-mix(in srgb, var(--tile-ink) 45%, transparent); background: var(--paper); font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.pokeSteps li[data-done] { border-style: solid; border-color: var(--outline); background: var(--butter); }
+
+/* The fine print: four parts of the tab, a magnifier reading one at a time. The rows share one height (the tallest
+   row's, if a narrow screen wraps one), and the lens is one row tall and moves by its own height, so it always lands
+   on a row and nothing reflows. */
+.fineSheet { position: relative; display: grid; grid-auto-rows: minmax(2.25rem, 1fr); width: min(100%, 17.5rem); padding: var(--space-2) var(--space-3); border: var(--stroke) solid var(--outline); border-radius: var(--radius-inner); background: var(--paper); }
+.fineRow { display: grid; align-content: center; gap: 2px; max-width: none; margin: 0; padding-inline-end: 2.5rem; color: var(--tile-muted); font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.fineRow[data-on] { color: var(--tile-ink); }
+.fineBar { display: block; width: 80%; height: 0.375rem; border-radius: var(--radius-round); background: color-mix(in srgb, var(--tile-ink) 16%, transparent); }
+/* The row being read is underlined in the marker green of the note's own underline. */
+.fineRow[data-on] .fineBar { background: var(--doodle); }
+.fineLens { position: absolute; top: var(--space-2); right: var(--space-2); display: grid; place-items: center; width: 2.25rem; height: calc((100% - 2 * var(--space-2)) / var(--rows, 4)); color: var(--outline); pointer-events: none; transform: translateY(calc(var(--row, 0) * 100%)); }
+.fineLens svg { width: 2rem; height: 2rem; stroke-width: 2.25; }
+.fineLens circle { fill: color-mix(in srgb, var(--green-light) 70%, transparent); }
+
+/* Copy the rules: a coin's rules fill a new form; the name, the picture and the wallet stay blank. */
+.copyPair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--space-2); width: min(100%, 17.5rem); }
+/* Level with the two rule bars: the card's padding, its label's line and the gap under it. */
+.copyArrow { display: grid; place-items: center; margin-top: 1.625rem; color: var(--tile-ink); }
+.copyArrow svg { width: 1.25rem; height: 1.25rem; }
+.copyCard { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-2); border: var(--stroke) solid var(--outline); border-radius: var(--radius-inner); background: var(--paper); }
+.copyLabel { font-size: var(--step-small); font-weight: 600; line-height: 1.2; }
+.copyTrack { display: flex; gap: 2px; height: 1rem; padding: 2px; border-radius: var(--radius-round); border: var(--stroke) solid var(--outline); background: var(--paper); }
+/* The bars keep their shares; an empty track hides each one behind a clip from its right edge, so filling it reveals
+   them left to right and nothing lays out again. */
+.copyTrack .splitPart { min-width: 0; clip-path: inset(0 0 0 0 round var(--radius-round)); }
+.copyTrack[data-empty] .splitPart { opacity: 0; clip-path: inset(0 100% 0 0 round var(--radius-round)); }
+.copyLock { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: var(--stroke) solid var(--outline); background: var(--butter); opacity: 0; transform: scale(var(--enter-scale)); }
+.copyLock[data-on] { opacity: 1; transform: none; }
+.copyLock svg { width: 0.875rem; height: 0.875rem; }
+.copyBlank { padding: 0 var(--space-2); border-radius: var(--radius-round); border: var(--stroke) dashed color-mix(in srgb, var(--tile-ink) 45%, transparent); color: var(--tile-muted); font-size: var(--step-small); line-height: 1.5; }
+.copyTyped { color: var(--tile-muted); }
+
 @media (prefers-reduced-motion: no-preference) {
   /* Three small bars sharing one row: their share is the thing that changes, so it is the thing that moves
      (360ms; nothing else on the page lays out with them). */
@@ -227,8 +360,20 @@
   .token { transition: transform var(--t-spring) var(--ease-spring), background-color var(--t-fade) ease; }
   .token svg { transition: opacity var(--t-fade) ease; }
   .timeFill { transition: transform var(--t-step) var(--ease-in-out); }
+  /* The five newer demos (explanation, played only while their pop-up is open). The lens and the copied bars' reveal
+     move on the demos' own 360ms step and the lock chip clicks on with the padlock demo's 320ms spring: both over
+     300ms on purpose, as the existing demos are. */
+  .holdWindow { transition: border-color var(--t-fade) ease, background-color var(--t-fade) ease; }
+  .pressDome, .pressArrow { transition: transform var(--t-press) var(--ease-out); }
+  .pokeSteps li { transition: background-color var(--t-fade) ease, border-color var(--t-fade) ease; }
+  .fineRow { transition: color var(--t-fade) ease; }
+  .fineBar { transition: background-color var(--t-fade) ease; }
+  .fineLens { transition: transform var(--t-step) var(--ease-in-out); }
+  .copyTrack .splitPart { transition: clip-path var(--t-step) var(--ease-in-out), opacity var(--t-fade) ease; }
+  .copyLock { transition: transform var(--t-spring) var(--ease-spring), opacity var(--t-fade) ease; }
   /* When a demo starts over it resets at once: the supply never visibly grows back, coins never fly up. */
-  [data-reset] .wallBrick, [data-reset] .coin, [data-reset] .token, [data-reset] .token svg, [data-reset] .timeFill, .wall[data-reset] .wallBrick, .holders[data-reset] .coin { transition: none; }
+  [data-reset] .wallBrick, [data-reset] .coin, [data-reset] .token, [data-reset] .token svg, [data-reset] .timeFill, .wall[data-reset] .wallBrick, .holders[data-reset] .coin,
+  [data-reset] .holdWindow, [data-reset] .pressDome, [data-reset] .pressArrow, [data-reset] .pokeSteps li, [data-reset] .splitPart, [data-reset] .copyLock { transition: none; }
 }
 
 /* ---- The stand-in for the coin grid (CoinShowcaseSlot): dashed empty slots, as many as fit. ---- */
@@ -243,4 +388,6 @@
   .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); }
   /* The note is the pitch: on a tall screen it is written larger, so the column reads as one group, not three islands. */
   .words { font-size: clamp(1.1875rem, 3vh, 1.75rem); }
+  /* Poomp is 30vh here: a little less coin on a 800 to 860px tall screen keeps room under the pile. */
+  @container (width < 38rem) { .badges { --coin: min(4rem, 7.4vh); } }
 }

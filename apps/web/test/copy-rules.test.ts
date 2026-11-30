@@ -1,7 +1,8 @@
 // The house copy rules, held against every sentence the site keeps in a copy file.
 //
 // Walked: every file in lib/copy/ (each exports its strings and `ALL`), the launch form's sentences in
-// lib/launch-extras.ts (SAY, rowState, extrasFacts) and, once it exists, lib/disclosure.ts.
+// lib/launch-extras.ts (SAY, rowState, extrasFacts), home's copy deck (components/panels/home/copy.ts) and, once it
+// exists, lib/disclosure.ts.
 // A line fails on: an em or en dash; a spaced hyphen or a double hyphen used as a dash; a word of the house banned
 // list (the same stems and the same squashing as apps/poomp/src/policy.ts, read from that file so there is one list)
 // or a disability joke term; price talk; advice; and, in a sentence about holders, an affirmative "earn".
@@ -171,6 +172,15 @@ test("lib/disclosure.ts, once it exists, passes the same rules", async (t) => {
   hold(lines.filter((l) => /\s/.test(l)), "lib/disclosure.ts");
 });
 
+test("home's copy deck (components/panels/home/copy.ts) passes the same rules", async () => {
+  // The title, the action, the toggle, poomp's lines, every coin's name, sentence, line and note, and every word the
+  // demos print. Templates are filled in with plain sample figures.
+  const deck: Record<string, unknown> = await import("../components/panels/home/copy");
+  const lines = leaves(Object.entries(deck).filter(([name]) => name !== "default").map(([, v]) => v))
+    .flatMap((leaf) => (typeof leaf === "string" ? [leaf] : sampled(leaf, "components/panels/home/copy.ts")));
+  hold(lines, "components/panels/home/copy.ts");
+});
+
 test("seeded failures: each banned class is caught, and plain copy passes", () => {
   const caught = (line: string, what: RegExp) => assert.ok(copyProblems(line).some((p) => what.test(p)), `not caught: ${line}`);
   caught("The split is locked — for good.", /em or en dash/);
@@ -214,6 +224,7 @@ const NEW_COMPONENTS = [
   "components/panels/launch/FinePrintGroup.tsx", "components/panels/launch/ClaimLinks.tsx",
   "components/coin-dialog/FinePrint.tsx", "components/coin-dialog/CheckChain.tsx", "components/coin-dialog/Poke.tsx", "components/coin-dialog/Holders.tsx",
   "components/coin-dialog/TrialActions.tsx", "components/coin-dialog/HeldShareClaim.tsx", "components/coin-dialog/DevRelease.tsx", "components/coin-dialog/TabJump.tsx",
+  "components/panels/home/FeatureDemo.tsx",
 ];
 /** Attributes whose text a visitor reads or hears. */
 const SPOKEN = new Set(["aria-label", "aria-description", "title", "alt", "placeholder", "label", "lede", "hint", "summary"]);

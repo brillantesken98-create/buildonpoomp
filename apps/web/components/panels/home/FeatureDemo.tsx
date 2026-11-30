@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
-import { LockIcon } from "@/components/ui/icons";
-import type { FeatureId } from "./copy";
+import { ArrowRightIcon, LockIcon, SearchIcon } from "@/components/ui/icons";
+import { POKE_ARROW, POKE_BASE, POKE_DOME } from "./BadgeArt";
+import { DEMO, type FeatureId } from "./copy";
 import s from "./home.module.css";
 
 /**
@@ -46,9 +47,9 @@ function SplitDemo({ active }: DemoProps) {
         <span className={s.splitPart} data-part="creator" style={{ flexGrow: creator }} />
       </div>
       <ul className={`${s.readout} nums`}>
-        <li><i data-part="burn" />burn <b>{burn}%</b></li>
-        <li><i data-part="holders" />holders <b>{holders}%</b></li>
-        <li><i data-part="creator" />you <b>{creator}%</b></li>
+        <li><i data-part="burn" />{DEMO.split.burn} <b>{burn}%</b></li>
+        <li><i data-part="holders" />{DEMO.split.holders} <b>{holders}%</b></li>
+        <li><i data-part="creator" />{DEMO.split.you} <b>{creator}%</b></li>
       </ul>
     </div>
   );
@@ -70,7 +71,7 @@ function BurnDemo({ active }: DemoProps) {
           return <span key={i} className={s.wallBrick} data-tone={i % 3} data-gone={at !== -1 && at < gone ? "" : undefined} />;
         })}
       </div>
-      <p className={`${s.demoLine} nums`}>supply: <b>{WALL - gone}</b> of {WALL} bricks left</p>
+      <p className={`${s.demoLine} nums`}>{DEMO.burn.supply} <b>{WALL - gone}</b> {DEMO.burn.left(WALL)}</p>
     </div>
   );
 }
@@ -93,7 +94,7 @@ function HoldersDemo({ active }: DemoProps) {
           <div className={s.pile}>
             {DROP_ORDER[col].map((order) => <span key={order} className={s.coin} data-in={order < landed ? "" : undefined} />)}
           </div>
-          <span className={`${s.holderName} nums`}>holds {h.share}%</span>
+          <span className={`${s.holderName} nums`}>{DEMO.holders.holds(h.share)}</span>
         </div>
       ))}
     </div>
@@ -113,7 +114,7 @@ function LockDemo({ active }: DemoProps) {
           <path d="M50 62v10" stroke="var(--outline)" strokeWidth="6" />
         </g>
       </svg>
-      <p className={s.demoLine}><b>{shut ? "locked forever" : "can still change"}</b></p>
+      <p className={s.demoLine}><b>{shut ? DEMO.lock.shut : DEMO.lock.open}</b></p>
     </div>
   );
 }
@@ -137,7 +138,150 @@ function DevBuyDemo({ active }: DemoProps) {
         <span className={s.timeFill} style={{ "--p": at / (DAYS.length - 1) } as CSSProperties} />
         <span className={s.cliff} />
       </div>
-      <p className={`${s.demoLine} nums`}>day <b>{DAYS[at]}</b>: {unlocked} of {TOKENS} unlocked</p>
+      <p className={`${s.demoLine} nums`}>{DEMO.devbuy.day} <b>{DAYS[at]}</b>: {DEMO.devbuy.unlocked(unlocked, TOKENS)}</p>
+    </div>
+  );
+}
+
+// ---- Hold my fees: the creator's share waits in the vault day by day while fees keep landing, then a window twice as
+// long opens to collect it. The line under it says both endings; the hold is the example the note names. ----
+const HOLD_DAYS = 7;
+const HOLD_LANDS = [1, 3, 5, 7]; // the days a fee lands in the vault
+const HOLD_REST = 2; // ticks the open window stays on screen before it starts over
+
+function HoldDemo({ active }: DemoProps) {
+  const step = useDemoStep(active, HOLD_DAYS + 2 + HOLD_REST, 600);
+  const day = step === null ? HOLD_DAYS : Math.min(step, HOLD_DAYS);
+  const collecting = step === null || step > HOLD_DAYS;
+  return (
+    <div className={s.demoCol} data-reset={step === 0 ? "" : undefined}>
+      {/* The share piles up over the part of the bar that is the hold; the window after it is twice as long. */}
+      <div className={s.holdBar}>
+        <div className={s.pile}>
+          {HOLD_LANDS.map((d) => <span key={d} className={s.coin} data-in={day >= d ? "" : undefined} />)}
+        </div>
+        <div className={s.timeline}>
+          <span className={s.timeFill} style={{ "--p": day / HOLD_DAYS } as CSSProperties} />
+        </div>
+        <span className={s.holdWindow} data-on={collecting ? "" : undefined} />
+      </div>
+      {/* Both lines sit in one cell, so the longer one sets the height and nothing jumps when they swap. */}
+      <p className={`${s.demoLine} ${s.swap} nums`}>
+        <span data-off={collecting ? "" : undefined}>{DEMO.hold.day(day, HOLD_DAYS)}</span>
+        <span data-off={collecting ? undefined : ""}>{DEMO.hold.end}</span>
+      </p>
+    </div>
+  );
+}
+
+// ---- Early buys: five example buys land in a row. The two inside the early window are crossed off the count;
+// nobody is stopped from buying. ----
+const BUYS = [0, 1, 2, 4, 5]; // the column each buy lands in
+const EARLY_COLS = 2; // columns 0 and 1 are the early window
+const EARLY_REST = 3;
+
+function EarlyDemo({ active }: DemoProps) {
+  const step = useDemoStep(active, BUYS.length + 1 + EARLY_REST, 600);
+  const landed = step === null ? BUYS.length : Math.min(step, BUYS.length);
+  const counted = BUYS.filter((col, i) => i < landed && col >= EARLY_COLS).length;
+  return (
+    <div className={s.demoCol} data-reset={step === 0 ? "" : undefined}>
+      <div className={s.buys}>
+        <span className={s.earlyLabel}>{DEMO.early.window}</span>
+        <span className={s.earlyWindow} />
+        {BUYS.map((col, i) => (
+          <span
+            key={col}
+            className={s.coin}
+            style={{ gridColumn: col + 1 }}
+            data-in={i < landed ? "" : undefined}
+            data-early={col < EARLY_COLS ? "" : undefined}
+          />
+        ))}
+      </div>
+      <p className={`${s.demoLine} nums`}>{DEMO.early.counts(counted, BUYS.length)}</p>
+    </div>
+  );
+}
+
+// ---- Poke the vault: each press sends the vault's next step, and any wallet can press. The press is the coin's own
+// drawing, larger (an arrow pushing a button down), so it reads as a picture and never as a control to tap. ----
+function PokeDemo({ active }: DemoProps) {
+  const steps = DEMO.poke.steps;
+  const step = useDemoStep(active, steps.length * 2 + 2, 700);
+  const done = step === null ? steps.length : Math.min(Math.floor(step / 2), steps.length);
+  const down = step !== null && step % 2 === 1 && step < steps.length * 2;
+  return (
+    <div className={s.pokeDemo} data-reset={step === 0 ? "" : undefined}>
+      {/* The coin's box cropped to the drawing (and the arrow's travel), so the press reads at the demo's size. */}
+      <svg className={s.pressPic} viewBox="20 12 60 72" data-down={down ? "" : undefined} focusable="false" strokeLinecap="round" strokeLinejoin="round">
+        <g stroke="var(--outline)" strokeWidth="3.5">
+          <rect {...POKE_BASE} fill="var(--paper)" />
+          <path className={s.pressDome} d={POKE_DOME} fill="var(--green)" />
+          <path className={s.pressArrow} d={POKE_ARROW} fill="none" strokeWidth="5" />
+        </g>
+      </svg>
+      <ol className={s.pokeSteps}>
+        {steps.map((label, i) => <li key={label} data-done={i < done ? "" : undefined}>{label}</li>)}
+      </ol>
+      <p className={s.demoLine}>{DEMO.poke.anyone}</p>
+    </div>
+  );
+}
+
+// ---- The fine print: four of the tab's groups (the four the questions card names); a lens reads them one at a time
+// and underlines the one it is on. Only blank bars are drawn, never made-up fine print. ----
+function FinePrintDemo({ active }: DemoProps) {
+  const rows = DEMO.fineprint.rows;
+  const step = useDemoStep(active, rows.length, 1200);
+  const at = step ?? 0;
+  return (
+    <div className={s.fineSheet}>
+      {rows.map((row, i) => (
+        <p key={row} className={s.fineRow} data-on={i === at ? "" : undefined}>
+          {row}
+          <span className={s.fineBar} />
+        </p>
+      ))}
+      {/* A magnifier one row tall, moved by its own height. The row is set on the lens itself, so only the lens
+          restyles when it moves. */}
+      <span className={s.fineLens} style={{ "--row": at, "--rows": rows.length } as CSSProperties}><SearchIcon /></span>
+    </div>
+  );
+}
+
+// ---- Copy the rules: a coin's rules fill a new launch form; the name, the picture and the wallet stay for you. ----
+const RULES = [["burn", 60], ["holders", 25], ["creator", 15]] as const;
+
+// The bars always lay out at their shares; an empty track only hides them (a clip from the right), so filling it is a
+// reveal, never a layout change.
+function CopyTrack({ on }: { on: boolean }) {
+  return (
+    <span className={s.copyTrack} data-empty={on ? undefined : ""}>
+      {RULES.map(([part, share]) => <span key={part} className={s.splitPart} data-part={part} style={{ flexGrow: share }} />)}
+    </span>
+  );
+}
+
+function LinksDemo({ active }: DemoProps) {
+  const step = useDemoStep(active, 4, 1000);
+  const filled = step === null || step >= 1;
+  const locked = step === null || step >= 2;
+  return (
+    <div className={s.copyPair} data-reset={step === 0 ? "" : undefined}>
+      <div className={s.copyCard}>
+        <span className={s.copyLabel}>{DEMO.links.from}</span>
+        <CopyTrack on />
+        <span className={s.copyLock} data-on=""><LockIcon /></span>
+      </div>
+      <span className={s.copyArrow}><ArrowRightIcon /></span>
+      <div className={s.copyCard}>
+        <span className={s.copyLabel}>{DEMO.links.to}</span>
+        <CopyTrack on={filled} />
+        <span className={s.copyLock} data-on={locked ? "" : undefined}><LockIcon /></span>
+        {DEMO.links.blanks.map((blank) => <span key={blank} className={s.copyBlank}>{blank}</span>)}
+        <span className={`small ${s.copyTyped}`}>{DEMO.links.typed}</span>
+      </div>
     </div>
   );
 }
@@ -148,6 +292,11 @@ const DEMOS: Record<FeatureId, (props: DemoProps) => React.ReactNode> = {
   holders: HoldersDemo,
   lock: LockDemo,
   devbuy: DevBuyDemo,
+  hold: HoldDemo,
+  early: EarlyDemo,
+  poke: PokeDemo,
+  links: LinksDemo,
+  fineprint: FinePrintDemo,
 };
 
 /**
