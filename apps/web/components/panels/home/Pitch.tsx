@@ -14,14 +14,14 @@ import s from "./home.module.css";
 
 // Each coin is put down a little crooked and a little off its line, and not by the same amount: a pile laid by hand.
 // Both are static (the tilt is also where the hover wobble swings from). Degrees, then px.
-const TILTS = [-5, 4, -3, 6, -4, 3, -6, 5, -2, 4];
-const BOBS = [0, 2, -1, 1, -2, 2, 0, -2, 1, -1];
+const TILTS = [-5, 4, -3, 6, -4, 3, -6, 5, -2, 4, -3, 5];
+const BOBS = [0, 2, -1, 1, -2, 2, 0, -2, 1, -1, 2, 0];
 /** How long one of poomp's lines stays up after a poke. */
 const SAID_MS = 2200;
 
 /**
  * Poomp's pitch: the note he taped up (what the platform is and what it offers, in his own handwriting), the one
- * action, and ten hand-drawn coins, one per feature, in one pile. A coin opens a pop-up with one plain sentence, one
+ * action, and twelve hand-drawn coins, one per feature, in one pile. A coin opens a pop-up with one plain sentence, one
  * line from poomp and a small demo that plays while it is open. Poomp's eyes follow the pointer (fine pointers only).
  */
 export function Pitch() {

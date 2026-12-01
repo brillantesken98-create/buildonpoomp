@@ -179,6 +179,12 @@ test("home's copy deck (components/panels/home/copy.ts) passes the same rules", 
   const lines = leaves(Object.entries(deck).filter(([name]) => name !== "default").map(([, v]) => v))
     .flatMap((leaf) => (typeof leaf === "string" ? [leaf] : sampled(leaf, "components/panels/home/copy.ts")));
   hold(lines, "components/panels/home/copy.ts");
+  // The words docs/V2_SPEC.md 10.4 never prints, as test/launch-extras.test.ts holds the form to them: home now names
+  // the burn reserve and the dev-lock milestones too.
+  for (const line of lines) {
+    assert.doesNotMatch(line, /to all holders|\bto holders\b(?!\s+holding)/i, `components/panels/home/copy.ts: ${line}`);
+    assert.doesNotMatch(line, /market cap|At each milestone a share is burned/i, `components/panels/home/copy.ts: ${line}`);
+  }
 });
 
 test("seeded failures: each banned class is caught, and plain copy passes", () => {

@@ -204,6 +204,85 @@ function EarlyDemo({ active }: DemoProps) {
   );
 }
 
+// ---- Burn later: fees set aside wait on the left. A confirmed milestone sends its part across to the buyback, which
+// buys and burns it in small steps; the deadline sends the rest, here because the second milestone never comes. ----
+const ASIDE = 4; // example coins set aside, one per step
+const HALF = ASIDE / 2; // each release sends half: the milestone the top two, the deadline the rest
+const LATER_STEPS = 11; // 0 empty, 1 to 4 set aside, 5 milestone 1, 6 and 7 rest, 8 the deadline, 9 and 10 rest
+
+function BurnLaterDemo({ active }: DemoProps) {
+  const steps = DEMO.burnms.steps;
+  const step = useDemoStep(active, LATER_STEPS, 700);
+  const at = step ?? LATER_STEPS - 1;
+  const landed = Math.min(at, ASIDE);
+  const first = at >= 5;
+  const due = at >= 8;
+  const sent = due ? ASIDE : first ? HALF : 0;
+  const lit = [first, false, due]; // the second milestone never comes
+  return (
+    <div className={s.pokeDemo} data-reset={step === 0 ? "" : undefined}>
+      {/* Every place is drawn on both sides, and a coin only moves (transform and translate), so nothing lays out
+          again. Both stay piles: the milestone's coins (the top two) land at the bottom of the buyback, the deadline's
+          on top of them. */}
+      <div className={s.laterPiles}>
+        {Array.from({ length: ASIDE }, (_, i) => <span key={`aside${i}`} className={s.laterSlot} style={{ gridRow: ASIDE - i }} />)}
+        {Array.from({ length: ASIDE }, (_, i) => <span key={`buyback${i}`} className={s.laterSlot} style={{ gridRow: ASIDE - i }} data-to="" />)}
+        {Array.from({ length: ASIDE }, (_, i) => (
+          <span
+            key={i}
+            className={s.coin}
+            style={{ gridRow: ASIDE - i, "--rows": i >= HALF ? HALF : -HALF } as CSSProperties}
+            data-in={i < landed ? "" : undefined}
+            data-sent={i >= ASIDE - sent ? "" : undefined}
+            data-first={i >= HALF ? "" : undefined}
+          />
+        ))}
+        <span className={s.demoLabel}>{DEMO.burnms.aside}</span>
+        <span className={s.demoLabel}>{DEMO.burnms.buyback}</span>
+      </div>
+      <ol className={s.pokeSteps}>
+        {steps.map((label, i) => <li key={label} data-done={lit[i] ? "" : undefined}>{label}</li>)}
+      </ol>
+      <p className={`${s.demoLine} nums`}>{DEMO.burnms.sent(sent, ASIDE)}</p>
+    </div>
+  );
+}
+
+// ---- Shared dev buy: after graduation, each confirmed milestone releases its part of the locked dev buy to eligible
+// holders; a milestone that never comes keeps its part locked. The creator's own part stays in its lock here: it
+// unlocks on the locked dev buy's own clock, which this demo does not play. ----
+const HOLDER_PARTS = 2; // two milestones, a quarter of the dev buy each
+const SHARED_STEPS = 7; // 0 all locked, 1 graduation, 2 rest, 3 milestone 1, 4 to 6 rest
+
+function SharedDevBuyDemo({ active }: DemoProps) {
+  const steps = DEMO.devms.steps;
+  const step = useDemoStep(active, SHARED_STEPS, 800);
+  const at = step ?? SHARED_STEPS - 1;
+  const lit = [at >= 1, at >= 3, false]; // nothing before graduation; the second milestone never comes
+  const released = lit[1] ? 1 : 0;
+  return (
+    <div className={s.demoCol} data-reset={step === 0 ? "" : undefined}>
+      <div className={s.sharedGrid}>
+        <ol className={s.pokeSteps}>
+          {steps.map((label, i) => <li key={label} data-done={lit[i] ? "" : undefined}>{label}</li>)}
+        </ol>
+        {/* Beside each milestone, the part of the dev buy it releases; graduation itself releases nothing. */}
+        <div className={s.sharedTokens}>
+          <span />
+          <span className={s.token} data-part="holders" data-free={released ? "" : undefined}><LockIcon /></span>
+          <span className={s.token} data-part="holders"><LockIcon /></span>
+        </div>
+        <span className={s.demoLabel}>{DEMO.devms.yours}</span>
+        <div className={s.tokens}>
+          <span className={s.token} data-part="creator"><LockIcon /></span>
+          <span className={s.token} data-part="creator"><LockIcon /></span>
+        </div>
+      </div>
+      <p className={`${s.demoLine} nums`}>{DEMO.devms.released(released, HOLDER_PARTS)}</p>
+    </div>
+  );
+}
+
 // ---- Poke the vault: each press sends the vault's next step, and any wallet can press. The press is the coin's own
 // drawing, larger (an arrow pushing a button down), so it reads as a picture and never as a control to tap. ----
 function PokeDemo({ active }: DemoProps) {
@@ -292,8 +371,10 @@ const DEMOS: Record<FeatureId, (props: DemoProps) => React.ReactNode> = {
   holders: HoldersDemo,
   lock: LockDemo,
   devbuy: DevBuyDemo,
-  hold: HoldDemo,
   early: EarlyDemo,
+  hold: HoldDemo,
+  burnms: BurnLaterDemo,
+  devms: SharedDevBuyDemo,
   poke: PokeDemo,
   links: LinksDemo,
   fineprint: FinePrintDemo,

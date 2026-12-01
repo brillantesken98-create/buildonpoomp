@@ -22,8 +22,10 @@ const FILL: Record<FeatureId, string> = {
   holders: "var(--blush)",
   lock: "var(--peach)",
   devbuy: "var(--mark-white)",
-  hold: "var(--leaf)",
   early: "var(--peach)",
+  hold: "var(--leaf)",
+  burnms: "var(--mint-pale)",
+  devms: "var(--leaf)",
   poke: "var(--green-light)",
   links: "var(--butter)",
   fineprint: "var(--blush)",
@@ -97,6 +99,29 @@ const DOODLE: Record<FeatureId, ReactNode> = {
         <circle cx="71" cy="52" r="12" fill="var(--butter)" />
         <path d="M67 52h8" strokeWidth="3" />
       </g>
+    </g>
+  ),
+  // The buyback and burn coin's green brick with a milestone flag planted in it, and the burn coin's flame, smaller,
+  // waiting beside it (it does not flicker: the burn comes later). The cloth flutters about the pole.
+  burnms: (
+    <g stroke={OUT} strokeWidth="3.5">
+      <rect x="22" y="62" width="56" height="16" rx="8" fill="var(--fee-burn)" />
+      <path d="M36 62V20" strokeWidth="4.5" />
+      <path className={s.loopWave} d="M36 21C44.4 17 50.4 25 60 21V38C50.4 42 44.4 34 36 38Z" fill="var(--butter)" />
+      <path d="M67.3 39.1C73.3 45.7 77.7 50.1 75.5 57.3 73.9 62.2 60.7 62.2 59 57.3 56.8 51.2 63.4 48.5 67.3 39.1Z" fill="var(--peach)" strokeWidth="3" />
+      <path d="M67.3 50.1C70 53.4 71.1 55.1 70 57.8 69.5 59.5 65.1 59.5 64.5 57.8 63.4 55.1 66.2 54 67.3 50.1Z" fill="var(--paper)" strokeWidth="2" />
+    </g>
+  ),
+  // A padlock in the holder rewards peach (the part of the dev buy kept for eligible holders) and a milestone flag
+  // beside it, low enough that its tip clears the coin's rim. The padlock stays still (lock the rules moves its
+  // shackle); the cloth flutters as burn later's does, half a loop out of step.
+  devms: (
+    <g stroke={OUT} strokeWidth="3.5">
+      <path d="M29 52V43C29 30 51 30 51 43V52" fill="none" strokeWidth="5.5" />
+      <rect x="20" y="50" width="40" height="30" rx="9" fill="var(--fee-holders)" />
+      <path d="M40 61v8" strokeWidth="4.5" />
+      <path d="M66 80V29" strokeWidth="4.5" />
+      <path className={s.loopWaveB} d="M66 30C72 26 76.2 34 83 30V45C76.2 49 72 41 66 45Z" fill="var(--butter)" />
     </g>
   ),
   // A big round button on its base, and a slow poke that lands on it.

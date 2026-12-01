@@ -17,7 +17,7 @@ export const POKE = "poke these";
 /** What poomp says when he is poked, in turn. Jokes only: no facts live here. */
 export const OUCH = ["ow. am brick, not pawn", "hehe. ur turn now", "ur coin, ur rules. i red them", "stop. am bilding", "poke the badges. not me"] as const;
 
-export type FeatureId = "split" | "burn" | "holders" | "lock" | "devbuy" | "hold" | "early" | "poke" | "links" | "fineprint";
+export type FeatureId = "split" | "burn" | "holders" | "lock" | "devbuy" | "early" | "hold" | "burnms" | "devms" | "poke" | "links" | "fineprint";
 
 export type Feature = {
   id: FeatureId;
@@ -66,13 +66,6 @@ export const FEATURES: readonly Feature[] = [
     demoNote: "Example: a 30 day cliff, 180 days in all.",
   },
   {
-    id: "hold",
-    name: "hold my fees",
-    plain: "Optional: your fee share waits 3 to 90 days, then you have 14 days to collect it, or it goes to buy and burn and the rules lock.",
-    goofy: "ur fees sit wit me first. u pick how long.",
-    demoNote: "Example: a 7 day hold.",
-  },
-  {
     id: "early",
     // Not "early buys" alone, which could read as an invitation. The owner's "skip early buys" takes three lines on the
     // narrowest coins (390x844, 393x852, 1024x768), where "buyback and burn" takes two.
@@ -80,6 +73,27 @@ export const FEATURES: readonly Feature[] = [
     plain: "Optional: coins bought in a coin's first slots never count for holder rewards; those buys still go through, and our keeper leaves them out of each round.",
     goofy: "first in line gets no snack. u said so.",
     demoNote: "Example buys.",
+  },
+  {
+    id: "hold",
+    name: "hold my fees",
+    plain: "Optional: your fee share waits 3 to 90 days, then you have 14 days to collect it, or it goes to buy and burn and the rules lock.",
+    goofy: "ur fees sit wit me first. u pick how long.",
+    demoNote: "Example: a 7 day hold.",
+  },
+  {
+    id: "burnms",
+    name: "burn later",
+    plain: "Optional: some or all of the buyback share is set aside, released to buy and burn as the vault confirms your milestones; your deadline releases the rest.",
+    goofy: "savin the fire for later. later has a dedline.",
+    demoNote: "Example: two milestones, half each.",
+  },
+  {
+    id: "devms",
+    name: "shared dev buy",
+    plain: "Optional: some or all of your locked dev buy is released to eligible holders as the vault confirms milestones after graduation, or stays locked for ever.",
+    goofy: "each flag shares a bit of ur bag. none befor graduashun.",
+    demoNote: "Example: two milestones, a quarter each.",
   },
   {
     id: "poke",
@@ -119,6 +133,17 @@ export const DEMO = {
   early: {
     window: "early window",
     counts: (counted: number, of: number) => `counted for holder rewards: ${counted} of ${of} buys`,
+  },
+  burnms: {
+    aside: "set aside",
+    buyback: "buyback",
+    steps: ["milestone 1", "milestone 2", "deadline"],
+    sent: (sent: number, of: number) => `released to buy and burn: ${sent} of ${of}`,
+  },
+  devms: {
+    steps: ["graduation", "milestone 1", "milestone 2"],
+    yours: "yours",
+    released: (released: number, of: number) => `released to eligible holders: ${released} of ${of}`,
   },
   poke: { steps: ["collect", "buy back and burn", "pay out"], anyone: "any wallet can send these" },
   fineprint: { rows: ["enforced by the vault", "what the creator can still change", "what each key can do", "where you trust us"] },

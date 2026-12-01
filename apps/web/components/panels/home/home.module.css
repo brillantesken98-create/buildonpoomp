@@ -96,19 +96,20 @@
 .meArrow { position: absolute; width: 3rem; right: 96%; top: -35%; rotate: -8deg; }
 .meSpark { position: absolute; width: 1.75rem; left: 78%; bottom: 82%; rotate: 24deg; }
 
-/* The ten feature coins. */
+/* The twelve feature coins. */
 .features { display: grid; gap: var(--space-1); min-width: 0; }
 .pokeRow { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 .poke { display: flex; align-items: flex-end; gap: var(--space-2); max-width: none; line-height: 1; rotate: -2deg; margin-inline-start: var(--space-2); white-space: nowrap; }
 .pokeSticker { position: absolute; right: 0; bottom: var(--space-1); }
 .pokeArrow { width: 2.25rem; rotate: 28deg; translate: 0 35%; }
-/* Ten coins in one pile, laid like bricks: two rows of five, the second pushed half a coin over (eleven tracks, two
-   per coin). The button fills its cell and is the hit area; the art is only a picture in it (tilted, nudged, never
-   part of the hit area). Cells are 44px or more each way and never touch. The coin never draws under 44px on a short
-   or zoomed screen (those scroll the panel anyway, so a smaller coin saves nothing). */
-.badges { --loop: calc(var(--t-draw) * 3); --coin: clamp(var(--target), 8vh, 4rem); display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: var(--space-2) var(--space-1); margin: 0; }
+/* Twelve coins in one pile: three rows of four laid like bricks, the middle row pushed half a coin over (nine
+   tracks, two per coin); the size rules below lay them out as two rows of six where a third row would not fit. The
+   button fills its cell and is the hit area; the art is only a picture in it (tilted, nudged, never part of the hit
+   area). Cells are 44px or more each way and never touch. The coin never draws under 44px on a short or zoomed
+   screen (those scroll the panel anyway, so a smaller coin saves nothing). */
+.badges { --loop: calc(var(--t-draw) * 3); --coin: clamp(var(--target), 8vh, 4rem); display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: var(--space-2) var(--space-1); margin: 0; }
 .badgeItem { display: grid; grid-column: auto / span 2; min-width: 0; }
-.badgeItem:nth-child(10n + 6) { grid-column: 2 / span 2; }
+.badgeItem:nth-child(8n + 5) { grid-column: 2 / span 2; }
 .badge { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--space-1); min-width: 0; min-height: var(--target); padding: 0; border-radius: var(--radius-tile); color: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* The ring circles the coin itself: a ring hugging the tall cell cut the corners of a two-line name on a phone. It
    stays inside the gap, so it never covers the next coin. */
@@ -137,6 +138,8 @@
 @keyframes home-press { 0%, 20% { transform: none; } 40%, 55% { transform: scaleY(0.75); } }
 @keyframes home-lens { to { transform: translateX(-14px); } }
 @keyframes home-copy { from { transform: translate(-8px, -8px); } }
+/* The milestone coins: a flag's cloth flutters about its pole. */
+@keyframes home-wave { to { transform: scaleX(0.86) skewY(-6deg); } }
 
 @media (prefers-reduced-motion: no-preference) {
   .badge:active .badgeArt { transform: scale(var(--press)); transition-duration: var(--t-press); transition-timing-function: var(--ease-out); }
@@ -160,6 +163,11 @@
   .loopPress { transform-box: fill-box; transform-origin: 50% 100%; animation: home-press var(--loop) var(--ease-in-out) calc(var(--loop) / -2) infinite; }
   .loopLens { animation: home-lens var(--loop) var(--ease-in-out) calc(var(--loop) / -3) infinite alternate; }
   .loopCopy { animation: home-copy var(--loop) var(--ease-in-out) calc(var(--loop) * -2 / 3) infinite alternate; }
+  /* The two milestone coins' flags flutter: burn later's five sixths of a loop out of step (half a loop from the lens
+     it sits beside in a pile of four), shared dev buy's half a loop after that, so side by side they never lean or
+     rest together. Shared dev buy's padlock stays still: lock the rules moves its shackle. */
+  .loopWave { transform-box: fill-box; transform-origin: 0% 50%; animation: home-wave var(--loop) var(--ease-in-out) calc(var(--loop) * -5 / 6) infinite alternate; }
+  .loopWaveB { transform-box: fill-box; transform-origin: 0% 50%; animation: home-wave var(--loop) var(--ease-in-out) calc(var(--loop) * -4 / 3) infinite alternate; }
   :global(html):has(dialog[open]) .badgeArt * { animation-play-state: paused; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -178,40 +186,68 @@
   .poomp { width: clamp(6rem, 16cqi, 9rem); }
 }
 
-/* Names are not drawn on a phone between 45rem and 51rem tall (360x740, 375x812, 412x760): there, two rows of names
-   are what would make home scroll. Each name stays the button's name and is its pop-up's title. A shorter phone
-   scrolls the panel either way (as 375x667 does today), so it keeps the names. */
-@media (max-width: 47.999rem) and (min-height: 45rem) and (max-height: 51rem) {
-  .badges { row-gap: var(--space-1); --coin: min(3.25rem, 6.2vh); }
+/* Names are not drawn on a phone from 45rem to 57rem tall (360x740, 375x812, 390x844, 393x852): there, a third row
+   of names is what would make home scroll, and six to a row leaves "buyback" wider than its cell. Each name stays
+   the button's name and is its pop-up's title. A shorter phone scrolls the panel either way (as 375x667 does today),
+   so it keeps the names. Up to 52rem tall, and 22.3rem or wider, where six cells keep 44px: two straight rows of
+   six, 8px apart each way, and level (no bob), so the ring on a coin never reaches the coin beside or under it. A
+   narrower phone of that height keeps the pile of 4, 4 and 4 with its names, as a shorter phone does. */
+@media (min-width: 22.3rem) and (max-width: 47.999rem) and (min-height: 45rem) and (max-height: 51.999rem) {
+  .badges { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); --coin: min(3.25rem, 6.2vh); }
+  .badgeItem:nth-child(n) { grid-column: auto; }
+  .badgeArt { translate: none; }
   .badgeName { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* A roomy pitch (tablets, and any pitch of 38rem or more): a pile of 3, 4 and 3 beside the note. Where the gaps are
+/* 52rem to 57rem tall: the pile of 4, 4 and 4, with bigger coins. */
+@media (max-width: 47.999rem) and (min-height: 52rem) and (max-height: 56.999rem) {
+  .badges { row-gap: var(--space-1); --coin: min(4rem, 7.4vh); }
+  .badgeName { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* 57rem and taller (412x915): the pile with its names. */
+@media (max-width: 47.999rem) and (min-height: 57rem) {
+  .badges { --coin: min(3.25rem, 5.6vh); }
+}
+/* A roomy pitch (tablets, and any pitch of 38rem or more): three straight rows of four beside the note (bricks of
+   four would leave a long name less than its 2px; four rows would cost the board a row of coins). Where the gaps are
    8px the ring stands 2px off its coin, and the name sits 8px under the coin, so the ring clears the tallest letters
-   even on a coin nudged down by its bob. */
+   even on a coin nudged down by its bob. In straight rows a name sits right above each coin: rows 12px apart keep
+   the ring of a coin nudged up by its bob off the name above it. */
 @container (min-width: 38rem) {
-  .badges { grid-template-columns: repeat(8, minmax(0, 1fr)); column-gap: var(--space-2); --coin: 3.25rem; }
+  .badges { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); --coin: 3.25rem; }
   .badge { gap: var(--space-2); }
   .badge:focus-visible .badgeArt { outline-offset: 2px; }
-  .badgeItem:nth-child(n) { grid-column: auto / span 2; }
-  .badgeItem:nth-child(7n + 1) { grid-column: 2 / span 2; }
+  .badgeItem:nth-child(n) { grid-column: auto; }
 }
-/* On a tablet the confetti strip runs down the panel's edge right beside the pile, and the pile's long middle row
-   reaches that edge: it stops short of it, so no squiggle sits on a name. */
+/* On a tablet the confetti strip runs down the panel's edge right beside the pile, and the pile's rows reach that
+   edge: they stop short of it, so no squiggle sits on a name. */
 @media (min-width: 48rem) and (max-width: 63.999rem) {
   @container (min-width: 38rem) { .badges { margin-inline-end: var(--space-3); } }
 }
-@media (min-width: 64rem) {
-  /* A 320 to 384px column (1024 to about 1250 wide): two straight rows of five, so every name keeps 6px or more. */
-  @container (width < 24rem) {
-    .badges { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .badgeItem:nth-child(n) { grid-column: auto; }
+/* A column under 25.5rem (1024 to about 1260 wide) on a screen under 64rem tall: the pile of 4, 4 and 4 without
+   names. A third row of names does not fit there, and six to a row leaves "buyback" wider than its cell. A taller
+   screen (a tablet held upright, 1024x1366) keeps the names. */
+@media (min-width: 64rem) and (max-height: 63.999rem) {
+  @container (width < 25.5rem) {
+    .badges { row-gap: var(--space-1); }
+    .badgeName { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  /* Wider: the bricks again, with wider gaps, which leave the ring room to stand a little off its coin (and the name
-     8px under it, as in the pile). */
-  @container (24rem <= width < 38rem) {
-    .badges { column-gap: var(--space-2); }
+}
+@media (min-width: 64rem) {
+  /* 25.5rem to 28rem (about 1260 to 1370 wide): two straight rows of six, so every name keeps its 2px and more.
+     Wider gaps leave the ring room to stand a little off its coin, and the name 8px under it, as in the pile; rows
+     12px apart keep the ring of a coin nudged up by its bob off the name right above it. */
+  @container (25.5rem <= width < 38rem) {
+    .badges { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); }
+    .badgeItem:nth-child(n) { grid-column: auto; }
     .badge { gap: var(--space-2); }
     .badge:focus-visible .badgeArt { outline-offset: 2px; }
+  }
+  /* From 28rem (1440 and up): two rows of six laid like bricks, the second pushed half a coin over; no name sits
+     right above a coin there, so the rows close up to 8px. */
+  @container (28rem <= width < 38rem) {
+    .badges { grid-template-columns: repeat(13, minmax(0, 1fr)); row-gap: var(--space-2); }
+    .badgeItem:nth-child(n) { grid-column: auto / span 2; }
+    .badgeItem:nth-child(12n + 7) { grid-column: 2 / span 2; }
   }
   /* The arrow from the note to poomp sits lower, so his row can rise as the pile grows without the arrow landing on
      the note's words (it also stops the overlap a 1920x1080 screen has today). */
@@ -349,6 +385,37 @@
 .copyBlank { padding: 0 var(--space-2); border-radius: var(--radius-round); border: var(--stroke) dashed color-mix(in srgb, var(--tile-ink) 45%, transparent); color: var(--tile-muted); font-size: var(--step-small); line-height: 1.5; }
 .copyTyped { color: var(--tile-muted); }
 
+/* A label under or beside a part of a demo. */
+.demoLabel { font-size: var(--step-small); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+
+/* Burn later: fees set aside pile up on the left. A confirmed milestone, and then the deadline, moves its part across
+   to the buyback on the right, which buys and burns it in small steps (the buyback and burn coin's own demo). A coin
+   only moves (transform and translate) and every place stays drawn, so nothing lays out again. The piles are wide
+   enough for their labels (56.5px at 14px). */
+.laterPiles { --pile-w: 3.75rem; --slot-h: 0.875rem; display: grid; grid-template-columns: repeat(2, var(--pile-w)); grid-template-rows: repeat(4, var(--slot-h)) auto; gap: 2px var(--space-2); justify-items: center; }
+/* Each place is drawn 1px inside the coin that lands on it, so no sliver of dashes shows under a resting coin. Its dash
+   is a little darker than the older demos' (55%, not 45%), so an empty place keeps 3:1 against the stage. */
+.laterSlot { grid-column: 1; width: calc(2.25rem - 2px); margin-block: 1px; border-radius: var(--radius-round); border: var(--stroke) dashed color-mix(in srgb, var(--tile-ink) 55%, transparent); }
+.laterSlot[data-to] { grid-column: 2; }
+.laterPiles > .coin { position: relative; z-index: 1; grid-column: 1; background: var(--fee-burn); }
+/* A sent coin goes one pile across and --rows places down (the milestone's two, onto the empty buyback) or up (the
+   deadline's two, on top of them), so the buyback fills from the bottom as the pile it came from did. */
+.laterPiles > .coin[data-sent] { transform: translateX(calc(var(--pile-w) + var(--space-2))); translate: 0 calc(var(--rows, 0) * (var(--slot-h) + 2px)); }
+.laterPiles > .demoLabel { grid-row: 5; margin-top: var(--space-1); }
+
+/* Shared dev buy: each milestone chip beside the part of the dev buy it releases to eligible holders (peach, the
+   holder rewards colour). Nothing is released before graduation, and a milestone that never comes keeps its part in
+   the lock. The creator's own part (butter) stays in its lock here: it unlocks on the locked dev buy's own clock,
+   which this demo does not play. Chips and tokens share one row height, so they always line up. */
+.sharedGrid { display: grid; grid-template-columns: auto auto; align-items: center; justify-items: start; gap: var(--space-1) var(--space-3); }
+.sharedGrid > .pokeSteps, .sharedTokens { grid-auto-rows: 2.25rem; align-items: center; }
+.sharedTokens { display: grid; gap: var(--space-1); justify-items: start; }
+.token[data-part="holders"] { background: var(--fee-holders); }
+.token[data-part="creator"] { background: var(--fee-creator); }
+.token[data-part="holders"][data-free] { background: var(--fee-holders); }
+/* On a peach or butter token the ghost dash mixes muddy: here a locked token keeps its dash in the marker colour. */
+.token[data-part] { border-color: var(--outline); }
+
 @media (prefers-reduced-motion: no-preference) {
   /* Three small bars sharing one row: their share is the thing that changes, so it is the thing that moves
      (360ms; nothing else on the page lays out with them). */
@@ -371,6 +438,12 @@
   .fineLens { transition: transform var(--t-step) var(--ease-in-out); }
   .copyTrack .splitPart { transition: clip-path var(--t-step) var(--ease-in-out), opacity var(--t-fade) ease; }
   .copyLock { transition: transform var(--t-spring) var(--ease-spring), opacity var(--t-fade) ease; }
+  /* Burn later's sent coins move on screen, so they take the in-out curve, in two legs so a coin never crosses
+     another: the milestone's go across and then down onto the empty buyback, the deadline's go up the emptied pile and
+     then across. The second leg starts halfway through the first, so the path is a soft arc: 450ms in all, over 300ms
+     on purpose (explanation, played only while the pop-up is open). */
+  .laterPiles > .coin[data-sent] { transition: transform var(--t-swap) var(--ease-in-out), translate var(--t-swap) var(--ease-in-out) calc(var(--t-swap) / 2), opacity var(--t-fade) ease; }
+  .laterPiles > .coin[data-sent]:not([data-first]) { transition: translate var(--t-swap) var(--ease-in-out), transform var(--t-swap) var(--ease-in-out) calc(var(--t-swap) / 2), opacity var(--t-fade) ease; }
   /* When a demo starts over it resets at once: the supply never visibly grows back, coins never fly up. */
   [data-reset] .wallBrick, [data-reset] .coin, [data-reset] .token, [data-reset] .token svg, [data-reset] .timeFill, .wall[data-reset] .wallBrick, .holders[data-reset] .coin,
   [data-reset] .holdWindow, [data-reset] .pressDome, [data-reset] .pressArrow, [data-reset] .pokeSteps li, [data-reset] .splitPart, [data-reset] .copyLock { transition: none; }
@@ -385,9 +458,14 @@
 
 /* A wide and tall screen leaves room beside the button: poomp grows into it. */
 @media (min-width: 64rem) and (min-height: 50rem) {
-  .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); }
+  /* Only in a one-column pitch: in a roomy one (38rem, 1920 wide) he stands beside the button in a column of about
+     22rem with the coins right of it, and keeps the roomy pitch's size, so he never reaches the pile. */
+  @container (width < 38rem) { .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); } }
   /* The note is the pitch: on a tall screen it is written larger, so the column reads as one group, not three islands. */
   .words { font-size: clamp(1.1875rem, 3vh, 1.75rem); }
   /* Poomp is 30vh here: a little less coin on a 800 to 860px tall screen keeps room under the pile. */
   @container (width < 38rem) { .badges { --coin: min(4rem, 7.4vh); } }
+  /* In a column under 25.5rem three rows of coins stand under a note written at 3vh: a little less coin keeps
+     room under them on an 840 to 890px tall screen. */
+  @container (width < 25.5rem) { .badges { --coin: min(4rem, 7vh); } }
 }
