@@ -458,9 +458,19 @@
 
 /* A wide and tall screen leaves room beside the button: poomp grows into it. */
 @media (min-width: 64rem) and (min-height: 50rem) {
-  /* Only in a one-column pitch: in a roomy one (38rem, 1920 wide) he stands beside the button in a column of about
-     22rem with the coins right of it, and keeps the roomy pitch's size, so he never reaches the pile. */
-  @container (width < 38rem) { .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); } }
+  .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); }
+  /* A roomy pitch (about 1800 wide and up): the column left of the coins is about 20 to 30rem, too narrow for him at
+     this size beside the button, and beside it he would reach under the pile. He stands under the button instead,
+     32px down so his stretched hit area stays off the button, and 48px in, so the arrow (three quarters across him)
+     lands just right of the button's end at every width and points down at his head. The column still reads top to
+     bottom (note, button, poomp) before the coins, as the keyboard goes. His line, when poked, sits 32px lower than
+     elsewhere, on the top of his head, so it never covers the button above him. */
+  @container (min-width: 38rem) {
+    .act { flex-wrap: wrap; row-gap: var(--space-6); }
+    .me { margin-inline-start: var(--space-7); }
+    .meArrow { right: auto; left: 75%; top: -34%; rotate: 62deg; }
+    .said { bottom: calc(100% - var(--space-6)); }
+  }
   /* The note is the pitch: on a tall screen it is written larger, so the column reads as one group, not three islands. */
   .words { font-size: clamp(1.1875rem, 3vh, 1.75rem); }
   /* Poomp is 30vh here: a little less coin on a 800 to 860px tall screen keeps room under the pile. */
