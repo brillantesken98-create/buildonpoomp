@@ -105,6 +105,19 @@ export function PanelSwitcher({ children }: { children: ReactNode }) {
     shown.current = current;
     root.setAttribute("data-panel", current);
     if (before === null || before === current) return;
+    // A pop-up still open in a panel that is now hidden (back or forward while it is up) would stay modal where no
+    // one can see it: the page behind a modal takes no click, tap or Tab, and a phone has no Escape. Close it first;
+    // its own close event tells its owner, and focus then goes to the new panel's title below. The one box that
+    // refuses to close (the unsaved claim links, ClaimLinks.tsx) brings its own panel back instead. A "?" bubble
+    // left open is put away too: it blocks nothing, but it would come back over its panel on the way forward. A
+    // browser without popovers has no such bubble, and the selector would throw there, so it is asked first.
+    const popovers = "hidePopover" in HTMLElement.prototype;
+    for (const p of PANELS) {
+      if (p.id === current) continue;
+      const hidden = document.getElementById(p.id);
+      hidden?.querySelectorAll<HTMLDialogElement>("dialog[open]").forEach((dialog) => dialog.close());
+      if (popovers) hidden?.querySelectorAll<HTMLElement>(":popover-open").forEach((pop) => pop.hidePopover());
+    }
     root.setAttribute("data-switched", "");
     const old = document.getElementById(before);
     let timer = 0;

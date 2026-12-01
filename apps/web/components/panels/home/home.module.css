@@ -98,7 +98,9 @@
 
 /* The twelve feature coins. */
 .features { display: grid; gap: var(--space-1); min-width: 0; }
-.pokeRow { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+/* The row is only a pointer to the pile (hidden from assistive tech, nothing in it to press), and poomp's stretched
+   hit area reaches down onto it where the pitch is one column: it lets every click through to him. */
+.pokeRow { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); min-width: 0; pointer-events: none; }
 .poke { display: flex; align-items: flex-end; gap: var(--space-2); max-width: none; line-height: 1; rotate: -2deg; margin-inline-start: var(--space-2); white-space: nowrap; }
 .pokeSticker { position: absolute; right: 0; bottom: var(--space-1); }
 .pokeArrow { width: 2.25rem; rotate: 28deg; translate: 0 35%; }
@@ -223,10 +225,18 @@
 @media (min-width: 48rem) and (max-width: 63.999rem) {
   @container (min-width: 38rem) { .badges { margin-inline-end: var(--space-3); } }
 }
-/* A column under 25.5rem (1024 to about 1260 wide) on a screen under 64rem tall: the pile of 4, 4 and 4 without
+/* Three rows of named coins set the pitch's height on a tablet, and on the widest ones (968 to 1023 wide) at 900px
+   tall the twelve were 2 to 11px more than the board under them could spare. From 60rem wide, under about 62rem
+   tall, the coin gives a little back: 47px at 900, its full 52px again from 990. Narrower tablets fitted and keep
+   their coin. */
+@media (min-width: 60rem) and (max-width: 63.999rem) {
+  @container (min-width: 38rem) { .badges { --coin: clamp(2.9rem, 5.25vh, 3.25rem); } }
+}
+/* A column under 25.5rem (1024 to about 1260 wide) on a screen under 64.5rem tall: the pile of 4, 4 and 4 without
    names. A third row of names does not fit there, and six to a row leaves "buyback" wider than its cell. A taller
-   screen (a tablet held upright, 1024x1366) keeps the names. */
-@media (min-width: 64rem) and (max-height: 63.999rem) {
+   screen (a tablet held upright, 1024x1366) keeps the names. The line is 64.5rem, not 64rem: at exactly 1024 tall
+   the names came back 3px before there was room for them (1078 to 1090 wide). */
+@media (min-width: 64rem) and (max-height: 64.499rem) {
   @container (width < 25.5rem) {
     .badges { row-gap: var(--space-1); }
     .badgeName { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -252,6 +262,13 @@
   /* The arrow from the note to poomp sits lower, so his row can rise as the pile grows without the arrow landing on
      the note's words (it also stops the overlap a 1920x1080 screen has today). */
   .meArrow { top: -12%; }
+}
+/* Under 45rem tall, in a column of 25.5 to 29rem (about 1262 to 1412 wide): the note takes one more line there, and
+   the two rows of six stood 2 to 8px too tall for a 700 to 712px tall screen. A little less coin (7.2vh, not 8vh)
+   keeps home from scrolling; poomp cannot give the room, since his row is already only as tall as the button.
+   Wider and narrower columns fitted and keep their coin. */
+@media (min-width: 64rem) and (max-height: 44.999rem) {
+  @container (25.5rem <= width < 29rem) { .badges { --coin: clamp(var(--target), 7.2vh, 4rem); } }
 }
 
 .credit { row-gap: 0; }
@@ -456,26 +473,53 @@
 .slotTile { display: grid; min-height: 0; overflow: hidden; border-radius: var(--radius-tile); }
 .slotTile::before { content: ""; border-radius: inherit; border: var(--stroke) dashed color-mix(in srgb, var(--ink) 38%, transparent); }
 
-/* A wide and tall screen leaves room beside the button: poomp grows into it. */
+/* A wide and tall screen leaves room beside the button: poomp grows into it, but only into the room the note and
+   the pile really leave him. A flat 30vh met the pile of twelve coins and home scrolled on 800 to 900px tall
+   laptops (by up to 24px). From 50rem tall he gains 0.8px for each px of height (168px at 800, 248px at 900), which
+   is what fits where the room is least: the column just too narrow for the note to lose a line, about 49vh + 3.5rem
+   wide at these heights. Either side of that width there is more room, and he gets it back:
+   - wider (1440x800, 1512x830, 1536x864), the note is a line shorter: once the column is safely past that width
+     (8px past, then 3px for each px), 28px more; and while the title above is still growing (up to 1600 wide), a
+     little more again on a taller screen (0.3px for each px of height, less 0.3px for each px of column), so
+     1536x864 keeps his 30vh;
+   - wider still and under 52rem tall (from about 1590 wide at 800, 1650 at 830), the note is down to four lines:
+     up to 72px more, so 1780x800 keeps his 30vh too;
+   - narrower (1280x800), the title above is smaller: 0.4px for each px of column, so he stays within 2px of the
+     size he had (181px at 1280x800, was 183).
+   He is back at his full 17rem from about 56 to 58rem tall. */
 @media (min-width: 64rem) and (min-height: 50rem) {
-  .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh), 17rem); }
-  /* A roomy pitch (about 1800 wide and up): the column left of the coins is about 20 to 30rem, too narrow for him at
-     this size beside the button, and beside it he would reach under the pile. He stands under the button instead,
-     32px down so his stretched hit area stays off the button, and 48px in, so the arrow (three quarters across him)
-     lands just right of the button's end at every width and points down at his head. The column still reads top to
-     bottom (note, button, poomp) before the coins, as the keyboard goes. His line, when poked, sits 32px lower than
-     elsewhere, on the top of his head, so it never covers the button above him. */
-  @container (min-width: 38rem) {
-    .act { flex-wrap: wrap; row-gap: var(--space-6); }
-    .me { margin-inline-start: var(--space-7); }
-    .meArrow { right: auto; left: 75%; top: -34%; rotate: 62deg; }
-    .said { bottom: calc(100% - var(--space-6)); }
-  }
+  .poomp { width: clamp(5.5rem, min(100cqi - 14.5rem, 30vh, 80vh - 29.5rem + max(19.6vh + 1.4rem - 40cqi, clamp(0rem, 300cqi - 147vh - 12rem, max(1.75rem, 30vh - 30cqi - 4.0625rem)), min(clamp(0rem, 300cqi - 225vh + 13rem, 4.5rem), clamp(0rem, 312rem - 600vh, 4.5rem)))), 17rem); }
   /* The note is the pitch: on a tall screen it is written larger, so the column reads as one group, not three islands. */
   .words { font-size: clamp(1.1875rem, 3vh, 1.75rem); }
-  /* Poomp is 30vh here: a little less coin on a 800 to 860px tall screen keeps room under the pile. */
+  /* Poomp grows here: a little less coin on a 800 to 860px tall screen keeps room under the pile. */
   @container (width < 38rem) { .badges { --coin: min(4rem, 7.4vh); } }
   /* In a column under 25.5rem three rows of coins stand under a note written at 3vh: a little less coin keeps
      room under them on an 840 to 890px tall screen. */
   @container (width < 25.5rem) { .badges { --coin: min(4rem, 7vh); } }
+}
+/* A roomy pitch on a wide screen (about 1782 wide and up), at every height: the column left of the coins is about 20
+   to 30rem, too narrow for him beside the button, and beside it his hit area reached onto the "shared dev buy" coin
+   (under 50rem tall he stood there until now, and clicks on his edge opened that coin). He stands under the button
+   instead, 32px down so his stretched hit area stays off the button. The column still reads top to bottom (note,
+   button, poomp) before the coins, as the keyboard goes.
+   His size is what the column leaves under the button: 30vh, as before, less on a short screen (105vh less 32.25rem
+   under about 690 tall: 135px at 620), 17rem at most (from about 907 tall).
+   The arrow sits three quarters across him and must land just right of the button's end (15.75rem from the column's
+   edge) to point down at his head: at his full 17rem that is 48px in, and a smaller poomp stands further in by three
+   quarters of what he lost, so the arrow never lands on the button.
+   His line, when poked, sits 32px lower than elsewhere, on the top of his head, so it never covers the button above
+   him; it ends at his right edge, so it never reaches the coins either. */
+@media (min-width: 64rem) {
+  @container (min-width: 38rem) {
+    .act { --poomp-w: clamp(5.5rem, min(30vh, 105vh - 32.25rem), 17rem); flex-wrap: wrap; row-gap: var(--space-6); }
+    .poomp { width: var(--poomp-w); }
+    .me { margin-inline-start: max(var(--space-7), 15.75rem - 0.75 * var(--poomp-w)); }
+    .meArrow { right: auto; left: 75%; top: -34%; rotate: 62deg; }
+    .said { bottom: calc(100% - var(--space-6)); }
+  }
+}
+/* Where the roomy column is narrowest (38 to 39.5rem, about 1782 to 1842 wide) the note is at its tallest, and on a
+   52 to 55rem tall screen 30vh left no room under him (home ran over by 4px at 1784x850): there he is 28.5vh. */
+@media (min-width: 64rem) and (min-height: 52rem) and (max-height: 54.999rem) {
+  @container (38rem <= width <= 39.5rem) { .act { --poomp-w: clamp(5.5rem, 28.5vh, 17rem); } }
 }

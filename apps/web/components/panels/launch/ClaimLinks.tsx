@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
+import { usePanel } from "@/components/shell/PanelSwitcher";
 import { CheckIcon, CopyIcon } from "@/components/ui/icons";
 import ui from "@/components/ui/ui.module.css";
 import { CLAIM_BOX } from "@/lib/copy/form";
@@ -29,6 +30,12 @@ export function ClaimLinks({ links, onSaved }: { links: ClaimLinkShown[]; onSave
     const dialog = el.current;
     if (dialog && links.length > 0 && !dialog.open) dialog.showModal();
   }, [links.length]);
+  // Back, forward or a typed hash would hide the launch panel with this box still modal inside it, and the page
+  // behind a modal takes no click, tap or Tab. While a link is unsaved the box cannot close, so the panel comes back.
+  const { current, go } = usePanel();
+  useEffect(() => {
+    if (links.length > 0 && !all && current !== "launch") go("launch");
+  }, [links.length, all, current, go]);
   // Closing the tab or reloading would lose links that were never saved: the browser asks first.
   useEffect(() => {
     if (links.length === 0 || all) return;
