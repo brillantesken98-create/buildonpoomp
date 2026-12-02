@@ -71,3 +71,5 @@ Each commit message says what was measured. `apps/web/.taste-skill/card.md` has 
 ## 6. Tools on the owner's Mac (2026-12-02)
 
 `solana-cli` 2.1.0, `anchor-cli` 0.31.1, Node 24, the Render CLI and `gh`, both logged in to the owner's accounts. Playwright's Chrome is not installed. Brave is installed, and the Taste skill's `cdp.mjs` drives it headless. Reduce Motion is on.
+
+On a fresh clone, two things are missing because git ignores them: `target/` (rebuilt by `scripts/test-vault.sh`) and `.keys/`, the throwaway keys the local tests use. Most of them are made on demand, but `scripts/test-vault.sh` stops without `.keys/bop_vault-keypair.json`, the keypair of the test program id in `programs/vault/src/lib.rs`. Either the owner copies `.keys/` from the old machine (local test keys only, never for devnet or mainnet), or make a fresh program keypair and change the id as `docs/DEPLOY.md` section 4.2 describes, which the mainnet plan does anyway (A4).
