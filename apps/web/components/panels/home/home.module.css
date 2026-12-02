@@ -72,7 +72,9 @@
 
 /* The one action, and the author. */
 .act { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; }
-.go { flex: none; }
+/* The button paints above the note's crayon and poomp's arrow tail, which reach its top edge and its rounded end on
+   some screens (the note and the arrow are positioned, so they would draw over it); his poked line (3) stays on top. */
+.go { flex: none; position: relative; z-index: 1; }
 .me { position: relative; flex: none; margin-inline-end: var(--space-2); }
 .poomp { width: clamp(5.5rem, min(100cqi - 15.5rem, 20vh), 12rem); height: auto; overflow: visible; rotate: 5deg; margin-block: calc(var(--space-4) * -1); transition: transform var(--t-ui) var(--ease-out), opacity var(--t-fade) ease; }
 /* Poomp is a button: poke him and he squishes and says a line. */
